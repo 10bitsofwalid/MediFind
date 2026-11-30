@@ -1,6 +1,6 @@
 // frontend/src/features/customer/components/CustomerSearchBar.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, Navigation, ArrowRight, X } from 'lucide-react';
+import { Search, MapPin, Navigation, ArrowRight, X, ShieldCheck } from 'lucide-react';
 import { MedicineSuggestions } from './MedicineSuggestions';
 import { medicineCatalogueService, type MedicineCatalogueItem } from '../services/medicineCatalogueService';
 
@@ -279,8 +279,9 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               type="button"
               onClick={handleUseCurrentLocation}
               style={{
-                background: 'none',
-                border: 'none',
+                backgroundColor: useLocation ? 'var(--color-action-subtle)' : 'transparent',
+                border: useLocation ? '1px solid rgba(23, 107, 135, 0.3)' : '1px solid transparent',
+                borderRadius: 'var(--radius-full)',
                 color: 'var(--color-action-primary)',
                 fontSize: '12px',
                 fontWeight: 600,
@@ -288,12 +289,12 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
                 alignItems: 'center',
                 gap: '4px',
                 cursor: 'pointer',
-                padding: '2px 0',
+                padding: '3px 9px',
               }}
               aria-label="Use current location via browser GPS"
             >
               <Navigation size={12} aria-hidden="true" />
-              <span>Use current location</span>
+              <span>{useLocation ? 'Using GPS location' : 'Use current location'}</span>
             </button>
           </div>
           <div style={{ position: 'relative' }}>
@@ -378,7 +379,7 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
         style={{
           marginTop: '12px',
           paddingTop: '10px',
-          borderTop: '1px solid var(--color-border-default)',
+          borderTop: '1px solid #e7edf2',
           fontSize: '12px',
           color: 'var(--color-text-secondary)',
           display: 'flex',
@@ -388,11 +389,9 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
           gap: '8px',
         }}
       >
-        <span>
-          Browsing is available without an account. Sign in is only required to reserve or set an alert.
-        </span>
-        <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-          Mobile-first &bull; 360px optimized
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <ShieldCheck size={14} color="var(--color-action-primary)" aria-hidden="true" />
+          <span>Browsing is open to everyone without an account. Sign in only when reserving or setting a restock alert.</span>
         </span>
       </div>
     </form>

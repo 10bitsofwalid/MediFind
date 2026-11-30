@@ -158,28 +158,20 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
             return (
               <label
                 key={id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                  cursor: 'pointer',
-                  minHeight: '32px',
-                }}
+                className={`customer-filter-option${isChecked ? ' is-checked' : ''}`}
               >
                 <input
                   type="checkbox"
                   checked={isChecked}
                   onChange={() => handleAvailabilityToggle(id as AvailabilityFilter)}
                   style={{
-                    width: '18px',
-                    height: '18px',
+                    width: '17px',
+                    height: '17px',
                     accentColor: 'var(--color-action-primary)',
                     cursor: 'pointer',
                   }}
                 />
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
                   <span
                     style={{
                       width: '8px',

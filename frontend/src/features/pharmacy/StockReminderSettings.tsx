@@ -92,27 +92,17 @@ export const StockReminderSettings: React.FC = () => {
       className="card pharmacy-section-card"
       aria-labelledby="stock-reminders-heading"
     >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-          <Bell size={20} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
+      <div className="pharmacy-section-header">
+        <div className="pharmacy-section-title-group">
+          <div className="pharmacy-section-icon" aria-hidden="true">
+            <Bell size={19} />
+          </div>
           <div>
-            <h2
-              id="stock-reminders-heading"
-              style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}
-            >
-              Stock Update Reminder Notifications
+            <h2 id="stock-reminders-heading" className="pharmacy-section-title">
+              Stock Update Reminders
             </h2>
-            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0 }}>
-              Configure pop-up reminders when you first sign in each day and at your own preferred times.
+            <p className="pharmacy-section-subtitle">
+              Pop-up nudges at first daily sign-in and at your preferred dispensary check times.
             </p>
           </div>
         </div>
@@ -120,23 +110,14 @@ export const StockReminderSettings: React.FC = () => {
         <button
           type="button"
           onClick={handlePreviewPopup}
-          className="btn-secondary"
+          className="btn-secondary btn-action btn-action--secondary"
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '12px',
-            fontWeight: 600,
+            fontSize: '12.5px',
             padding: '8px 14px',
-            minHeight: '44px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-border-default)',
-            backgroundColor: 'var(--color-surface-canvas)',
             color: 'var(--color-action-primary)',
-            cursor: 'pointer',
           }}
         >
-          <Sparkles size={13} aria-hidden="true" />
+          <Sparkles size={14} aria-hidden="true" />
           <span>Preview Pop-up</span>
         </button>
       </div>
@@ -147,7 +128,7 @@ export const StockReminderSettings: React.FC = () => {
           style={{
             padding: '10px 14px',
             backgroundColor: 'var(--color-status-problem-bg)',
-            border: '1px solid rgba(180, 35, 47, 0.3)',
+            border: '1px solid var(--color-status-problem-border)',
             borderRadius: 'var(--radius-md)',
             color: 'var(--color-status-problem)',
             fontSize: '13px',
@@ -169,7 +150,7 @@ export const StockReminderSettings: React.FC = () => {
           style={{
             padding: '10px 14px',
             backgroundColor: 'var(--color-status-available-bg)',
-            border: '1px solid rgba(24, 115, 75, 0.25)',
+            border: '1px solid var(--color-status-available-border)',
             borderRadius: 'var(--radius-md)',
             color: 'var(--color-status-available)',
             fontSize: '13px',
@@ -184,61 +165,60 @@ export const StockReminderSettings: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {/* Daily First-Login Toggle */}
-        <div
-          style={{
-            padding: '14px 16px',
-            borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'var(--color-surface-canvas)',
-            border: '1px solid var(--color-border-default)',
-          }}
-        >
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={prefs.dailyLoginEnabled}
-              onChange={(e) => handleToggleDaily(e.target.checked)}
-              style={{ width: '17px', height: '17px', marginTop: '2px', accentColor: 'var(--color-action-primary)' }}
-            />
-            <div>
-              <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)', display: 'block' }}>
-                Daily First-Login Stock Reminder
-              </strong>
-              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                Show a pop-up reminder the first time you open or sign in to MediFind each day.
-              </span>
-            </div>
-          </label>
-        </div>
+        <label className="pharmacy-switch-row">
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)', display: 'block', marginBottom: '2px' }}>
+              Daily First-Login Stock Reminder
+            </strong>
+            <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', lineHeight: 1.4, display: 'block' }}>
+              Show a pop-up reminder the first time you open or sign in to MediFind each day.
+            </span>
+          </div>
+          <input
+            type="checkbox"
+            checked={prefs.dailyLoginEnabled}
+            onChange={(e) => handleToggleDaily(e.target.checked)}
+            style={{ width: '19px', height: '19px', flexShrink: 0, accentColor: 'var(--color-action-primary)', cursor: 'pointer' }}
+          />
+        </label>
 
         {/* Custom Scheduled Reminder Times */}
         <div
           style={{
             padding: '16px',
             borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'var(--color-surface-canvas)',
-            border: '1px solid var(--color-border-default)',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e3ebf1',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
           }}
         >
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '14px',
+              cursor: 'pointer',
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)', display: 'block', marginBottom: '2px' }}>
+                Custom Scheduled Reminder Times
+              </strong>
+              <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', lineHeight: 1.4, display: 'block' }}>
+                Receive a pop-up reminder at your preferred times of day while signed in.
+              </span>
+            </div>
             <input
               type="checkbox"
               checked={prefs.customScheduleEnabled}
               onChange={(e) => handleToggleCustomSchedule(e.target.checked)}
-              style={{ width: '17px', height: '17px', marginTop: '2px', accentColor: 'var(--color-action-primary)' }}
+              style={{ width: '19px', height: '19px', flexShrink: 0, accentColor: 'var(--color-action-primary)', cursor: 'pointer' }}
             />
-            <div>
-              <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)', display: 'block' }}>
-                Custom Scheduled Reminder Times
-              </strong>
-              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                Receive a pop-up reminder at your preferred times of day while signed in.
-              </span>
-            </div>
           </label>
 
           <form
@@ -248,10 +228,12 @@ export const StockReminderSettings: React.FC = () => {
               alignItems: 'center',
               gap: '10px',
               flexWrap: 'wrap',
+              paddingTop: '12px',
+              borderTop: '1px solid var(--color-border-default)',
             }}
           >
-            <label htmlFor="custom-reminder-time" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-              Add Preferred Time:
+            <label htmlFor="custom-reminder-time" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              Add Time
             </label>
             <input
               id="custom-reminder-time"
@@ -268,16 +250,10 @@ export const StockReminderSettings: React.FC = () => {
             />
             <button
               type="submit"
-              className="btn-primary"
+              className="btn-primary btn-action"
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
                 padding: '8px 14px',
-                borderRadius: 'var(--radius-md)',
                 fontSize: '13px',
-                cursor: 'pointer',
-                minHeight: '44px',
               }}
             >
               <Plus size={14} aria-hidden="true" />
@@ -286,7 +262,7 @@ export const StockReminderSettings: React.FC = () => {
           </form>
 
           {prefs.times.length === 0 ? (
-            <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
+            <div style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
               No preferred reminder times added yet. Choose a time above to set your custom schedule.
             </div>
           ) : (
@@ -297,14 +273,15 @@ export const StockReminderSettings: React.FC = () => {
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 10px',
+                    gap: '7px',
+                    padding: '5px 8px 5px 11px',
                     borderRadius: 'var(--radius-full)',
                     backgroundColor: 'var(--color-surface-panel)',
                     border: '1px solid var(--color-border-default)',
                     fontSize: '13px',
                     fontWeight: 600,
                     color: 'var(--color-text-primary)',
+                    boxShadow: 'var(--shadow-sm)',
                   }}
                 >
                   <Clock size={13} color="var(--color-action-primary)" aria-hidden="true" />
@@ -321,7 +298,7 @@ export const StockReminderSettings: React.FC = () => {
                       height: '28px',
                       borderRadius: '50%',
                       border: 'none',
-                      backgroundColor: 'var(--color-surface-canvas)',
+                      backgroundColor: '#f1f5f8',
                       color: 'var(--color-text-secondary)',
                       cursor: 'pointer',
                       padding: 0,

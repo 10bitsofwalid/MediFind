@@ -4,7 +4,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { CustomerSearchBar } from './components/CustomerSearchBar';
 import { MobileResultsPreview } from './components/MobileResultsPreview';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
-import { MapPin, Store } from 'lucide-react';
+import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles } from 'lucide-react';
 import type { NearbyPharmacyResult } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -84,6 +84,13 @@ const DEMO_PREVIEW_RESULTS: NearbyPharmacyResult[] = [
   },
 ];
 
+const QUICK_SEARCH_MEDICINES = [
+  'Paracetamol 500 mg',
+  'Amoxicillin 500 mg',
+  'Omeprazole 20 mg',
+  'Cetirizine 10 mg',
+];
+
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
@@ -113,66 +120,77 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="page-container page-container--home">
-      {/* Hero Header Section */}
-      <header
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px',
-          paddingTop: '8px',
-        }}
-      >
-        <div
+      {/* Elevated Discovery Hero Band */}
+      <section className="customer-hero-band" aria-label="Medicine search">
+        <header
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '11px',
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
-            color: 'var(--color-action-primary)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
           }}
         >
-          <MapPin size={13} aria-hidden="true" />
-          <span>Medicine Availability Near You</span>
-        </div>
-        <h1
-          style={{
-            fontSize: 'clamp(24px, 4vw, 36px)',
-            fontWeight: 800,
-            letterSpacing: '-0.03em',
-            lineHeight: 1.15,
-            color: 'var(--color-text-primary)',
-            margin: 0,
-          }}
-        >
-          Find the medicine.
-          <br />
-          Find a nearby pharmacy.
-        </h1>
-        <p
-          style={{
-            fontSize: 'clamp(14px, 2vw, 16px)',
-            color: 'var(--color-text-secondary)',
-            margin: 0,
-            maxWidth: '680px',
-            lineHeight: 1.5,
-          }}
-        >
-          Search by brand or generic name, check pharmacy-reported availability, then compare distance and opening hours.
-        </p>
-      </header>
+          <div className="customer-kicker-pill">
+            <MapPin size={13} aria-hidden="true" />
+            <span>Medicine Availability Near You</span>
+          </div>
 
-      {/* Main Search Component */}
-      <CustomerSearchBar onSearch={handleSearch} initialQuery="Paracetamol 500 mg" initialArea="Dhanmondi, Dhaka" />
+          <h1
+            style={{
+              fontSize: 'clamp(26px, 4.2vw, 38px)',
+              fontWeight: 800,
+              letterSpacing: '-0.03em',
+              lineHeight: 1.13,
+              color: 'var(--color-text-primary)',
+              margin: 0,
+            }}
+          >
+            Find the medicine.
+            <br />
+            Find a nearby pharmacy.
+          </h1>
+
+          <p
+            style={{
+              fontSize: 'clamp(14px, 2vw, 16px)',
+              color: 'var(--color-text-secondary)',
+              margin: 0,
+              maxWidth: '680px',
+              lineHeight: 1.55,
+            }}
+          >
+            Search by brand or generic name, check pharmacy-reported availability and freshness timestamps, then compare distance and opening hours.
+          </p>
+        </header>
+
+        {/* Main Search Component */}
+        <CustomerSearchBar onSearch={handleSearch} initialQuery="Paracetamol 500 mg" initialArea="Dhanmondi, Dhaka" />
+
+        {/* One-Tap Common Medicine Quick Searches */}
+        <div className="customer-quick-chips" aria-label="Common medicine searches">
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Sparkles size={13} color="var(--color-action-primary)" aria-hidden="true" />
+            <span>Quick search:</span>
+          </span>
+          {QUICK_SEARCH_MEDICINES.map((med) => (
+            <button
+              key={med}
+              type="button"
+              onClick={() => handleSearch({ query: med, area: 'Dhanmondi, Dhaka', useLocation: false })}
+              className="customer-quick-chip"
+            >
+              <Pill size={13} color="var(--color-action-primary)" aria-hidden="true" />
+              <span>{med}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Top Banner Disclaimer */}
       <DisclaimerBanner variant="banner" />
 
-      {/* Wireframe Discovery Grid: Content & Map/Results Preview */}
+      {/* Discovery Grid: Results Preview & Map Preview */}
       <div className="customer-home-grid">
-        {/* Left Column: Mobile & Results Wireframe Preview */}
+        {/* Left Column: Nearby Results Preview */}
         <div style={{ minWidth: 0 }}>
           <MobileResultsPreview
             results={DEMO_PREVIEW_RESULTS}
@@ -181,41 +199,38 @@ export const HomePage: React.FC = () => {
           />
         </div>
 
-        {/* Right Column: Visual Map Preview Card (per UI Design Page 2) */}
+        {/* Right Column: Visual Map Preview Card */}
         <div
-          className="card"
+          className="card customer-panel-card"
           style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
-            minWidth: 0,
+            gap: '14px',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h3
-              style={{
-                fontSize: '13px',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-                color: 'var(--color-text-secondary)',
-                margin: 0,
-              }}
-            >
-              Map Preview
-            </h3>
-            <span
-              style={{
-                fontSize: '11px',
-                color: 'var(--color-action-primary)',
-                fontWeight: 600,
-              }}
-            >
-              Interactive in search
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="pharmacy-section-icon" aria-hidden="true" style={{ width: '34px', height: '34px', borderRadius: '10px' }}>
+                <Compass size={17} />
+              </div>
+              <div>
+                <h3
+                  style={{
+                    fontSize: '15px',
+                    fontWeight: 700,
+                    color: 'var(--color-text-primary)',
+                    margin: 0,
+                  }}
+                >
+                  Interactive Map Preview
+                </h3>
+                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                  Sample Dhanmondi pharmacy pins
+                </span>
+              </div>
+            </div>
+            <span className="pharmacy-pill-tag" style={{ color: 'var(--color-action-primary)', backgroundColor: 'var(--color-action-subtle)', borderColor: 'rgba(23, 107, 135, 0.22)' }}>
+              Live in search
             </span>
           </div>
 
@@ -235,148 +250,116 @@ export const HomePage: React.FC = () => {
               onCallPharmacy={handleCallPharmacy}
               centerLatitude={23.7505}
               centerLongitude={90.3795}
-              height="clamp(230px, 34vh, 270px)"
+              height="clamp(230px, 34vh, 280px)"
             />
           </Suspense>
 
-          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
-            Map and list show the same verified pharmacies and stock states. Real GPS location requested with user consent.
+          <div
+            style={{
+              fontSize: '12.5px',
+              color: 'var(--color-text-secondary)',
+              lineHeight: 1.45,
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e3ebf1',
+            }}
+          >
+            Map and list always show the same verified pharmacies and stock states. GPS location is only used with your permission.
           </div>
         </div>
       </div>
 
-      {/* 3 Step Process Section (per UI Design Page 2) */}
+      {/* 3 Step Process Section */}
       <section aria-label="How MediFind works">
-        <h2
-          style={{
-            fontSize: '18px',
-            fontWeight: 700,
-            color: 'var(--color-text-primary)',
-            marginBottom: '14px',
-          }}
-        >
-          A clearer way to check local availability
-        </h2>
-        <div className="customer-steps-grid">
-          <div
-            className="card card-interactive"
+        <div style={{ marginBottom: '14px' }}>
+          <h2
             style={{
-              padding: '16px',
-              borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
+              fontSize: '19px',
+              fontWeight: 700,
+              letterSpacing: '-0.015em',
+              color: 'var(--color-text-primary)',
+              margin: '0 0 4px',
             }}
           >
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: 'var(--color-action-primary)',
-                marginBottom: '4px',
-              }}
-            >
-              01
+            A clearer way to check local availability
+          </h2>
+          <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--color-text-secondary)' }}>
+            Designed for quick decisions when you or someone you care for needs medicine nearby.
+          </p>
+        </div>
+        <div className="customer-steps-grid">
+          <div className="card card-interactive customer-step-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="customer-step-badge">01</span>
+              <Search size={17} color="var(--color-action-primary)" aria-hidden="true" />
             </div>
-            <h3 style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text-primary)' }}>
+            <h3 style={{ fontSize: '15.5px', fontWeight: 700, margin: '2px 0 0', color: 'var(--color-text-primary)' }}>
               Search your medicine
             </h3>
-            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.4 }}>
+            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5 }}>
               Brand and generic-name search with useful catalogue alternatives.
             </p>
           </div>
 
-          <div
-            className="card card-interactive"
-            style={{
-              padding: '16px',
-              borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: 'var(--color-action-primary)',
-                marginBottom: '4px',
-              }}
-            >
-              02
+          <div className="card card-interactive customer-step-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="customer-step-badge">02</span>
+              <ShieldCheck size={17} color="var(--color-action-primary)" aria-hidden="true" />
             </div>
-            <h3 style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text-primary)' }}>
+            <h3 style={{ fontSize: '15.5px', fontWeight: 700, margin: '2px 0 0', color: 'var(--color-text-primary)' }}>
               Compare nearby stock
             </h3>
-            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.4 }}>
+            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5 }}>
               See availability, freshness timestamp, distance, and operating hours.
             </p>
           </div>
 
-          <div
-            className="card card-interactive"
-            style={{
-              padding: '16px',
-              borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: 'var(--color-action-primary)',
-                marginBottom: '4px',
-              }}
-            >
-              03
+          <div className="card card-interactive customer-step-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="customer-step-badge">03</span>
+              <Navigation size={17} color="var(--color-action-primary)" aria-hidden="true" />
             </div>
-            <h3 style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text-primary)' }}>
+            <h3 style={{ fontSize: '15.5px', fontWeight: 700, margin: '2px 0 0', color: 'var(--color-text-primary)' }}>
               Choose your next step
             </h3>
-            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.4 }}>
+            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5 }}>
               Open a route, call to confirm stock, or sign in to reserve a short hold.
             </p>
           </div>
         </div>
       </section>
 
-      {/* For Pharmacy Teams Banner (cross-linking to Dev 2 flow per UI Design p.2) */}
+      {/* For Pharmacy Teams Banner */}
       <aside
+        className="customer-panel-card"
         style={{
           marginTop: 'auto',
-          padding: '16px 20px',
-          borderRadius: 'var(--radius-lg)',
-          backgroundColor: 'var(--color-surface-panel)',
-          border: '1px solid var(--color-border-default)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '12px',
+          gap: '14px',
+          background: 'linear-gradient(135deg, #f8fbfd 0%, #ffffff 70%)',
         }}
       >
-        <div>
-          <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)', display: 'block' }}>
-            For pharmacy teams
-          </strong>
-          <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-            Manage a verified pharmacy profile, update stock in one tap, and handle reservation requests.
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 260px' }}>
+          <div className="pharmacy-section-icon" aria-hidden="true">
+            <Store size={19} />
+          </div>
+          <div>
+            <strong style={{ fontSize: '14.5px', color: 'var(--color-text-primary)', display: 'block', marginBottom: '2px' }}>
+              For pharmacy teams
+            </strong>
+            <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+              Manage a verified pharmacy profile, update stock in one tap, and handle reservation requests.
+            </span>
+          </div>
         </div>
         <Link
           to="/pharmacy/register"
-          className="btn-secondary"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '13px',
-            fontWeight: 600,
-            padding: '8px 16px',
-            borderRadius: 'var(--radius-md)',
-            textDecoration: 'none',
-          }}
+          className="btn-secondary btn-action btn-action--secondary"
+          style={{ color: 'var(--color-action-primary)' }}
         >
           <Store size={15} aria-hidden="true" />
           <span>Explore pharmacy tools</span>

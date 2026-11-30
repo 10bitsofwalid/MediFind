@@ -12,7 +12,7 @@ import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { medicineService, type MedicineCatalogueDetails } from '../../services/medicineService';
 import { useGeolocation } from './hooks/useGeolocation';
 import { sanitizePhoneNumber } from './utils/routingUtils';
-import { ArrowLeft, MapPin, Map, List } from 'lucide-react';
+import { ArrowLeft, MapPin, Map, List, X } from 'lucide-react';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -208,6 +208,12 @@ export const SearchResults: React.FC = () => {
   const effectiveAreaLabel =
     geo.latitude && geo.longitude ? 'Current Location (GPS)' : areaParam;
 
+  const hasActiveFilters =
+    filters.distanceKm !== 15 ||
+    filters.availability.length > 0 ||
+    filters.openNow ||
+    filters.sortBy !== 'distance';
+
   return (
     <div className="page-container">
       {/* Top Breadcrumb Navigation */}
@@ -219,9 +225,10 @@ export const SearchResults: React.FC = () => {
             alignItems: 'center',
             gap: '6px',
             color: 'var(--color-action-primary)',
-            fontSize: '13px',
+            fontSize: '13.5px',
             fontWeight: 600,
             textDecoration: 'none',
+            minHeight: '36px',
           }}
           aria-label="Back to home page"
         >
@@ -229,8 +236,8 @@ export const SearchResults: React.FC = () => {
           <span>Back to Home</span>
         </Link>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-          <MapPin size={13} aria-hidden="true" />
+        <div className="pharmacy-pill-tag" style={{ padding: '4px 11px', borderRadius: 'var(--radius-full)' }}>
+          <MapPin size={13} color="var(--color-action-primary)" aria-hidden="true" />
           <span>Area: {effectiveAreaLabel}</span>
         </div>
       </div>
@@ -301,68 +308,112 @@ export const SearchResults: React.FC = () => {
           />
         </div>
 
-        {/* Results: Map / List toggle + content */}
+        {/* Results: Map / List toggle + active filter chips + content */}
         <div className="search-results-col">
-          {/* Map / List Toggle */}
+          {/* View Mode Header Bar */}
           <div
-            role="group"
-            aria-label="Switch between map and list view"
             style={{
-              display: 'inline-flex',
-              borderRadius: 'var(--radius-sm)',
-              overflow: 'hidden',
-              border: '1px solid var(--color-border-default)',
-              alignSelf: 'flex-start',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
             }}
           >
-            <button
-              onClick={() => setViewMode('list')}
-              aria-pressed={viewMode === 'list'}
-              aria-label="List view"
-              className="touch-target-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 16px',
-                minHeight: '40px',
-                fontSize: '13px',
-                fontWeight: 600,
-                border: 'none',
-                cursor: 'pointer',
-                backgroundColor: viewMode === 'list' ? 'var(--color-action-primary)' : 'var(--color-surface-panel)',
-                color: viewMode === 'list' ? '#fff' : 'var(--color-text-secondary)',
-                transition: 'background-color 0.15s, color 0.15s',
-              }}
+            <div
+              role="group"
+              aria-label="Switch between map and list view"
+              className="customer-segmented-toggle"
             >
-              <List size={14} aria-hidden="true" />
-              <span>List</span>
-            </button>
-            <button
-              onClick={() => setViewMode('map')}
-              aria-pressed={viewMode === 'map'}
-              aria-label="Map view"
-              className="touch-target-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 16px',
-                minHeight: '40px',
-                fontSize: '13px',
-                fontWeight: 600,
-                border: 'none',
-                borderLeft: '1px solid var(--color-border-default)',
-                cursor: 'pointer',
-                backgroundColor: viewMode === 'map' ? 'var(--color-action-primary)' : 'var(--color-surface-panel)',
-                color: viewMode === 'map' ? '#fff' : 'var(--color-text-secondary)',
-                transition: 'background-color 0.15s, color 0.15s',
-              }}
-            >
-              <Map size={14} aria-hidden="true" />
-              <span>Map</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-pressed={viewMode === 'list'}
+                aria-label="List view"
+                className={`customer-segmented-btn touch-target-btn${viewMode === 'list' ? ' is-active' : ''}`}
+              >
+                <List size={15} aria-hidden="true" />
+                <span>List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('map')}
+                aria-pressed={viewMode === 'map'}
+                aria-label="Map view"
+                className={`customer-segmented-btn touch-target-btn${viewMode === 'map' ? ' is-active' : ''}`}
+              >
+                <Map size={15} aria-hidden="true" />
+                <span>Map</span>
+              </button>
+            </div>
+
+            {!isLoading && (
+              <span className="pharmacy-pill-tag" style={{ borderRadius: 'var(--radius-full)', padding: '5px 11px' }}>
+                {filteredAndSortedResults.length}{' '}
+                {filteredAndSortedResults.length === 1 ? 'pharmacy' : 'pharmacies'} shown
+              </span>
+            )}
           </div>
+
+          {/* Active Removable Filter Chips */}
+          {hasActiveFilters && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {filters.distanceKm !== 15 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, distanceKm: 15 }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>Within {filters.distanceKm} km</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {filters.availability.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      availability: prev.availability.filter((item) => item !== st),
+                    }))
+                  }
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px', textTransform: 'capitalize' }}
+                >
+                  <span>Status: {st}</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ))}
+              {filters.openNow && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, openNow: false }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>Open now</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFilters(INITIAL_FILTERS)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--color-action-primary)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: '4px 6px',
+                }}
+              >
+                Clear all
+              </button>
+            </div>
+          )}
 
           {/* Content: either List or Map — same filteredAndSortedResults feed */}
           {viewMode === 'list' ? (

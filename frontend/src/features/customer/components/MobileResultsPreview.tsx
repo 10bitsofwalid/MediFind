@@ -2,7 +2,7 @@
 import React from 'react';
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
-import { ChevronRight, Phone, CheckCircle2 } from 'lucide-react';
+import { ChevronRight, Phone, CheckCircle2, MapPin, Building2 } from 'lucide-react';
 import type { NearbyPharmacyResult } from '../types';
 
 interface MobileResultsPreviewProps {
@@ -17,37 +17,37 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
   onCallPharmacy,
 }) => {
   return (
-    <section aria-label="Nearby pharmacy results preview" style={{ width: '100%' }}>
+    <section aria-label="Nearby pharmacy results preview" className="card customer-panel-card" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px' }}>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '12px',
+          gap: '10px',
+          flexWrap: 'wrap',
         }}
       >
-        <h3
-          style={{
-            fontSize: '13px',
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            color: 'var(--color-text-secondary)',
-            margin: 0,
-          }}
-        >
-          Nearby Results
-        </h3>
-        <span
-          style={{
-            fontSize: '11px',
-            backgroundColor: 'var(--color-surface-panel)',
-            padding: '2px 8px',
-            borderRadius: 'var(--radius-full)',
-            border: '1px solid var(--color-border-default)',
-            color: 'var(--color-text-secondary)',
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="pharmacy-section-icon" aria-hidden="true" style={{ width: '34px', height: '34px', borderRadius: '10px' }}>
+            <Building2 size={17} />
+          </div>
+          <div>
+            <h3
+              style={{
+                fontSize: '15px',
+                fontWeight: 700,
+                color: 'var(--color-text-primary)',
+                margin: 0,
+              }}
+            >
+              Nearby Results Preview
+            </h3>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+              Sample Paracetamol 500 mg listings
+            </span>
+          </div>
+        </div>
+        <span className="pharmacy-pill-tag">
           {results.length} reported
         </span>
       </div>
@@ -56,46 +56,15 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
         {results.map((item) => (
           <article
             key={item.id}
-            className="card card-interactive"
-            style={{
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-              borderRadius: 'var(--radius-lg)',
-              padding: '14px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              position: 'relative',
-              boxShadow: 'var(--shadow-sm)',
-              minWidth: 0,
-            }}
+            className="customer-result-card"
+            style={{ padding: '15px 16px' }}
           >
-            {item.isDemoData && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '10px',
-                  right: '12px',
-                  fontSize: '10px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  color: 'var(--color-text-muted)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  padding: '1px 6px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '1px solid var(--color-border-default)',
-                }}
-              >
-                Demo Data
-              </span>
-            )}
-
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
                   <h4
                     style={{
-                      fontSize: '15px',
+                      fontSize: '15.5px',
                       fontWeight: 700,
                       color: 'var(--color-text-primary)',
                       margin: 0,
@@ -105,32 +74,32 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
                   </h4>
                   {item.isVerified && (
                     <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '2px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        color: 'var(--color-trust-primary, #0B6BCB)',
-                        backgroundColor: 'var(--color-trust-subtle, #EBF5FF)',
-                        padding: '1px 6px',
-                        borderRadius: 'var(--radius-full)',
-                      }}
+                      className="customer-trust-badge"
                       title="Verified licensed pharmacy"
                     >
                       <CheckCircle2 size={11} aria-hidden="true" />
-                      Verified
+                      <span>Verified</span>
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                  {item.distanceKm} km away{item.openingHoursText ? ` • ${item.openingHoursText}` : ''}
+                <div style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span className="customer-distance-pill">
+                    <MapPin size={11} aria-hidden="true" />
+                    <span>{item.distanceKm} km</span>
+                  </span>
+                  {item.openingHoursText && <span>{item.openingHoursText}</span>}
                 </div>
               </div>
+
+              {item.isDemoData && (
+                <span className="pharmacy-pill-tag" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
+                  Demo Data
+                </span>
+              )}
             </div>
 
             {/* Availability status & freshness indicators */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="customer-status-strip">
               <AvailabilityStatus status={item.stockStatus} quantity={item.quantity} size="sm" />
               <FreshnessBadge updatedAt={item.updatedAt} isStale={item.isStale} />
             </div>
@@ -141,26 +110,28 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                paddingTop: '8px',
-                borderTop: '1px solid var(--color-border-default)',
-                marginTop: '4px',
+                gap: '8px',
+                flexWrap: 'wrap',
               }}
             >
               {item.phone ? (
                 <button
                   type="button"
                   onClick={() => onCallPharmacy?.(item.phone!)}
+                  className="btn-secondary touch-target-btn"
                   style={{
-                    background: 'none',
-                    border: 'none',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border-default)',
+                    backgroundColor: 'var(--color-surface-panel)',
                     color: 'var(--color-action-primary)',
-                    fontSize: '12px',
+                    fontSize: '12.5px',
                     fontWeight: 600,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
+                    gap: '5px',
                     cursor: 'pointer',
-                    padding: '4px 0',
+                    padding: '7px 12px',
+                    minHeight: '38px',
                   }}
                   aria-label={`Call ${item.pharmacyName} to confirm stock at ${item.phone}`}
                 >
@@ -168,7 +139,7 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
                   <span>Call to confirm</span>
                 </button>
               ) : (
-                <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                <span style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)' }}>
                   Phone not listed
                 </span>
               )}
@@ -176,17 +147,20 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectPharmacy?.(item.pharmacyId)}
+                className="btn-secondary touch-target-btn"
                 style={{
-                  background: 'none',
-                  border: 'none',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid rgba(23, 107, 135, 0.28)',
+                  backgroundColor: 'var(--color-action-subtle)',
                   color: 'var(--color-action-primary)',
-                  fontSize: '12px',
+                  fontSize: '12.5px',
                   fontWeight: 600,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
                   cursor: 'pointer',
-                  padding: '4px 0',
+                  padding: '7px 12px',
+                  minHeight: '38px',
                 }}
                 aria-label={`View medicine availability details for ${item.pharmacyName}`}
               >
@@ -202,11 +176,11 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
         role="note"
         aria-label="Stock disclaimer notice"
         style={{
-          marginTop: '12px',
-          fontSize: '11px',
+          fontSize: '11.5px',
           color: 'var(--color-text-secondary)',
           textAlign: 'center',
-          lineHeight: 1.4,
+          lineHeight: 1.45,
+          paddingTop: '4px',
         }}
       >
         Reported stock may change. Check freshness. Always call the pharmacy before travelling.

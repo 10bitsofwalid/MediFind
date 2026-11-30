@@ -165,31 +165,25 @@ export const ReportDiscrepancyModal: React.FC<ReportDiscrepancyModalProps> = ({
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', paddingRight: '40px' }}>
               <div
+                className="pharmacy-section-icon"
                 style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(217, 56, 58, 0.1)',
+                  backgroundColor: 'var(--color-status-problem-bg)',
                   color: 'var(--color-status-problem)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  marginTop: '2px',
                 }}
+                aria-hidden="true"
               >
-                <AlertTriangle size={18} aria-hidden="true" />
+                <AlertTriangle size={18} />
               </div>
               <div>
                 <h3
                   id="report-modal-title"
-                  style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}
+                  style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}
                 >
                   Report Availability Discrepancy
                 </h3>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
                   {pharmacy.pharmacyName} • <em>{medicineName}</em>
                 </p>
               </div>
@@ -284,15 +278,8 @@ export const ReportDiscrepancyModal: React.FC<ReportDiscrepancyModalProps> = ({
                 id="observed-status-select"
                 value={observedStatus}
                 onChange={(e) => setObservedStatus(e.target.value as 'out' | 'low' | 'available')}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                }}
+                className="medifind-select"
+                style={{ fontSize: '13px' }}
               >
                 <option value="out">Completely out of stock</option>
                 <option value="low">Very limited quantity remaining</option>
@@ -320,17 +307,8 @@ export const ReportDiscrepancyModal: React.FC<ReportDiscrepancyModalProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="E.g., Pharmacist told me they ran out an hour ago..."
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '12px',
-                  color: 'var(--color-text-primary)',
-                  resize: 'vertical',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-textarea"
+                style={{ fontSize: '13px' }}
               />
             </div>
 
@@ -354,33 +332,20 @@ export const ReportDiscrepancyModal: React.FC<ReportDiscrepancyModalProps> = ({
                 value={reporterEmail}
                 onChange={(e) => setReporterEmail(e.target.value)}
                 placeholder="name@example.com"
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '12px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
+                style={{ fontSize: '13px' }}
               />
             </div>
 
             {/* Actions */}
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', paddingTop: '4px' }}>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '6px' }}>
               <button
                 type="button"
                 onClick={handleResetAndClose}
                 disabled={isSubmitting}
+                className="btn-secondary btn-action btn-action--secondary"
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'transparent',
                   color: 'var(--color-text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -389,15 +354,8 @@ export const ReportDiscrepancyModal: React.FC<ReportDiscrepancyModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="btn-primary"
+                className="btn-primary btn-action"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 18px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >

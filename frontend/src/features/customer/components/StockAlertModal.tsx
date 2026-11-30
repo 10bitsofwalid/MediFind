@@ -162,49 +162,31 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(23, 107, 135, 0.1)',
-                  color: 'var(--color-action-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <Bell size={16} aria-hidden="true" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingRight: '40px' }}>
+              <div className="pharmacy-section-icon" aria-hidden="true">
+                <Bell size={18} />
               </div>
               <div>
                 <h3
                   id="alert-modal-title"
-                  style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}
+                  style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}
                 >
                   Get Restock Notifications
                 </h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
                   We'll alert you as soon as stock updates
                 </span>
               </div>
             </div>
 
             {/* Medicine details badge */}
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-md)',
-                backgroundColor: 'var(--color-surface-canvas)',
-                border: '1px solid var(--color-border-default)',
-                fontSize: '12px',
-              }}
-            >
-              <strong style={{ color: 'var(--color-text-primary)' }}>{medicineName}</strong>
-              {strength && <span style={{ color: 'var(--color-text-secondary)' }}> • {strength}</span>}
+            <div className="pharmacy-info-tile" style={{ flexDirection: 'column', gap: '3px' }}>
+              <div>
+                <strong style={{ color: 'var(--color-text-primary)', fontSize: '14px' }}>{medicineName}</strong>
+                {strength && <span style={{ color: 'var(--color-text-secondary)', fontSize: '13px' }}> • {strength}</span>}
+              </div>
               {genericName && (
-                <div style={{ color: 'var(--color-text-muted)', fontSize: '11px', marginTop: '2px' }}>
+                <div style={{ color: 'var(--color-text-secondary)', fontSize: '12px' }}>
                   Active ingredient: {genericName}
                 </div>
               )}
@@ -234,9 +216,9 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
             <div>
               <label
                 htmlFor="alert-area-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Target Dhaka Area:
+                Target Dhaka Area
               </label>
               <input
                 id="alert-area-input"
@@ -245,16 +227,7 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
                 onChange={(e) => setTargetArea(e.target.value)}
                 placeholder="E.g. Dhanmondi, Gulshan, Mirpur"
                 required
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
               />
             </div>
 
@@ -262,9 +235,9 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
             <div>
               <label
                 htmlFor="alert-contact-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Send notification to:
+                Send notification to
               </label>
               <div style={{ position: 'relative' }}>
                 <input
@@ -274,43 +247,30 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
                   onChange={(e) => setEmailOrPhone(e.target.value)}
                   placeholder="Email or mobile number (01XXXXXXXXX)"
                   required
-                  style={{
-                    width: '100%',
-                    padding: '8px 10px 8px 34px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-canvas)',
-                    fontSize: '13px',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                  }}
+                  className="medifind-input"
+                  style={{ paddingLeft: '36px' }}
                 />
                 <Mail
                   size={15}
-                  color="var(--color-text-muted)"
+                  color="var(--color-text-secondary)"
                   aria-hidden="true"
-                  style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }}
+                  style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
                 />
               </div>
-              <span style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+              <span style={{ display: 'block', fontSize: '11.5px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
                 No marketing or spam. Only automated stock notices.
               </span>
             </div>
 
             {/* Buttons */}
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', paddingTop: '4px' }}>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '6px' }}>
               <button
                 type="button"
                 onClick={handleResetAndClose}
                 disabled={isSubmitting}
+                className="btn-secondary btn-action btn-action--secondary"
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'transparent',
                   color: 'var(--color-text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -319,15 +279,8 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="btn-primary"
+                className="btn-primary btn-action"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 18px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >

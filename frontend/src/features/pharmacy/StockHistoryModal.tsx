@@ -174,28 +174,30 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
             alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: '12px',
-            paddingBottom: '12px',
+            paddingBottom: '14px',
             borderBottom: '1px solid var(--color-border-default)',
           }}
         >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <History size={20} color="var(--color-action-primary)" aria-hidden="true" />
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: 0 }}>
+            <div className="pharmacy-section-icon" aria-hidden="true">
+              <History size={19} />
+            </div>
+            <div style={{ minWidth: 0 }}>
               <h2
                 id="stock-history-modal-title"
-                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}
+                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 3px' }}
               >
                 Stock Update History
               </h2>
-            </div>
-            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-              {item.medicineName}{' '}
-              <span style={{ fontWeight: 500, color: 'var(--color-text-secondary)', fontSize: '13px' }}>
-                ({item.strength} • {item.form})
-              </span>
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-              Generic: {item.genericName}
+              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                {item.medicineName}{' '}
+                <span style={{ fontWeight: 500, color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+                  ({item.strength} • {item.form})
+                </span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                Generic: {item.genericName}
+              </div>
             </div>
           </div>
 
@@ -204,19 +206,7 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close stock history"
-            style={{
-              width: '44px',
-              height: '44px',
-              flexShrink: 0,
-              borderRadius: 'var(--radius-full)',
-              border: '1px solid var(--color-border-default)',
-              backgroundColor: 'var(--color-surface-canvas)',
-              color: 'var(--color-text-secondary)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
+            className="medifind-modal-close-btn"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -364,14 +354,7 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
           ) : (
             <ol
               aria-label="Chronological stock update history"
-              style={{
-                listStyle: 'none',
-                margin: 0,
-                padding: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
+              className="history-timeline"
             >
               {entries.map((entry) => {
                 const oldQtyText = formatQtyValue(entry.oldQuantity);
@@ -383,15 +366,7 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
                 return (
                   <li
                     key={entry.historyId}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--color-border-default)',
-                      backgroundColor: 'var(--color-surface-panel)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                    }}
+                    className="history-timeline-item"
                   >
                     {/* Status transition */}
                     <div

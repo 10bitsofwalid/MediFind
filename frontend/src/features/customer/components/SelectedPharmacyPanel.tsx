@@ -73,44 +73,26 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
   return (
     <aside
       aria-label={`Selected pharmacy details for ${pharmacy.pharmacyName}`}
-      className="selected-pharmacy-sticky"
+      className="selected-pharmacy-sticky customer-panel-card"
       style={{
-        backgroundColor: 'var(--color-surface-panel)',
-        borderRadius: 'var(--radius-xl)',
-        border: '2px solid var(--color-action-primary)',
-        padding: '20px',
+        border: '1.5px solid var(--color-action-primary)',
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
         boxShadow: 'var(--shadow-md)',
-        boxSizing: 'border-box',
+        background: 'linear-gradient(180deg, #f5fafc 0%, #ffffff 28%)',
       }}
     >
       {/* Panel Top Label */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-default)', paddingBottom: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e1ebf1', paddingBottom: '10px' }}>
         <span
-          style={{
-            fontSize: '11px',
-            fontWeight: 700,
-            color: 'var(--color-action-primary)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.06em',
-          }}
+          className="customer-kicker-pill"
+          style={{ padding: '3px 10px', fontSize: '11px' }}
         >
           Selected Pharmacy
         </span>
         {pharmacy.isDemoData && (
-          <span
-            style={{
-              fontSize: '10px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              color: 'var(--color-status-neutral)',
-              backgroundColor: 'var(--color-status-neutral-bg)',
-              padding: '2px 6px',
-              borderRadius: 'var(--radius-sm)',
-            }}
-          >
+          <span className="pharmacy-pill-tag" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
             Demo Data
           </span>
         )}
@@ -121,7 +103,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <h3
             style={{
-              fontSize: '18px',
+              fontSize: '19px',
               fontWeight: 700,
               color: 'var(--color-text-primary)',
               margin: 0,
@@ -131,39 +113,20 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
           </h3>
           {pharmacy.isVerified ? (
             <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '11px',
-                fontWeight: 600,
-                color: 'var(--color-action-primary)',
-                backgroundColor: 'rgba(23, 107, 135, 0.08)',
-                padding: '2px 8px',
-                borderRadius: 'var(--radius-full)',
-              }}
+              className="customer-trust-badge"
               title="Verified by MediFind inspection"
             >
               <CheckCircle2 size={12} aria-hidden="true" />
-              Verified
+              <span>Verified</span>
             </span>
           ) : (
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 600,
-                color: 'var(--color-status-neutral)',
-                backgroundColor: 'var(--color-status-neutral-bg)',
-                padding: '2px 8px',
-                borderRadius: 'var(--radius-full)',
-              }}
-            >
+            <span className="pharmacy-status-pill pharmacy-status-pill--neutral" style={{ fontSize: '11px', padding: '2px 8px' }}>
               Unverified
             </span>
           )}
         </div>
 
-        <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
+        <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '5px', lineHeight: 1.45 }}>
           {pharmacy.address}
         </div>
       </div>
@@ -171,31 +134,27 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
       {/* Availability Status & Distance */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="md" />
-        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+        <span className="customer-distance-pill">
           {pharmacy.distanceKm} km away
         </span>
       </div>
 
       {/* Freshness & Operating Hours */}
       <div
+        className="customer-status-strip"
         style={{
-          padding: '12px',
-          backgroundColor: 'var(--color-surface-canvas)',
-          borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--color-border-default)',
-          display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
-          fontSize: '12px',
+          alignItems: 'stretch',
+          fontSize: '12.5px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--color-text-secondary)' }}>Data freshness:</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>Data freshness:</span>
           <FreshnessBadge updatedAt={pharmacy.updatedAt} isStale={pharmacy.isStale} />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--color-text-secondary)' }}>Operating schedule:</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>Operating schedule:</span>
           <span style={{ fontWeight: 600, color: pharmacy.isOpen ? 'var(--color-status-available)' : 'var(--color-status-problem)' }}>
             {pharmacy.isOpen ? 'Open Now' : 'Closed'}
             {pharmacy.openingHoursText ? ` (${pharmacy.openingHoursText})` : ''}
@@ -209,43 +168,29 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
           htmlFor="reserve-qty-selector"
           style={{
             display: 'block',
-            fontSize: '12px',
-            fontWeight: 600,
+            fontSize: '11.5px',
+            fontWeight: 700,
             color: 'var(--color-text-secondary)',
             marginBottom: '6px',
             textTransform: 'uppercase',
-            letterSpacing: '0.04em',
+            letterSpacing: '0.05em',
           }}
         >
           Quantity
         </label>
         <div
           id="reserve-qty-selector"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-md)',
-            backgroundColor: 'var(--color-surface-canvas)',
-            overflow: 'hidden',
-          }}
+          className="inventory-qty-group"
         >
           <button
             type="button"
             onClick={handleDecrement}
             disabled={quantity <= 1 || isOutOfStock}
-            className="touch-target-btn"
+            className="inventory-stepper-btn"
             style={{
               border: 'none',
-              background: 'none',
-              padding: '8px 14px',
-              minHeight: '40px',
-              minWidth: '40px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              backgroundColor: 'transparent',
               cursor: quantity <= 1 || isOutOfStock ? 'not-allowed' : 'pointer',
-              color: 'var(--color-text-primary)',
             }}
             aria-label="Decrease medicine hold quantity"
           >
@@ -253,9 +198,10 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
           </button>
           <span
             style={{
-              padding: '0 14px',
-              fontSize: '14px',
+              padding: '0 16px',
+              fontSize: '15px',
               fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
               color: 'var(--color-text-primary)',
             }}
           >
@@ -265,18 +211,11 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
             type="button"
             onClick={handleIncrement}
             disabled={isOutOfStock}
-            className="touch-target-btn"
+            className="inventory-stepper-btn"
             style={{
               border: 'none',
-              background: 'none',
-              padding: '8px 14px',
-              minHeight: '40px',
-              minWidth: '40px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              backgroundColor: 'transparent',
               cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-              color: 'var(--color-text-primary)',
             }}
             aria-label="Increase medicine hold quantity"
           >

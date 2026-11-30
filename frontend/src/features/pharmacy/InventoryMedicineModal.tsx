@@ -414,19 +414,29 @@ export const InventoryMedicineModal: React.FC<InventoryMedicineModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: '16px',
-            paddingBottom: '12px',
+            gap: '12px',
+            marginBottom: '18px',
+            paddingBottom: '14px',
             borderBottom: '1px solid var(--color-border-default)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Pill size={20} color="var(--color-action-primary)" aria-hidden="true" />
-            <h2
-              id="inventory-medicine-modal-title"
-              style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}
-            >
-              {mode === 'add' ? 'Add Medicine from Catalogue' : 'Update Inventory Item'}
-            </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <div className="pharmacy-section-icon" aria-hidden="true">
+              <Pill size={19} />
+            </div>
+            <div>
+              <h2
+                id="inventory-medicine-modal-title"
+                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}
+              >
+                {mode === 'add' ? 'Add Medicine from Catalogue' : 'Update Inventory Item'}
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
+                {mode === 'add'
+                  ? 'Link an active DGDA catalogue entry and publish its current availability.'
+                  : 'Adjust stock status, unit count, price, or dispensing notes.'}
+              </p>
+            </div>
           </div>
 
           <button
@@ -434,17 +444,8 @@ export const InventoryMedicineModal: React.FC<InventoryMedicineModalProps> = ({
             onClick={onClose}
             disabled={isSaving}
             aria-label="Close modal"
+            className="medifind-modal-close-btn"
             style={{
-              width: '44px',
-              height: '44px',
-              flexShrink: 0,
-              borderRadius: 'var(--radius-full)',
-              border: '1px solid var(--color-border-default)',
-              backgroundColor: 'var(--color-surface-canvas)',
-              color: 'var(--color-text-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
               cursor: isSaving ? 'not-allowed' : 'pointer',
             }}
           >

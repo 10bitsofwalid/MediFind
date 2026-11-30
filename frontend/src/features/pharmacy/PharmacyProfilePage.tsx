@@ -24,6 +24,7 @@ import {
 import { LocationPicker } from '../../components/LocationPicker';
 import { OpeningHoursBuilder } from '../../components/OpeningHoursBuilder';
 import { MapView } from '../../components/MapView';
+import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
 import { DEFAULT_LATITUDE, DEFAULT_LONGITUDE } from '../../config/constants';
 import {
   Building2,
@@ -44,6 +45,7 @@ import {
   Compass,
   Lock,
   RefreshCw,
+  FileText,
 } from 'lucide-react';
 
 const DAYS_OF_WEEK: { key: DayOfWeek; label: string }[] = [
@@ -639,121 +641,58 @@ export const PharmacyProfilePage: React.FC = () => {
   }
 
   const currentStatus: VerificationStatus = serverProfile.status || 'pending';
+  const todaySchedule = serverProfile.structuredHours?.[todayKey];
+  const todayHoursLabel = todaySchedule?.isOpen
+    ? todaySchedule.is24Hours
+      ? 'Open 24 Hours today'
+      : `Open today: ${todaySchedule.openTime} – ${todaySchedule.closeTime}`
+    : 'Closed today';
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px 16px 80px' }}>
-      {/* Navigation Breadcrumb & Back Link */}
-      <div style={{ marginBottom: '16px' }}>
-        <Link
-          to="/pharmacy/dashboard"
-          onClick={handleBackNavigation}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '14px',
-            color: 'var(--color-action-primary)',
-            textDecoration: 'none',
-            fontWeight: 500,
-            minHeight: '36px',
-          }}
-        >
-          <ChevronLeft size={16} aria-hidden="true" />
-          <span>Back to Owner Workspace</span>
-        </Link>
-      </div>
-
-      {/* Page Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '16px',
-          marginBottom: '24px',
-          paddingBottom: '20px',
-          borderBottom: '1px solid var(--color-border-default)',
-        }}
-      >
-        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '6px' }}>
-            <h1 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, wordBreak: 'break-word' }}>
-              {isEditing ? 'Edit Pharmacy Profile' : serverProfile.name}
-            </h1>
-
-            {/* Accessible Status Pill */}
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '12px',
-                fontWeight: 700,
-                padding: '3px 10px',
-                borderRadius: 'var(--radius-full)',
-                backgroundColor:
-                  currentStatus === 'verified'
-                    ? 'var(--color-status-available-bg)'
-                    : currentStatus === 'pending'
-                    ? 'var(--color-status-caution-bg)'
-                    : 'var(--color-status-problem-bg)',
-                color:
-                  currentStatus === 'verified'
-                    ? 'var(--color-status-available)'
-                    : currentStatus === 'pending'
-                    ? 'var(--color-status-caution)'
-                    : 'var(--color-status-problem)',
-                border: `1px solid ${
-                  currentStatus === 'verified'
-                    ? 'var(--color-status-available-border)'
-                    : currentStatus === 'pending'
-                    ? 'var(--color-status-caution-border)'
-                    : 'var(--color-status-problem-border)'
-                }`,
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-              }}
-              aria-label={`Verification status: ${currentStatus}`}
-            >
-              {currentStatus === 'verified' && <CheckCircle2 size={13} aria-hidden="true" />}
-              {currentStatus === 'pending' && <Clock size={13} aria-hidden="true" />}
-              {(currentStatus === 'rejected' || currentStatus === 'suspended') && (
-                <AlertTriangle size={13} aria-hidden="true" />
-              )}
-              <span>Status: {currentStatus}</span>
-            </span>
-          </div>
-
-          <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-            {isEditing
-              ? 'Update public contact details, physical address, map coordinates, and operating hours. Drug trade license fields remain locked.'
-              : `License: ${serverProfile.licenseNo || 'Documentation on file'} • Managed by ${
-                  serverProfile.ownerName || 'Authorized Applicant'
-                }`}
-          </p>
+    <div className="pharmacy-page-shell pharmacy-page-shell--narrow">
+      {isEditing && (
+        <div>
+          <Link
+            to="/pharmacy/dashboard"
+            onClick={handleBackNavigation}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '14px',
+              color: 'var(--color-action-primary)',
+              textDecoration: 'none',
+              fontWeight: 600,
+              minHeight: '36px',
+            }}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+            <span>Back to Owner Workspace</span>
+          </Link>
         </div>
+      )}
 
-        {/* Header Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {!isEditing ? (
+      {/* Hero Header */}
+      <PharmacyWorkspaceHeader
+        title={isEditing ? 'Edit Pharmacy Profile' : serverProfile.name}
+        subtitle={
+          isEditing
+            ? 'Update public contact details, physical address, map coordinates, and operating hours. Drug trade license fields remain locked.'
+            : `Managed by ${serverProfile.ownerName || 'Authorized Applicant'} • ${todayHoursLabel}`
+        }
+        licenseNumber={serverProfile.licenseNo || 'Documentation on file'}
+        address={serverProfile.address || serverProfile.formattedAddress}
+        status={currentStatus}
+        badgeText={`Status: ${currentStatus.toUpperCase()}`}
+        showSubNav={!isEditing}
+        actions={
+          !isEditing ? (
             <button
               type="button"
               onClick={handleStartEdit}
-              className="btn-primary"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 18px',
-                minHeight: '44px',
-                borderRadius: 'var(--radius-md)',
-                fontSize: '14px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
+              className="btn-primary btn-action"
             >
-              <Edit3 size={16} aria-hidden="true" />
+              <Edit3 size={15} aria-hidden="true" />
               <span>Edit Profile</span>
             </button>
           ) : (
@@ -762,19 +701,8 @@ export const PharmacyProfilePage: React.FC = () => {
                 type="button"
                 onClick={handleCancelEdit}
                 disabled={isSaving}
-                className="btn-secondary"
+                className="btn-secondary btn-action btn-action--secondary"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '10px 16px',
-                  minHeight: '44px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-panel)',
-                  color: 'var(--color-text-primary)',
                   cursor: isSaving ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -786,16 +714,8 @@ export const PharmacyProfilePage: React.FC = () => {
                 type="button"
                 onClick={handleSaveProfile}
                 disabled={isSaving}
-                className="btn-primary"
+                className="btn-primary btn-action"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '10px 20px',
-                  minHeight: '44px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '14px',
-                  fontWeight: 600,
                   cursor: isSaving ? 'not-allowed' : 'pointer',
                   opacity: isSaving ? 0.75 : 1,
                 }}
@@ -813,9 +733,9 @@ export const PharmacyProfilePage: React.FC = () => {
                 )}
               </button>
             </div>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* Global Alerts: Load, Success & Error/Validation Summary Feedback */}
       {loadError && (
@@ -1035,7 +955,7 @@ export const PharmacyProfilePage: React.FC = () => {
 
       {/* FORM / VIEW CONTAINER */}
       <form onSubmit={handleSaveProfile} noValidate>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
           {/* ========================================================= */}
           {/* 1. CONTACT INFORMATION SECTION                             */}
           {/* ========================================================= */}
@@ -1043,83 +963,89 @@ export const PharmacyProfilePage: React.FC = () => {
             className="card pharmacy-section-card"
             aria-labelledby="contact-info-heading"
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                marginBottom: '18px',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border-default)',
-              }}
-            >
-              <Building2 size={20} color="var(--color-action-primary)" aria-hidden="true" />
-              <h2
-                id="contact-info-heading"
-                style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
-              >
-                Contact Information
-              </h2>
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <Building2 size={19} />
+                </div>
+                <div>
+                  <h2 id="contact-info-heading" className="pharmacy-section-title">
+                    Contact Information
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Official trade name, pharmacist contact, and customer inquiry channels.
+                  </p>
+                </div>
+              </div>
             </div>
 
             {!isEditing ? (
               // Contact Information View Mode
               <div className="pharmacy-grid-2">
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Pharmacy Trade Name
-                  </span>
-                  <strong style={{ fontSize: '16px', color: 'var(--color-text-primary)', wordBreak: 'break-word' }}>
-                    {serverProfile.name}
-                  </strong>
+                <div className="pharmacy-info-tile">
+                  <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                    <Building2 size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <span className="pharmacy-info-tile-label">Pharmacy Trade Name</span>
+                    <strong className="pharmacy-info-tile-value" style={{ fontSize: '15.5px' }}>
+                      {serverProfile.name}
+                    </strong>
+                  </div>
                 </div>
 
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Owner / Contact Person
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <User size={15} color="var(--color-action-primary)" aria-hidden="true" style={{ flexShrink: 0 }} />
-                    <span style={{ fontSize: '15px', color: 'var(--color-text-primary)', wordBreak: 'break-word' }}>
+                <div className="pharmacy-info-tile">
+                  <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                    <User size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <span className="pharmacy-info-tile-label">Owner / Contact Person</span>
+                    <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
                       {serverProfile.ownerName || 'Not specified'}
                     </span>
                   </div>
                 </div>
 
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Contact Phone Number
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Phone size={15} color="var(--color-action-primary)" aria-hidden="true" style={{ flexShrink: 0 }} />
+                <div className="pharmacy-info-tile">
+                  <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                    <Phone size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <span className="pharmacy-info-tile-label">Contact Phone Number</span>
                     {serverProfile.phone ? (
                       <a
                         href={`tel:${serverProfile.phone}`}
-                        style={{ fontSize: '15px', color: 'var(--color-action-primary)', textDecoration: 'none', fontWeight: 500, wordBreak: 'break-word' }}
+                        className="pharmacy-info-tile-value"
+                        style={{ color: 'var(--color-action-primary)', textDecoration: 'none' }}
                       >
                         {serverProfile.phone}
                       </a>
                     ) : (
-                      <span style={{ fontSize: '15px', color: 'var(--color-text-secondary)' }}>Not specified</span>
+                      <span className="pharmacy-info-tile-value" style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>
+                        Not specified
+                      </span>
                     )}
                   </div>
                 </div>
 
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Official Business Email
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Mail size={15} color="var(--color-action-primary)" aria-hidden="true" style={{ flexShrink: 0 }} />
+                <div className="pharmacy-info-tile">
+                  <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                    <Mail size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <span className="pharmacy-info-tile-label">Official Business Email</span>
                     {serverProfile.email ? (
                       <a
                         href={`mailto:${serverProfile.email}`}
-                        style={{ fontSize: '15px', color: 'var(--color-action-primary)', textDecoration: 'none', wordBreak: 'break-all' }}
+                        className="pharmacy-info-tile-value"
+                        style={{ color: 'var(--color-action-primary)', textDecoration: 'none', wordBreak: 'break-all', fontWeight: 500 }}
                       >
                         {serverProfile.email}
                       </a>
                     ) : (
-                      <span style={{ fontSize: '15px', color: 'var(--color-text-secondary)' }}>Not specified</span>
+                      <span className="pharmacy-info-tile-value" style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>
+                        Not specified
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1259,23 +1185,20 @@ export const PharmacyProfilePage: React.FC = () => {
             className="card pharmacy-section-card"
             aria-labelledby="address-info-heading"
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                marginBottom: '18px',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border-default)',
-              }}
-            >
-              <MapPin size={20} color="var(--color-action-primary)" aria-hidden="true" />
-              <h2
-                id="address-info-heading"
-                style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
-              >
-                Physical Address
-              </h2>
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <MapPin size={19} />
+                </div>
+                <div>
+                  <h2 id="address-info-heading" className="pharmacy-section-title">
+                    Physical Address
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Storefront street details displayed to patients searching nearby.
+                  </p>
+                </div>
+              </div>
             </div>
 
             {!isEditing ? (
@@ -1492,24 +1415,19 @@ export const PharmacyProfilePage: React.FC = () => {
             className="card pharmacy-section-card"
             aria-labelledby="location-heading"
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                marginBottom: '18px',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border-default)',
-              }}
-            >
-              <Compass size={20} color="var(--color-action-primary)" aria-hidden="true" />
-              <div>
-                <h2
-                  id="location-heading"
-                  style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
-                >
-                  Location &amp; Map Coordinates
-                </h2>
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <Compass size={19} />
+                </div>
+                <div>
+                  <h2 id="location-heading" className="pharmacy-section-title">
+                    Location &amp; Map Coordinates
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Exact GPS entrance pin for distance ranking and map directions.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1634,25 +1552,19 @@ export const PharmacyProfilePage: React.FC = () => {
             className="card pharmacy-section-card"
             aria-labelledby="hours-heading"
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                marginBottom: '18px',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border-default)',
-              }}
-            >
-              <Clock size={20} color="var(--color-action-primary)" aria-hidden="true" />
-              <div>
-                <h2
-                  id="hours-heading"
-                  tabIndex={-1}
-                  style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
-                >
-                  Opening Hours &amp; Schedule
-                </h2>
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <Clock size={19} />
+                </div>
+                <div>
+                  <h2 id="hours-heading" tabIndex={-1} className="pharmacy-section-title">
+                    Opening Hours &amp; Schedule
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Weekly dispensary open/close times shown on patient search cards.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1782,72 +1694,62 @@ export const PharmacyProfilePage: React.FC = () => {
             className="card pharmacy-section-card"
             aria-labelledby="license-heading"
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '10px',
-                marginBottom: '16px',
-                paddingBottom: '12px',
-                borderBottom: '1px solid var(--color-border-default)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <ShieldCheck size={20} color="var(--color-action-primary)" aria-hidden="true" />
-                <h2
-                  id="license-heading"
-                  style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
-                >
-                  Licensing &amp; Regulatory Accreditation
-                </h2>
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <ShieldCheck size={19} />
+                </div>
+                <div>
+                  <h2 id="license-heading" className="pharmacy-section-title">
+                    Licensing &amp; Regulatory Accreditation
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Official drug trade credentials locked to your verified application.
+                  </p>
+                </div>
               </div>
 
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '12px',
-                  color: 'var(--color-text-secondary)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  padding: '4px 10px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '1px solid var(--color-border-default)',
-                }}
-              >
+              <span className="pharmacy-status-pill pharmacy-status-pill--neutral">
                 <Lock size={12} aria-hidden="true" />
                 <span>Verified Authority Field</span>
               </span>
             </div>
 
             <div className="pharmacy-grid-compact" style={{ marginBottom: '14px' }}>
-              <div>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Drug Trade License Number
-                </span>
-                <code style={{ fontSize: '15px', fontWeight: 700, color: 'var(--color-text-primary)', wordBreak: 'break-word' }}>
-                  {serverProfile.licenseNo || 'Pending Documentation'}
-                </code>
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <FileText size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Drug Trade License Number</span>
+                  <code className="pharmacy-info-tile-value" style={{ fontFamily: 'var(--font-mono)', fontSize: '14.5px' }}>
+                    {serverProfile.licenseNo || 'Pending Documentation'}
+                  </code>
+                </div>
               </div>
 
-              <div>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Issuing Regulatory Body
-                </span>
-                <span style={{ fontSize: '14px', color: 'var(--color-text-primary)', fontWeight: 500 }}>
-                  {serverProfile.issuingAuthority || 'Not specified'}
-                </span>
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <ShieldCheck size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Issuing Regulatory Body</span>
+                  <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                    {serverProfile.issuingAuthority || 'Not specified'}
+                  </span>
+                </div>
               </div>
 
-              <div>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  License Expiry Date
-                </span>
-                <span style={{ fontSize: '14px', color: 'var(--color-text-primary)', fontWeight: 500 }}>
-                  {serverProfile.licenseExpiryDate || 'Active on file'}
-                </span>
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <Clock size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">License Expiry Date</span>
+                  <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                    {serverProfile.licenseExpiryDate || 'Active on file'}
+                  </span>
+                </div>
               </div>
             </div>
 
