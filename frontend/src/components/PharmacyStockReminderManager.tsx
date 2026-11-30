@@ -142,7 +142,7 @@ const ActiveStockReminderManager: React.FC<{ userId: string }> = ({ userId }) =>
             key={item.id}
             role="region"
             aria-label={item.title}
-            className="card"
+            className="card animate-toast-in"
             style={{
               backgroundColor: 'var(--color-surface-panel)',
               border: '1px solid var(--color-action-primary)',

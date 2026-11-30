@@ -91,26 +91,18 @@ export const WelcomeRoleModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="welcome-role-modal-title"
       aria-describedby="welcome-role-modal-desc"
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && canDismiss) {
           closeWelcomeModal();
         }
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
         zIndex: 300,
-        backgroundColor: 'rgba(23, 43, 58, 0.55)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        overflowY: 'auto',
       }}
     >
       <div
-        className="card pharmacy-modal-panel"
+        className="card pharmacy-modal-panel animate-modal-panel"
         style={{
           maxWidth: '880px',
         }}
@@ -210,6 +202,7 @@ export const WelcomeRoleModal: React.FC = () => {
                 ref={idx === 0 ? firstRoleBtnRef : undefined}
                 type="button"
                 onClick={() => handleSelectRole(option.role)}
+                className="card-interactive"
                 style={{
                   textAlign: 'left',
                   padding: '20px',

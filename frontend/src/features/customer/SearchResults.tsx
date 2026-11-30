@@ -1,12 +1,11 @@
 // frontend/src/features/customer/SearchResults.tsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { CustomerSearchBar } from './components/CustomerSearchBar';
 import { MedicineCatalogueCard } from './components/MedicineCatalogueCard';
 import { SearchResultsList } from './components/SearchResultsList';
 import { SearchFilterBar, type FilterState } from './components/SearchFilterBar';
 import { LocationRequestBanner } from './components/LocationRequestBanner';
-import { CustomerMapView } from './components/CustomerMapView';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { StockAlertModal } from './components/StockAlertModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
@@ -15,6 +14,10 @@ import { useGeolocation } from './hooks/useGeolocation';
 import { sanitizePhoneNumber } from './utils/routingUtils';
 import { ArrowLeft, MapPin, Map, List } from 'lucide-react';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
+
+const CustomerMapView = lazy(() =>
+  import('./components/CustomerMapView').then((m) => ({ default: m.CustomerMapView }))
+);
 
 const INITIAL_FILTERS: FilterState = {
   distanceKm: 15,
@@ -66,9 +69,11 @@ export const SearchResults: React.FC = () => {
 
   // GPS hook
   const geo = useGeolocation();
+  const fetchSeqRef = useRef<number>(0);
 
   const fetchResults = useCallback(
     async (medicineQuery: string, searchArea: string, lat?: number, lng?: number) => {
+      const seq = ++fetchSeqRef.current;
       setIsLoading(true);
       setErrorMessage(null);
 
@@ -80,28 +85,34 @@ export const SearchResults: React.FC = () => {
           longitude: lng,
         });
 
+        if (seq !== fetchSeqRef.current) return;
         setCurrentMedicine(medicine);
         setResults(searchResults);
       } catch (err: unknown) {
+        if (seq !== fetchSeqRef.current) return;
         const message =
           err instanceof Error ? err.message : 'Failed to retrieve nearby pharmacy stock data.';
         setErrorMessage(message);
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (seq === fetchSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     []
   );
 
-  // Trigger fetch on route params change; pass GPS coords if available
+  // Trigger fetch whenever route params or GPS coordinates change (single consolidated effect)
   useEffect(() => {
+    const hasGps = Boolean(geo.latitude && geo.longitude);
+    const effectiveArea = hasGps ? 'Current Location (GPS)' : areaParam;
     let isCancelled = false;
     const timer = setTimeout(() => {
       if (!isCancelled) {
-        fetchResults(
+        void fetchResults(
           queryParam,
-          geo.latitude && geo.longitude ? 'Current Location (GPS)' : areaParam,
+          effectiveArea,
           geo.latitude ?? undefined,
           geo.longitude ?? undefined
         );
@@ -112,29 +123,7 @@ export const SearchResults: React.FC = () => {
       isCancelled = true;
       clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryParam, areaParam, fetchResults]);
-
-  // Re-fetch when GPS coords arrive (after user clicks "Use my location")
-  useEffect(() => {
-    if (geo.latitude && geo.longitude) {
-      let isCancelled = false;
-      const timer = setTimeout(() => {
-        if (!isCancelled) {
-          fetchResults(
-            queryParam,
-            'Current Location (GPS)',
-            geo.latitude ?? undefined,
-            geo.longitude ?? undefined
-          );
-        }
-      }, 0);
-      return () => {
-        isCancelled = true;
-        clearTimeout(timer);
-      };
-    }
-  }, [geo.latitude, geo.longitude, queryParam, fetchResults]);
+  }, [queryParam, areaParam, geo.latitude, geo.longitude, fetchResults]);
 
   // Client-side filtering & sorting
   const filteredAndSortedResults = useMemo(() => {
@@ -220,19 +209,7 @@ export const SearchResults: React.FC = () => {
     geo.latitude && geo.longitude ? 'Current Location (GPS)' : areaParam;
 
   return (
-    <div
-      style={{
-        width: '100%',
-        maxWidth: '100%',
-        margin: '0',
-        padding: '24px 32px',
-        minHeight: 'calc(100vh - 64px)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '20px',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div className="page-container">
       {/* Top Breadcrumb Navigation */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <Link
@@ -313,16 +290,9 @@ export const SearchResults: React.FC = () => {
       <DisclaimerBanner variant="inline" />
 
       {/* Main Content Layout */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '20px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="search-results-layout">
         {/* Filters Sidebar */}
-        <div style={{ maxWidth: '300px', width: '100%' }}>
+        <div className="search-sidebar-col">
           <SearchFilterBar
             filters={filters}
             onChange={setFilters}
@@ -332,7 +302,7 @@ export const SearchResults: React.FC = () => {
         </div>
 
         {/* Results: Map / List toggle + content */}
-        <div style={{ flex: 1, minWidth: '300px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div className="search-results-col">
           {/* Map / List Toggle */}
           <div
             role="group"
@@ -349,11 +319,13 @@ export const SearchResults: React.FC = () => {
               onClick={() => setViewMode('list')}
               aria-pressed={viewMode === 'list'}
               aria-label="List view"
+              className="touch-target-btn"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px',
-                padding: '7px 14px',
+                gap: '6px',
+                padding: '8px 16px',
+                minHeight: '40px',
                 fontSize: '13px',
                 fontWeight: 600,
                 border: 'none',
@@ -370,11 +342,13 @@ export const SearchResults: React.FC = () => {
               onClick={() => setViewMode('map')}
               aria-pressed={viewMode === 'map'}
               aria-label="Map view"
+              className="touch-target-btn"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px',
-                padding: '7px 14px',
+                gap: '6px',
+                padding: '8px 16px',
+                minHeight: '40px',
                 fontSize: '13px',
                 fontWeight: 600,
                 border: 'none',
@@ -397,7 +371,14 @@ export const SearchResults: React.FC = () => {
               isLoading={isLoading}
               errorMessage={errorMessage}
               searchQuery={queryParam}
-              onRetry={() => fetchResults(queryParam, areaParam)}
+              onRetry={() =>
+                fetchResults(
+                  queryParam,
+                  effectiveAreaLabel,
+                  geo.latitude ?? undefined,
+                  geo.longitude ?? undefined
+                )
+              }
               onSelectPharmacy={handleSelectPharmacy}
               onCallPharmacy={handleCallPharmacy}
               onDirections={handleDirections}
@@ -406,21 +387,31 @@ export const SearchResults: React.FC = () => {
               onSubscribeAlert={(query) => setAlertTargetMedicine(query)}
             />
           ) : (
-            <CustomerMapView
-              results={filteredAndSortedResults}
-              selectedPharmacyId={selectedPharmacyId}
-              onSelectPharmacy={handleMapSelectPharmacy}
-              onCallPharmacy={handleCallPharmacy}
-              centerLatitude={geo.latitude ?? undefined}
-              centerLongitude={geo.longitude ?? undefined}
-              userLocation={
-                geo.latitude && geo.longitude
-                  ? { lat: geo.latitude, lng: geo.longitude }
-                  : undefined
+            <Suspense
+              fallback={
+                <div
+                  className="skeleton-shimmer responsive-map-frame"
+                  style={{ width: '100%', borderRadius: 'var(--radius-lg)' }}
+                  aria-label="Loading interactive pharmacy map"
+                />
               }
-              activeRouteDestination={activeRoutingTarget}
-              onClearRoute={() => setActiveRoutingTarget(null)}
-            />
+            >
+              <CustomerMapView
+                results={filteredAndSortedResults}
+                selectedPharmacyId={selectedPharmacyId}
+                onSelectPharmacy={handleMapSelectPharmacy}
+                onCallPharmacy={handleCallPharmacy}
+                centerLatitude={geo.latitude ?? undefined}
+                centerLongitude={geo.longitude ?? undefined}
+                userLocation={
+                  geo.latitude && geo.longitude
+                    ? { lat: geo.latitude, lng: geo.longitude }
+                    : undefined
+                }
+                activeRouteDestination={activeRoutingTarget}
+                onClearRoute={() => setActiveRoutingTarget(null)}
+              />
+            </Suspense>
           )}
         </div>
       </div>

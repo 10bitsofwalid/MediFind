@@ -267,7 +267,7 @@ export const CatalougeManager: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
               gap: '14px',
               marginBottom: '14px',
             }}
@@ -452,11 +452,11 @@ export const CatalougeManager: React.FC = () => {
             Catalogue Entries ({filteredMedicines.length})
           </h2>
 
-          <div style={{ position: 'relative', minWidth: '240px', maxWidth: '320px', flex: 1 }}>
+          <div style={{ position: 'relative', minWidth: 'min(240px, 100%)', maxWidth: '320px', flex: '1 1 240px' }}>
             <Search
               size={15}
               color="var(--color-text-secondary)"
-              style={{ position: 'absolute', left: '12px', top: '12px', pointerEvents: 'none' }}
+              style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
               aria-hidden="true"
             />
             <input
@@ -465,12 +465,9 @@ export const CatalougeManager: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search catalogue..."
               aria-label="Search medicine catalogue"
+              className="medifind-input"
               style={{
-                width: '100%',
                 padding: '9px 12px 9px 34px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border-default)',
-                backgroundColor: 'var(--color-surface-panel)',
                 fontSize: '13px',
               }}
             />

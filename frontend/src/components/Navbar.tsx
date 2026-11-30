@@ -43,7 +43,8 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 8);
+      const scrolled = window.scrollY > 8;
+      setIsScrolled((prev) => (prev === scrolled ? prev : scrolled));
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -62,6 +63,8 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileMenuPath(null);
@@ -69,7 +72,10 @@ export const Navbar: React.FC = () => {
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [mobileMenuOpen]);
 
   const effectiveRole: Role | null = user?.role ?? selectedUserType;
@@ -151,7 +157,7 @@ export const Navbar: React.FC = () => {
     <header className="navbar-shell">
       {mobileMenuOpen && (
         <div
-          className="mobile-nav-backdrop"
+          className="mobile-nav-backdrop animate-modal-backdrop"
           onClick={() => setMobileMenuPath(null)}
           aria-hidden="true"
         />
@@ -243,7 +249,7 @@ export const Navbar: React.FC = () => {
         {mobileMenuOpen && (
           <nav
             id="mobile-nav-drawer"
-            className="mobile-nav-drawer"
+            className="mobile-nav-drawer animate-drawer-in"
             aria-label="Mobile Navigation"
           >
             {navLinks.map(({ to, label, icon: Icon }) => {

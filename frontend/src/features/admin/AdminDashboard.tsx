@@ -135,7 +135,7 @@ export const AdminDashboard: React.FC = () => {
         aria-label="Administration summary"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))',
           gap: '16px',
           marginBottom: '28px',
         }}
@@ -222,13 +222,13 @@ export const AdminDashboard: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
             gap: '18px',
           }}
         >
           <Link
             to="/admin/verification"
-            className="card"
+            className="card card-interactive"
             style={{
               padding: '22px',
               backgroundColor: 'var(--color-surface-panel)',
@@ -272,7 +272,7 @@ export const AdminDashboard: React.FC = () => {
 
           <Link
             to="/admin/catalogue"
-            className="card"
+            className="card card-interactive"
             style={{
               padding: '22px',
               backgroundColor: 'var(--color-surface-panel)',

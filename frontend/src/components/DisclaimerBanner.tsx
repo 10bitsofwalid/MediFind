@@ -52,7 +52,7 @@ export const DisclaimerBanner: React.FC<DisclaimerBannerProps> = ({
         lineHeight: 1.5,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: 1, minWidth: '260px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: '1 1 220px', minWidth: 0 }}>
         <Info size={18} color="var(--color-action-primary)" aria-hidden="true" style={{ marginTop: '2px', flexShrink: 0 }} />
         <div>
           <strong style={{ color: 'var(--color-text-primary)', display: 'block', marginBottom: '2px' }}>

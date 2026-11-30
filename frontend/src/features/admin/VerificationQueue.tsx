@@ -217,11 +217,11 @@ export const VerificationQueue: React.FC = () => {
           })}
         </div>
 
-        <div style={{ position: 'relative', minWidth: '240px', flex: '1 1 260px', maxWidth: '360px' }}>
+        <div style={{ position: 'relative', minWidth: 'min(240px, 100%)', flex: '1 1 240px', maxWidth: '360px' }}>
           <Search
             size={15}
             color="var(--color-text-secondary)"
-            style={{ position: 'absolute', left: '12px', top: '12px', pointerEvents: 'none' }}
+            style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
             aria-hidden="true"
           />
           <input
@@ -230,13 +230,9 @@ export const VerificationQueue: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter by pharmacy name, license, city..."
             aria-label="Filter pharmacy applications"
+            className="medifind-input"
             style={{
-              width: '100%',
               padding: '9px 12px 9px 34px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border-default)',
-              backgroundColor: 'var(--color-surface-panel)',
-              color: 'var(--color-text-primary)',
               fontSize: '13px',
             }}
           />
@@ -384,7 +380,7 @@ export const VerificationQueue: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
                     gap: '12px',
                     padding: '12px 14px',
                     backgroundColor: 'var(--color-surface-canvas)',
@@ -524,28 +520,20 @@ export const VerificationQueue: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="decision-reason-title"
+          className="medifind-modal-backdrop animate-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && processingId !== reasonTarget.item.application.applicationId) {
+              setReasonTarget(null);
+            }
+          }}
           style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(23, 43, 58, 0.45)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
             zIndex: 250,
-            padding: '16px',
           }}
         >
           <div
-            className="card"
+            className="card pharmacy-modal-panel animate-modal-panel"
             style={{
-              width: '100%',
               maxWidth: '460px',
-              backgroundColor: 'var(--color-surface-panel)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '24px',
-              border: '1px solid var(--color-border-default)',
-              boxShadow: 'var(--shadow-lg)',
             }}
           >
             <h3 id="decision-reason-title" style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 8px' }}>

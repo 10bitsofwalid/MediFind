@@ -1,6 +1,6 @@
 // src/app/routes.tsx
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useAuth } from './useAuth';
@@ -97,9 +97,11 @@ const CatchAllRedirect: React.FC = () => {
 };
 
 export const AppRoutes: React.FC = () => {
+  const location = useLocation();
   return (
     <Suspense fallback={<RouteLoading />}>
-      <Routes>
+      <div key={location.pathname} className="animate-page-in">
+        <Routes>
         {/* Role-aware Entry Route */}
         <Route path="/" element={<RootEntry />} />
 
@@ -212,9 +214,10 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Catch-all route */}
-        <Route path="*" element={<CatchAllRedirect />} />
-      </Routes>
+          {/* Catch-all route */}
+          <Route path="*" element={<CatchAllRedirect />} />
+        </Routes>
+      </div>
     </Suspense>
   );
 };

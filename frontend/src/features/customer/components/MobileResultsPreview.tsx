@@ -56,7 +56,7 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
         {results.map((item) => (
           <article
             key={item.id}
-            className="card"
+            className="card card-interactive"
             style={{
               backgroundColor: 'var(--color-surface-panel)',
               border: '1px solid var(--color-border-default)',
@@ -67,6 +67,7 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
               gap: '10px',
               position: 'relative',
               boxShadow: 'var(--shadow-sm)',
+              minWidth: 0,
             }}
           >
             {item.isDemoData && (

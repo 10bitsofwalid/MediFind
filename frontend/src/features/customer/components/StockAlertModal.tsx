@@ -77,51 +77,29 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="alert-modal-title"
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleResetAndClose();
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
         zIndex: 9999,
       }}
     >
       <div
+        className="pharmacy-modal-panel animate-modal-panel"
         style={{
-          backgroundColor: 'var(--color-surface-panel)',
-          borderRadius: 'var(--radius-xl)',
-          border: '1px solid var(--color-border-default)',
-          boxShadow: 'var(--shadow-xl, 0 20px 25px -5px rgba(0,0,0,0.1))',
-          width: '100%',
           maxWidth: '440px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          padding: '24px',
-          boxSizing: 'border-box',
-          position: 'relative',
         }}
       >
         <button
           type="button"
           onClick={handleResetAndClose}
           aria-label="Close alert subscription modal"
+          className="medifind-modal-close-btn"
           style={{
             position: 'absolute',
-            top: '16px',
-            right: '16px',
-            background: 'none',
-            border: 'none',
-            color: 'var(--color-text-muted)',
-            cursor: 'pointer',
-            padding: '4px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            top: '14px',
+            right: '14px',
           }}
         >
           <X size={18} aria-hidden="true" />

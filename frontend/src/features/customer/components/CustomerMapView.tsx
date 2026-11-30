@@ -137,12 +137,66 @@ const MapBoundsFitter: React.FC<{ coordinates: [number, number][] }> = ({ coordi
     if (coordinates.length >= 2 && map) {
       try {
         const bounds = L.latLngBounds(coordinates);
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
       } catch {
         // ignore bounds errors in non-browser or detached map environments
       }
     }
   }, [coordinates, map]);
+
+  return null;
+};
+
+// Smoothly pan map when center changes and keep Leaflet layout synced on container resize
+const MapViewController: React.FC<{ lat: number; lng: number; skipPan: boolean }> = ({
+  lat,
+  lng,
+  skipPan,
+}) => {
+  const map = useMap();
+  const isFirstMountRef = React.useRef(true);
+
+  useEffect(() => {
+    if (!map) return;
+    const container = map.getContainer();
+    const timer = window.setTimeout(() => {
+      try {
+        map.invalidateSize({ animate: false });
+      } catch {
+        // ignore
+      }
+    }, 60);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && container) {
+      observer = new ResizeObserver(() => {
+        try {
+          map.invalidateSize({ animate: false });
+        } catch {
+          // ignore
+        }
+      });
+      observer.observe(container);
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (!map || skipPan) return;
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    try {
+      map.panTo([lat, lng], { animate: true, duration: 0.4 });
+    } catch {
+      // ignore pan errors
+    }
+  }, [lat, lng, skipPan, map]);
 
   return null;
 };
@@ -154,7 +208,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
   onCallPharmacy,
   centerLatitude = 23.7461,
   centerLongitude = 90.3742,
-  height = '460px',
+  height,
   userLocation,
   activeRouteDestination,
   onClearRoute,
@@ -269,6 +323,19 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
 
   const userPinIcon = useMemo(() => createUserLocationPin(), []);
 
+  const markerIcons = useMemo(
+    () =>
+      results.map((pharmacy, index) => {
+        const isSelected =
+          pharmacy.pharmacyId === selectedPharmacyId ||
+          pharmacy.pharmacyId === activeRouteDestination?.pharmacyId;
+        return createColoredPinIcon(pharmacy.stockStatus, index, isSelected);
+      }),
+    [results, selectedPharmacyId, activeRouteDestination?.pharmacyId]
+  );
+
+  const visibleRouteInfo = activeRouteDestination ? routeInfo : null;
+
   return (
     <div
       aria-label="Pharmacy map exploration"
@@ -314,8 +381,9 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         <div
           role="region"
           aria-label="Interactive leaflet map displaying pharmacy pins"
+          className={!height ? 'responsive-map-frame' : undefined}
           style={{
-            height,
+            ...(height ? { height } : {}),
             width: '100%',
             borderRadius: 'var(--radius-lg)',
             overflow: 'hidden',
@@ -325,25 +393,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         >
           {/* Uber-style Navigation Overlay Panel inside the map */}
           {activeRouteDestination && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '12px',
-                left: '12px',
-                right: '12px',
-                maxWidth: '440px',
-                zIndex: 1000,
-                backgroundColor: 'rgba(255, 255, 255, 0.96)',
-                backdropFilter: 'blur(8px)',
-                borderRadius: '12px',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
-                border: '1px solid #0B6BCB33',
-                padding: '14px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
+            <div className="map-route-overlay animate-drawer-in">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div
@@ -395,34 +445,36 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
               </div>
 
               {/* Uber-like travel metrics: Driving & Walking ETA */}
-              {routeInfo && (
+              {visibleRouteInfo && (
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '8px',
                     padding: '8px 12px',
                     backgroundColor: '#F4F7F9',
                     borderRadius: '8px',
                     fontSize: '13px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <Car size={16} color="#0B6BCB" />
                     <span style={{ fontWeight: 700, color: '#172B3A' }}>
-                      {routeInfo.durationMins} min
+                      {visibleRouteInfo.durationMins} min
                     </span>
-                    <span style={{ color: '#6C757D' }}>({routeInfo.distanceKm} km via road)</span>
+                    <span style={{ color: '#6C757D' }}>({visibleRouteInfo.distanceKm} km via road)</span>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#6C757D', fontSize: '12px' }}>
                     <Footprints size={14} />
-                    <span>~{Math.round(routeInfo.distanceKm * 14)} min walk</span>
+                    <span>~{Math.round(visibleRouteInfo.distanceKm * 14)} min walk</span>
                   </div>
                 </div>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginTop: '2px' }}>
                 <span style={{ fontSize: '11px', color: '#5A6E7C' }}>
                   {activeRouteDestination.address}
                 </span>
@@ -463,9 +515,15 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
               maxZoom={19}
             />
 
+            <MapViewController
+              lat={centerCoords.lat}
+              lng={centerCoords.lng}
+              skipPan={Boolean(visibleRouteInfo && visibleRouteInfo.coordinates.length > 0)}
+            />
+
             {/* Auto-fit map to route bounds */}
-            {routeInfo && routeInfo.coordinates.length > 0 && (
-              <MapBoundsFitter coordinates={routeInfo.coordinates} />
+            {visibleRouteInfo && visibleRouteInfo.coordinates.length > 0 && (
+              <MapBoundsFitter coordinates={visibleRouteInfo.coordinates} />
             )}
 
             {/* User starting location marker if route is active or user coords exist */}
@@ -483,10 +541,10 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             )}
 
             {/* Uber-like Road Route Polyline: Outer shadow line + inner cyan road line */}
-            {routeInfo && routeInfo.coordinates.length > 0 && (
+            {visibleRouteInfo && visibleRouteInfo.coordinates.length > 0 && (
               <>
                 <Polyline
-                  positions={routeInfo.coordinates}
+                  positions={visibleRouteInfo.coordinates}
                   pathOptions={{
                     color: '#074882',
                     weight: 8,
@@ -496,7 +554,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                   }}
                 />
                 <Polyline
-                  positions={routeInfo.coordinates}
+                  positions={visibleRouteInfo.coordinates}
                   pathOptions={{
                     color: '#0B6BCB',
                     weight: 5,
@@ -509,10 +567,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             )}
 
             {results.map((pharmacy, index) => {
-              const isSelected =
-                pharmacy.pharmacyId === selectedPharmacyId ||
-                pharmacy.pharmacyId === activeRouteDestination?.pharmacyId;
-              const pinIcon = createColoredPinIcon(pharmacy.stockStatus, index, isSelected);
+              const pinIcon = markerIcons[index];
 
               return (
                 <Marker

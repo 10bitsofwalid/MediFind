@@ -1,12 +1,15 @@
 // frontend/src/features/customer/HomePage.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { CustomerSearchBar } from './components/CustomerSearchBar';
 import { MobileResultsPreview } from './components/MobileResultsPreview';
-import { CustomerMapView } from './components/CustomerMapView';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { MapPin, Store } from 'lucide-react';
 import type { NearbyPharmacyResult } from './types';
+
+const CustomerMapView = lazy(() =>
+  import('./components/CustomerMapView').then((m) => ({ default: m.CustomerMapView }))
+);
 
 // Seeded initial preview data matching UI Design Page 2, Page 4 & Page 11
 const DEMO_PREVIEW_RESULTS: NearbyPharmacyResult[] = [
@@ -109,19 +112,7 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <div
-      style={{
-        width: '100%',
-        maxWidth: '100%',
-        margin: '0',
-        padding: '24px 32px',
-        minHeight: 'calc(100vh - 64px)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '24px',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div className="page-container page-container--home">
       {/* Hero Header Section */}
       <header
         style={{
@@ -180,16 +171,9 @@ export const HomePage: React.FC = () => {
       <DisclaimerBanner variant="banner" />
 
       {/* Wireframe Discovery Grid: Content & Map/Results Preview */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '20px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="customer-home-grid">
         {/* Left Column: Mobile & Results Wireframe Preview */}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <MobileResultsPreview
             results={DEMO_PREVIEW_RESULTS}
             onSelectPharmacy={handleSelectPharmacy}
@@ -208,9 +192,10 @@ export const HomePage: React.FC = () => {
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
+            minWidth: 0,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <h3
               style={{
                 fontSize: '13px',
@@ -235,14 +220,24 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Interactive Live Map Preview */}
-          <CustomerMapView
-            results={DEMO_PREVIEW_RESULTS}
-            onSelectPharmacy={handleSelectPharmacy}
-            onCallPharmacy={handleCallPharmacy}
-            centerLatitude={23.7505}
-            centerLongitude={90.3795}
-            height="260px"
-          />
+          <Suspense
+            fallback={
+              <div
+                className="skeleton-shimmer responsive-map-frame--preview"
+                style={{ width: '100%', borderRadius: 'var(--radius-lg)' }}
+                aria-label="Loading map preview"
+              />
+            }
+          >
+            <CustomerMapView
+              results={DEMO_PREVIEW_RESULTS}
+              onSelectPharmacy={handleSelectPharmacy}
+              onCallPharmacy={handleCallPharmacy}
+              centerLatitude={23.7505}
+              centerLongitude={90.3795}
+              height="clamp(230px, 34vh, 270px)"
+            />
+          </Suspense>
 
           <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
             Map and list show the same verified pharmacies and stock states. Real GPS location requested with user consent.
@@ -262,15 +257,9 @@ export const HomePage: React.FC = () => {
         >
           A clearer way to check local availability
         </h2>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: '14px',
-          }}
-        >
+        <div className="customer-steps-grid">
           <div
-            className="card"
+            className="card card-interactive"
             style={{
               padding: '16px',
               borderRadius: 'var(--radius-lg)',
@@ -297,7 +286,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div
-            className="card"
+            className="card card-interactive"
             style={{
               padding: '16px',
               borderRadius: 'var(--radius-lg)',
@@ -324,7 +313,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div
-            className="card"
+            className="card card-interactive"
             style={{
               padding: '16px',
               borderRadius: 'var(--radius-lg)',

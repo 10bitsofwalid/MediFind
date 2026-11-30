@@ -46,33 +46,20 @@ export const DeleteApplicationModal: React.FC<DeleteApplicationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isDeleting) {
           onCancel();
         }
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(23, 43, 58, 0.45)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         zIndex: 250,
-        padding: '16px',
       }}
     >
       <div
-        className="card"
+        className="card pharmacy-modal-panel animate-modal-panel"
         style={{
-          backgroundColor: 'var(--color-surface-panel)',
-          borderRadius: 'var(--radius-xl)',
           maxWidth: '460px',
-          width: '100%',
-          padding: '24px',
-          boxShadow: 'var(--shadow-lg)',
-          border: '1px solid var(--color-border-default)',
           textAlign: 'left',
         }}
       >

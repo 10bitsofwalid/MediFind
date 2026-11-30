@@ -289,7 +289,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
       {results.map((pharmacy) => (
         <article
           key={pharmacy.id}
-          className="card"
+          className="card card-interactive"
           style={{
             backgroundColor: 'var(--color-surface-panel)',
             border: '1px solid var(--color-border-default)',
@@ -300,6 +300,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
             gap: '12px',
             boxShadow: 'var(--shadow-sm)',
             position: 'relative',
+            minWidth: 0,
           }}
         >
           {pharmacy.isDemoData && (
@@ -435,6 +436,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 <button
                   type="button"
                   onClick={() => onCallPharmacy?.(sanitizePhoneNumber(pharmacy.phone)!)}
+                  className="btn-secondary touch-target-btn"
                   style={{
                     backgroundColor: 'transparent',
                     border: '1px solid var(--color-border-default)',
@@ -446,7 +448,8 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                     alignItems: 'center',
                     gap: '5px',
                     cursor: 'pointer',
-                    padding: '6px 10px',
+                    padding: '8px 12px',
+                    minHeight: '38px',
                   }}
                   aria-label={`Call ${pharmacy.pharmacyName} at ${pharmacy.phone}`}
                 >
@@ -461,7 +464,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                     gap: '4px',
                     fontSize: '11px',
                     color: 'var(--color-text-muted)',
-                    padding: '4px 8px',
+                    padding: '6px 10px',
                     borderRadius: 'var(--radius-sm)',
                     backgroundColor: 'var(--color-surface-canvas)',
                     border: '1px dashed var(--color-border-default)',
@@ -489,14 +492,16 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                     window.open(route.url, '_blank', 'noopener,noreferrer');
                   }
                 }}
+                className="btn-secondary touch-target-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '4px',
+                  gap: '5px',
                   fontSize: '12px',
                   fontWeight: 600,
                   color: 'var(--color-text-secondary)',
-                  padding: '6px 10px',
+                  padding: '8px 12px',
+                  minHeight: '38px',
                   borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--color-border-default)',
                   backgroundColor: 'var(--color-surface-canvas)',
@@ -509,19 +514,23 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
               </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => onSelectPharmacy?.(pharmacy.pharmacyId)}
-                className="btn-secondary"
+                className="btn-secondary touch-target-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
                   fontSize: '12px',
                   fontWeight: 600,
-                  padding: '6px 12px',
+                  padding: '8px 12px',
+                  minHeight: '38px',
                   borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-panel)',
+                  color: 'var(--color-text-primary)',
                   cursor: 'pointer',
                 }}
                 aria-label={`Reserve for pickup at ${pharmacy.pharmacyName}`}

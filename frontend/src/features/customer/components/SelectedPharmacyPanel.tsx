@@ -73,6 +73,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
   return (
     <aside
       aria-label={`Selected pharmacy details for ${pharmacy.pharmacyName}`}
+      className="selected-pharmacy-sticky"
       style={{
         backgroundColor: 'var(--color-surface-panel)',
         borderRadius: 'var(--radius-xl)',
@@ -82,11 +83,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
         flexDirection: 'column',
         gap: '16px',
         boxShadow: 'var(--shadow-md)',
-        position: 'sticky',
-        top: '20px',
         boxSizing: 'border-box',
-        width: '100%',
-        maxWidth: '100%',
       }}
     >
       {/* Panel Top Label */}
@@ -237,10 +234,16 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
             type="button"
             onClick={handleDecrement}
             disabled={quantity <= 1 || isOutOfStock}
+            className="touch-target-btn"
             style={{
               border: 'none',
               background: 'none',
-              padding: '8px 12px',
+              padding: '8px 14px',
+              minHeight: '40px',
+              minWidth: '40px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               cursor: quantity <= 1 || isOutOfStock ? 'not-allowed' : 'pointer',
               color: 'var(--color-text-primary)',
             }}
@@ -262,10 +265,16 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
             type="button"
             onClick={handleIncrement}
             disabled={isOutOfStock}
+            className="touch-target-btn"
             style={{
               border: 'none',
               background: 'none',
-              padding: '8px 12px',
+              padding: '8px 14px',
+              minHeight: '40px',
+              minWidth: '40px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               cursor: isOutOfStock ? 'not-allowed' : 'pointer',
               color: 'var(--color-text-primary)',
             }}

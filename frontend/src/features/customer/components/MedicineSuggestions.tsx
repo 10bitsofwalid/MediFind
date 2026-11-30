@@ -7,29 +7,44 @@ interface MedicineSuggestionsProps {
   suggestions: MedicineCatalogueItem[];
   onSelect: (item: MedicineCatalogueItem) => void;
   isLoading?: boolean;
+  highlightedIndex?: number;
+  onHighlightChange?: (index: number) => void;
 }
 
 export const MedicineSuggestions: React.FC<MedicineSuggestionsProps> = ({
   suggestions,
   onSelect,
   isLoading = false,
+  highlightedIndex = -1,
+  onHighlightChange,
 }) => {
   if (isLoading) {
     return (
       <div
         role="status"
         aria-live="polite"
+        className="animate-drawer-in"
         style={{
+          position: 'absolute',
+          top: '100%',
+          left: 0,
+          right: 0,
+          zIndex: 50,
           padding: '10px 14px',
           fontSize: '12px',
           color: 'var(--color-text-secondary)',
           backgroundColor: 'var(--color-surface-panel)',
           border: '1px solid var(--color-border-default)',
           borderRadius: 'var(--radius-md)',
-          marginTop: '4px',
+          boxShadow: 'var(--shadow-md)',
+          marginTop: '6px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
         }}
       >
-        Finding medicine matches in catalogue...
+        <span className="spinner-small" aria-hidden="true" />
+        <span>Finding medicine matches in catalogue...</span>
       </div>
     );
   }
@@ -40,6 +55,7 @@ export const MedicineSuggestions: React.FC<MedicineSuggestionsProps> = ({
     <ul
       role="listbox"
       aria-label="Medicine catalogue suggestions"
+      className="animate-drawer-in"
       style={{
         position: 'absolute',
         top: '100%',
@@ -57,42 +73,38 @@ export const MedicineSuggestions: React.FC<MedicineSuggestionsProps> = ({
         overflowY: 'auto',
       }}
     >
-      {suggestions.map((item) => (
-        <li
-          key={item.id}
-          role="option"
-          aria-selected={false}
-          tabIndex={0}
-          onClick={() => onSelect(item)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onSelect(item);
-            }
-          }}
-          style={{
-            padding: '10px 12px',
-            borderRadius: 'var(--radius-md)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            transition: 'background-color 0.15s ease',
-            outline: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-action-subtle)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-          onFocus={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-action-subtle)';
-          }}
-          onBlur={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-        >
+      {suggestions.map((item, idx) => {
+        const isHighlighted = idx === highlightedIndex;
+        return (
+          <li
+            key={item.id}
+            id={`med-suggestion-${item.id}`}
+            role="option"
+            aria-selected={isHighlighted}
+            tabIndex={0}
+            onClick={() => onSelect(item)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelect(item);
+              }
+            }}
+            onMouseEnter={() => onHighlightChange?.(idx)}
+            onFocus={() => onHighlightChange?.(idx)}
+            style={{
+              padding: '10px 12px',
+              minHeight: '44px',
+              borderRadius: 'var(--radius-md)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              backgroundColor: isHighlighted ? 'var(--color-action-subtle)' : 'transparent',
+              transition: 'background-color 0.14s ease',
+              outline: 'none',
+            }}
+          >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div
               style={{
@@ -137,8 +149,9 @@ export const MedicineSuggestions: React.FC<MedicineSuggestionsProps> = ({
               <span>Verified</span>
             </span>
           )}
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 };

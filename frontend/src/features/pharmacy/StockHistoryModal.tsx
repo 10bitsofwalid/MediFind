@@ -147,26 +147,18 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="stock-history-modal-title"
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(23, 43, 58, 0.5)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         zIndex: 270,
-        padding: '16px',
-        overflowY: 'auto',
       }}
     >
       <div
-        className="card pharmacy-modal-panel"
+        className="card pharmacy-modal-panel animate-modal-panel"
         style={{
           maxWidth: '640px',
           overflowY: 'hidden',

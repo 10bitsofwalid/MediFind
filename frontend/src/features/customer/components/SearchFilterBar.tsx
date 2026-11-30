@@ -1,6 +1,6 @@
 // frontend/src/features/customer/components/SearchFilterBar.tsx
 import React, { useState } from 'react';
-import { Filter, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
+import { Filter, SlidersHorizontal, Check, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import type { AvailabilityFilter, SortOption } from '../types';
 
 export interface FilterState {
@@ -52,6 +52,12 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     filters.availability.length > 0 ||
     filters.openNow ||
     filters.sortBy !== 'distance';
+
+  const activeFilterCount =
+    (filters.distanceKm !== 15 ? 1 : 0) +
+    filters.availability.length +
+    (filters.openNow ? 1 : 0) +
+    (filters.sortBy !== 'distance' ? 1 : 0);
 
   const filterContent = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -115,13 +121,10 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           id="distance-filter-select"
           value={filters.distanceKm}
           onChange={(e) => handleDistanceChange(Number(e.target.value))}
+          className="medifind-select"
           style={{
-            width: '100%',
-            padding: '8px 10px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-border-default)',
+            padding: '8px 12px',
             backgroundColor: 'var(--color-surface-canvas)',
-            color: 'var(--color-text-primary)',
             fontSize: '13px',
           }}
         >
@@ -158,10 +161,11 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
+                  gap: '10px',
                   fontSize: '13px',
                   color: 'var(--color-text-primary)',
                   cursor: 'pointer',
+                  minHeight: '32px',
                 }}
               >
                 <input
@@ -169,8 +173,8 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
                   checked={isChecked}
                   onChange={() => handleAvailabilityToggle(id as AvailabilityFilter)}
                   style={{
-                    width: '16px',
-                    height: '16px',
+                    width: '18px',
+                    height: '18px',
                     accentColor: 'var(--color-action-primary)',
                     cursor: 'pointer',
                   }}
@@ -258,13 +262,10 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           id="sort-filter-select"
           value={filters.sortBy}
           onChange={(e) => handleSortChange(e.target.value as SortOption)}
+          className="medifind-select"
           style={{
-            width: '100%',
-            padding: '8px 10px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-border-default)',
+            padding: '8px 12px',
             backgroundColor: 'var(--color-surface-canvas)',
-            color: 'var(--color-text-primary)',
             fontSize: '13px',
           }}
         >
@@ -290,29 +291,50 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 
   return (
     <>
-      {/* Mobile filter toggle button for <= 768px screens */}
+      {/* Mobile filter toggle button for <= 820px screens */}
       <div className="mobile-filter-toggle" style={{ marginBottom: '10px' }}>
         <button
           type="button"
           onClick={() => setIsMobileFiltersOpen(!isMobileFiltersOpen)}
+          aria-expanded={isMobileFiltersOpen}
           className="btn-secondary"
           style={{
             width: '100%',
+            minHeight: '44px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '10px 14px',
             borderRadius: 'var(--radius-md)',
+            border: '1px solid var(--color-border-default)',
+            backgroundColor: 'var(--color-surface-panel)',
+            color: 'var(--color-text-primary)',
             fontSize: '13px',
             fontWeight: 600,
+            cursor: 'pointer',
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Filter size={15} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Filter size={15} aria-hidden="true" />
             <span>Refine & Filter ({totalResultsCount})</span>
+            {activeFilterCount > 0 && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  padding: '2px 7px',
+                  borderRadius: 'var(--radius-full)',
+                  backgroundColor: 'var(--color-action-subtle)',
+                  color: 'var(--color-action-primary)',
+                }}
+              >
+                {activeFilterCount} active
+              </span>
+            )}
           </span>
-          <span style={{ fontSize: '11px', color: 'var(--color-action-primary)' }}>
-            {isMobileFiltersOpen ? 'Hide' : 'Show filters'}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: 'var(--color-action-primary)' }}>
+            <span>{isMobileFiltersOpen ? 'Hide' : 'Show'}</span>
+            {isMobileFiltersOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
           </span>
         </button>
       </div>

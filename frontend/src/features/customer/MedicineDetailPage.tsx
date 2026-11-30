@@ -192,21 +192,9 @@ export const MedicineDetailPage: React.FC = () => {
   }
 
   return (
-    <div
-      style={{
-        width: '100%',
-        maxWidth: '100%',
-        margin: '0',
-        padding: '24px 32px',
-        minHeight: 'calc(100vh - 64px)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '20px',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div className="page-container">
       {/* Breadcrumb Navigation (per UI Design Page 5) */}
-      <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+      <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', flexWrap: 'wrap' }}>
         <Link
           to="/search"
           style={{
@@ -287,7 +275,7 @@ export const MedicineDetailPage: React.FC = () => {
             Rx
           </div>
 
-          <div style={{ flex: 1, minWidth: '260px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <span
               style={{
                 fontSize: '11px',
@@ -358,17 +346,10 @@ export const MedicineDetailPage: React.FC = () => {
       </section>
 
       {/* Two Column Layout: Pharmacy Availability List (Left) + Selected Pharmacy Action Panel (Right) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '24px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="detail-columns-layout">
         {/* Left Column: Nearby Pharmacy List */}
-        <section aria-label="Nearby pharmacy stock availability">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+        <section aria-label="Nearby pharmacy stock availability" style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '6px' }}>
             <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
               Nearby pharmacy availability
             </h2>
@@ -479,6 +460,7 @@ export const MedicineDetailPage: React.FC = () => {
         {/* Right Column: Selected Pharmacy Action Panel */}
         {selectedPharmacy && (
           <SelectedPharmacyPanel
+            key={selectedPharmacy.pharmacyId}
             pharmacy={selectedPharmacy}
             onCall={handleCall}
             onGetDirections={handleGetDirections}
@@ -493,13 +475,7 @@ export const MedicineDetailPage: React.FC = () => {
           <h2 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 12px 0', color: 'var(--color-text-primary)' }}>
             Same-generic alternatives
           </h2>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '12px',
-            }}
-          >
+          <div className="customer-alt-grid">
             {medicine.sameGenericAlternatives.map((alt) => (
               <div
                 key={alt}
