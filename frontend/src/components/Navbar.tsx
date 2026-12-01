@@ -74,9 +74,9 @@ export const Navbar: React.FC = () => {
     if (effectiveRole === 'ADMIN') {
       if (user?.role === 'ADMIN') {
         return [
-          { to: '/admin/dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
-          { to: '/admin/verification', label: 'Verification Queue', icon: ClipboardCheck },
-          { to: '/admin/catalogue', label: 'Medicine Catalogue', icon: Pill },
+          { to: '/admin/dashboard', label: 'My dashboard', icon: LayoutDashboard },
+          { to: '/admin/verification', label: 'Verification', icon: ClipboardCheck },
+          { to: '/admin/catalogue', label: 'Catalogue', icon: Pill },
         ];
       }
       return [{ to: '/login', label: 'Admin Sign In', icon: LogIn }];
