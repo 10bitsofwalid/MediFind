@@ -15,4 +15,6 @@ export const ENV = {
   DEFAULT_SEARCH_RADIUS_KM: process.env.DEFAULT_SEARCH_RADIUS_KM
     ? parseInt(process.env.DEFAULT_SEARCH_RADIUS_KM, 10)
     : 15,
+  ALLOW_DEMO_RESET: process.env.ALLOW_DEMO_RESET === 'true',
+  DEMO_SEED_BATCH_ID: process.env.DEMO_SEED_BATCH_ID || 'medifind-staging-demo-v1',
 };

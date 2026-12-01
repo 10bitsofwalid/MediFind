@@ -1,5 +1,5 @@
 // backend/src/scripts/seed.ts
-import mongoose from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import bcrypt from 'bcrypt';
 import dotenv from 'dotenv';
 import { User } from '../models/User';
@@ -17,286 +17,525 @@ import {
   syntheticWeeklyHours,
 } from '../fixtures/syntheticFixtures';
 import { formatWeeklyHours } from '../validation/commonValidators';
+import {
+  assertDatabaseConnected,
+  DemoResetOutcome,
+  DemoResetPlan,
+  executeDemoBatchReset,
+  planDemoBatchReset,
+  sanitizeConnectionError,
+  SeedRuntimeInput,
+  SeedSafetyError,
+  ValidatedSeedConfig,
+  validateSeedConfig,
+} from './seedSafety';
 
-dotenv.config();
-
-const NODE_ENV = process.env.NODE_ENV || 'development';
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/medifind';
-const isReset = process.argv.includes('--reset');
-
-// Strict Safety Guard: Never seed against production
-if (NODE_ENV === 'production') {
-  console.error('[FATAL] Database seeding is strictly forbidden in production (NODE_ENV=production).');
-  process.exit(1);
-}
-
-// Synthetic Demo Passwords (used strictly for local/staging demonstration)
+// Synthetic demo password used only when creating local/staging demo accounts (never logged).
 const DEMO_PASSWORD_RAW = 'MediFind2026!Demo';
 
-async function runSeed() {
-  console.log(`[Seed] Environment: ${NODE_ENV}`);
-  console.log(`[Seed] Target MongoDB: ${MONGODB_URI}`);
-  console.log(`[Seed] Reset mode: ${isReset ? 'ENABLED (cleaning demo fixtures)' : 'DISABLED (upsert mode)'}`);
+export interface SeedRunOptions extends SeedRuntimeInput {
+  serverSelectionTimeoutMS?: number;
+}
 
-  try {
-    await mongoose.connect(MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
+export interface SeedUpsertSummary {
+  batchId: string;
+  usersCreated: number;
+  usersExisting: number;
+  medicinesUpserted: number;
+  pharmaciesCreated: number;
+  applicationsCreated: number;
+  stockUpserted: number;
+  stockHistoryCreated: number;
+  stockHistoryExisting: number;
+  settingsUpserted: number;
+}
+
+export interface SeedExecutionReport {
+  mode: 'dry-run' | 'reset' | 'seed';
+  config: Omit<ValidatedSeedConfig, 'mongoUri'>;
+  dryRunPlan?: DemoResetPlan;
+  resetOutcome?: DemoResetOutcome;
+  seedSummary?: SeedUpsertSummary;
+}
+
+async function seedDemoFixtures(batchId: string): Promise<SeedUpsertSummary> {
+  console.log('[Seed] Synchronizing schema indexes safely...');
+  await Promise.all([
+    User.init(),
+    Pharmacy.init(),
+    PharmacyApplication.init(),
+    Medicine.init(),
+    Stock.init(),
+    StockHistory.init(),
+    SystemSetting.init(),
+  ]);
+  console.log('[Seed] Schema indexes synchronized.');
+
+  const summary: SeedUpsertSummary = {
+    batchId,
+    usersCreated: 0,
+    usersExisting: 0,
+    medicinesUpserted: 0,
+    pharmaciesCreated: 0,
+    applicationsCreated: 0,
+    stockUpserted: 0,
+    stockHistoryCreated: 0,
+    stockHistoryExisting: 0,
+    settingsUpserted: 0,
+  };
+
+  const hashedPassword = await bcrypt.hash(DEMO_PASSWORD_RAW, 10);
+  const now = new Date();
+
+  // 1. Seed Synthetic Platform Administrator Account
+  const adminEmail = 'demo.admin@medifind.example';
+  let adminUser = await User.findOne({ email: adminEmail });
+  if (!adminUser) {
+    adminUser = await User.create({
+      name: 'Staging Platform Administrator',
+      email: adminEmail,
+      phone: '+8801700000001',
+      password: hashedPassword,
+      role: 'ADMIN',
+      status: 'active',
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      createdAt: now,
+      updatedAt: now,
     });
-    console.log('[Seed] Connected to MongoDB cluster successfully.');
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn(`[Seed] Notice: MongoDB cluster is offline (${msg}).`);
-    console.warn('[Seed] In development fallback mode, synthetic fixtures in syntheticFixtures.ts are auto-loaded in memory at runtime.');
-    console.warn('[Seed] If you intend to seed a live MongoDB database, please start mongod or provide a valid staging MONGODB_URI.');
-    process.exit(0);
+    summary.usersCreated += 1;
+  } else {
+    if (adminUser.isDemoData === true && adminUser.demoSeedBatchId !== batchId) {
+      await User.updateOne({ _id: adminUser._id }, { $set: { demoSeedBatchId: batchId } });
+    }
+    summary.usersExisting += 1;
   }
 
-  try {
-    // 1. Reset existing synthetic data if --reset flag is specified
-    if (isReset) {
-      console.log('[Seed] Removing existing synthetic demo records...');
-      await Promise.all([
-        User.deleteMany({ email: { $regex: /@.*\.example$/i } }),
-        Pharmacy.deleteMany({ normalizedLicenseNo: { $regex: /^DGDA/i } }),
-        PharmacyApplication.deleteMany({ normalizedLicenseNo: { $regex: /^DGDA/i } }),
-        Medicine.deleteMany({ source: 'DGDA_Curated' }),
-        Stock.deleteMany({}),
-        StockHistory.deleteMany({}),
-        SystemSetting.deleteMany({}),
-      ]);
-      console.log('[Seed] Cleaned existing synthetic records.');
+  // 2. Seed Synthetic Verified Pharmacy Owner Account
+  const ownerEmail = 'demo.owner@medifind.example';
+  let ownerUser = await User.findOne({ email: ownerEmail });
+  if (!ownerUser) {
+    ownerUser = await User.create({
+      name: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
+      email: ownerEmail,
+      phone: '+8801712345678',
+      password: hashedPassword,
+      role: 'PHARMACY',
+      status: 'active',
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    summary.usersCreated += 1;
+  } else {
+    if (ownerUser.isDemoData === true && ownerUser.demoSeedBatchId !== batchId) {
+      await User.updateOne({ _id: ownerUser._id }, { $set: { demoSeedBatchId: batchId } });
     }
+    summary.usersExisting += 1;
+  }
 
-    // 2. Safely synchronize database indexes without destructive changes
-    console.log('[Seed] Synchronizing schema indexes safely...');
-    await Promise.all([
-      User.init(),
-      Pharmacy.init(),
-      PharmacyApplication.init(),
-      Medicine.init(),
-      Stock.init(),
-      StockHistory.init(),
-      SystemSetting.init(),
-    ]);
-    console.log('[Seed] Schema indexes synchronized.');
+  // 3. Seed Synthetic Pending Pharmacy Owner Account
+  const pendingOwnerEmail = 'demo.pending.owner@medifind.example';
+  let pendingOwnerUser = await User.findOne({ email: pendingOwnerEmail });
+  if (!pendingOwnerUser) {
+    pendingOwnerUser = await User.create({
+      name: 'Kamal Hossain (Pending Applicant Demo)',
+      email: pendingOwnerEmail,
+      phone: '+8801819876543',
+      password: hashedPassword,
+      role: 'PHARMACY',
+      status: 'active',
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    summary.usersCreated += 1;
+  } else {
+    if (pendingOwnerUser.isDemoData === true && pendingOwnerUser.demoSeedBatchId !== batchId) {
+      await User.updateOne({ _id: pendingOwnerUser._id }, { $set: { demoSeedBatchId: batchId } });
+    }
+    summary.usersExisting += 1;
+  }
 
-    const hashedPassword = await bcrypt.hash(DEMO_PASSWORD_RAW, 10);
-    const now = new Date();
-
-    // 3. Seed Synthetic Platform Administrator Account
-    const adminEmail = 'demo.admin@medifind.example';
-    let adminUser = await User.findOne({ email: adminEmail });
-    if (!adminUser) {
-      adminUser = await User.create({
-        name: 'Staging Platform Administrator',
-        email: adminEmail,
-        phone: '+8801700000001',
-        password: hashedPassword,
-        role: 'ADMIN',
-        status: 'active',
-        createdAt: now,
-        updatedAt: now,
+  // 4. Seed Curated Medicine Catalogue
+  for (const med of syntheticMedicines) {
+    const existingMed = await Medicine.findOne({ id: med.id });
+    if (!existingMed) {
+      await Medicine.create({
+        id: med.id,
+        brandName: med.name,
+        name: med.name,
+        genericName: med.genericName,
+        dosageForm: med.form,
+        form: med.form,
+        strength: med.strength,
+        manufacturer: med.manufacturer,
+        description: med.description,
+        prescriptionRequired: med.prescriptionRequired,
+        active: med.active,
+        source: 'DGDA_Curated',
+        isDemoData: true,
+        demoSeedBatchId: batchId,
       });
-      console.log(`[Seed] Created synthetic Administrator: ${adminEmail}`);
-    } else {
-      console.log(`[Seed] Administrator account already exists: ${adminEmail}`);
-    }
-
-    // 4. Seed Synthetic Verified Pharmacy Owner Account
-    const ownerEmail = 'demo.owner@medifind.example';
-    let ownerUser = await User.findOne({ email: ownerEmail });
-    if (!ownerUser) {
-      ownerUser = await User.create({
-        name: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
-        email: ownerEmail,
-        phone: '+8801712345678',
-        password: hashedPassword,
-        role: 'PHARMACY',
-        status: 'active',
-        createdAt: now,
-        updatedAt: now,
-      });
-      console.log(`[Seed] Created synthetic Pharmacy Owner: ${ownerEmail}`);
-    } else {
-      console.log(`[Seed] Pharmacy Owner account already exists: ${ownerEmail}`);
-    }
-
-    // 5. Seed Synthetic Pending Pharmacy Owner Account (for testing verification queue)
-    const pendingOwnerEmail = 'demo.pending.owner@medifind.example';
-    let pendingOwnerUser = await User.findOne({ email: pendingOwnerEmail });
-    if (!pendingOwnerUser) {
-      pendingOwnerUser = await User.create({
-        name: 'Kamal Hossain (Pending Applicant Demo)',
-        email: pendingOwnerEmail,
-        phone: '+8801819876543',
-        password: hashedPassword,
-        role: 'PHARMACY',
-        status: 'active',
-        createdAt: now,
-        updatedAt: now,
-      });
-      console.log(`[Seed] Created synthetic Pending Applicant: ${pendingOwnerEmail}`);
-    }
-
-    // 6. Seed Curated Medicine Catalogue
-    console.log('[Seed] Seeding curated medicines catalogue...');
-    for (const med of syntheticMedicines) {
-      await Medicine.findOneAndUpdate(
-        { id: med.id },
+      summary.medicinesUpserted += 1;
+    } else if (existingMed.isDemoData === true) {
+      await Medicine.updateOne(
+        { _id: existingMed._id },
         {
-          id: med.id,
-          name: med.name,
-          genericName: med.genericName,
-          strength: med.strength,
-          form: med.form,
-          manufacturer: med.manufacturer,
-          description: med.description,
-          prescriptionRequired: med.prescriptionRequired,
-          active: med.active,
-          source: 'DGDA_Curated',
-        },
-        { upsert: true, new: true }
-      );
-    }
-    console.log(`[Seed] Seeded ${syntheticMedicines.length} curated catalogue medicines.`);
-
-    // 7. Seed Verified Demo Pharmacy
-    const verifiedLicenseNo = 'DGDA/DA-2024-8901';
-    let verifiedPharmacy = await Pharmacy.findOne({ normalizedLicenseNo: verifiedLicenseNo });
-    if (!verifiedPharmacy) {
-      verifiedPharmacy = await Pharmacy.create({
-        ownerId: ownerUser._id,
-        name: 'Green Life Model Pharmacy [DEMO STAGING]',
-        ownerName: 'Dr. Rafiqul Islam',
-        phone: '+8801712345678',
-        email: ownerEmail,
-        address: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
-        streetAddress: 'House 42, Road 9A, Dhanmondi',
-        city: 'Dhaka',
-        area: 'Dhanmondi',
-        postalCode: '1209',
-        formattedAddress: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
-        licenseNo: verifiedLicenseNo,
-        normalizedLicenseNo: verifiedLicenseNo,
-        issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
-        licenseExpiryDate: '2028-12-31',
-        licenseType: 'Retail Drug Licence (Form 24)',
-        location: syntheticDhakaLocation,
-        latitude: 23.7465,
-        longitude: 90.3760,
-        openingHours: formatWeeklyHours(syntheticWeeklyHours),
-        structuredHours: syntheticWeeklyHours,
-        status: 'verified',
-        verificationReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
-        decisionReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
-        createdAt: now,
-        updatedAt: now,
-      });
-      console.log(`[Seed] Created verified demo pharmacy: ${verifiedPharmacy.name}`);
-    }
-
-    // 8. Seed Pending Application for Admin Queue Walkthrough
-    const pendingLicenseNo = 'DGDA/DH-2024-5544';
-    let pendingApp = await PharmacyApplication.findOne({ normalizedLicenseNo: pendingLicenseNo });
-    if (!pendingApp && pendingOwnerUser) {
-      pendingApp = await PharmacyApplication.create({
-        ownerId: pendingOwnerUser._id,
-        status: 'pending',
-        submittedAt: now,
-        message: 'Pharmacy application submitted successfully and is pending administrator review.',
-        normalizedLicenseNo: pendingLicenseNo,
-        data: {
-          name: 'Care & Cure Chemist [DEMO PENDING REVIEW]',
-          ownerName: 'Kamal Hossain',
-          phone: '+8801819876543',
-          email: pendingOwnerEmail,
-          streetAddress: '12 Mirpur Road, Mirpur-10',
-          city: 'Dhaka',
-          area: 'Mirpur',
-          postalCode: '1216',
-          formattedAddress: '12 Mirpur Road, Mirpur-10, Dhaka - 1216',
-          licenseNo: pendingLicenseNo,
-          issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
-          licenseExpiryDate: '2027-06-30',
-          licenseType: 'Retail Drug Licence (Form 24)',
-          latitude: 23.8069,
-          longitude: 90.3687,
-          location: { type: 'Point', coordinates: [90.3687, 23.8069] },
-          openingHours: 'Mon-Sun: 09:00 - 23:00',
-          structuredHours: syntheticWeeklyHours,
-          notes: 'Synthetic pending application for administrator verification demo.',
-        },
-      });
-      console.log(`[Seed] Created pending demo application: ${pendingApp.data.name}`);
-    }
-
-    // 9. Seed Synthetic Stock Items & History for Verified Pharmacy
-    if (verifiedPharmacy) {
-      console.log('[Seed] Seeding synthetic inventory and audit history...');
-      for (const item of syntheticStockItems) {
-        await Stock.findOneAndUpdate(
-          { pharmacyId: verifiedPharmacy._id, medicineId: item.medicineId },
-          {
-            pharmacyId: verifiedPharmacy._id,
-            medicineId: item.medicineId,
-            status: item.status,
-            quantity: item.quantity,
-            price: item.price,
-            notes: item.notes,
-            updatedAt: new Date(item.updatedAt),
+          $set: {
+            brandName: med.name,
+            name: med.name,
+            genericName: med.genericName,
+            dosageForm: med.form,
+            form: med.form,
+            strength: med.strength,
+            manufacturer: med.manufacturer,
+            description: med.description,
+            prescriptionRequired: med.prescriptionRequired,
+            active: med.active,
+            source: 'DGDA_Curated',
+            demoSeedBatchId: batchId,
           },
-          { upsert: true, new: true }
-        );
-      }
+        }
+      );
+      summary.medicinesUpserted += 1;
+    }
+  }
 
-      for (const hist of syntheticStockHistory) {
+  // 5. Seed Verified Demo Pharmacy
+  const verifiedLicenseNo = 'DGDA/DA-2024-8901';
+  let verifiedPharmacy = await Pharmacy.findOne({ normalizedLicenseNo: verifiedLicenseNo });
+  if (!verifiedPharmacy && ownerUser) {
+    verifiedPharmacy = await Pharmacy.create({
+      ownerId: ownerUser._id,
+      name: 'Green Life Model Pharmacy [DEMO STAGING]',
+      ownerName: 'Dr. Rafiqul Islam',
+      phone: '+8801712345678',
+      email: ownerEmail,
+      address: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
+      streetAddress: 'House 42, Road 9A, Dhanmondi',
+      city: 'Dhaka',
+      area: 'Dhanmondi',
+      postalCode: '1209',
+      formattedAddress: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
+      licenseNo: verifiedLicenseNo,
+      normalizedLicenseNo: verifiedLicenseNo,
+      issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
+      licenseExpiryDate: '2028-12-31',
+      licenseType: 'Retail Drug Licence (Form 24)',
+      location: syntheticDhakaLocation,
+      latitude: 23.7465,
+      longitude: 90.376,
+      openingHours: formatWeeklyHours(syntheticWeeklyHours),
+      structuredHours: syntheticWeeklyHours,
+      status: 'verified',
+      verificationReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
+      decisionReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    summary.pharmaciesCreated += 1;
+  } else if (verifiedPharmacy && verifiedPharmacy.isDemoData === true && verifiedPharmacy.demoSeedBatchId !== batchId) {
+    await Pharmacy.updateOne({ _id: verifiedPharmacy._id }, { $set: { demoSeedBatchId: batchId } });
+  }
+
+  // 6. Seed Pending Application for Admin Queue Walkthrough
+  const pendingLicenseNo = 'DGDA/DH-2024-5544';
+  const existingPendingApp = await PharmacyApplication.findOne({
+    normalizedLicenseNo: pendingLicenseNo,
+  });
+  if (!existingPendingApp && pendingOwnerUser) {
+    await PharmacyApplication.create({
+      ownerId: pendingOwnerUser._id,
+      status: 'pending',
+      submittedAt: now,
+      message: 'Pharmacy application submitted successfully and is pending administrator review.',
+      normalizedLicenseNo: pendingLicenseNo,
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      data: {
+        name: 'Care & Cure Chemist [DEMO PENDING REVIEW]',
+        ownerName: 'Kamal Hossain',
+        phone: '+8801819876543',
+        email: pendingOwnerEmail,
+        streetAddress: '12 Mirpur Road, Mirpur-10',
+        city: 'Dhaka',
+        area: 'Mirpur',
+        postalCode: '1216',
+        formattedAddress: '12 Mirpur Road, Mirpur-10, Dhaka - 1216',
+        licenseNo: pendingLicenseNo,
+        issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
+        licenseExpiryDate: '2027-06-30',
+        licenseType: 'Retail Drug Licence (Form 24)',
+        latitude: 23.8069,
+        longitude: 90.3687,
+        location: { type: 'Point', coordinates: [90.3687, 23.8069] },
+        openingHours: 'Mon-Sun: 09:00 - 23:00',
+        structuredHours: syntheticWeeklyHours,
+        notes: 'Synthetic pending application for administrator verification demo.',
+      },
+    });
+    summary.applicationsCreated += 1;
+  } else if (
+    existingPendingApp &&
+    existingPendingApp.isDemoData === true &&
+    existingPendingApp.demoSeedBatchId !== batchId
+  ) {
+    await PharmacyApplication.updateOne(
+      { _id: existingPendingApp._id },
+      { $set: { demoSeedBatchId: batchId } }
+    );
+  }
+
+  // 7. Seed Synthetic Stock Items & History for Verified Pharmacy
+  if (verifiedPharmacy) {
+    const stockIdByMedicine = new Map<string, Types.ObjectId | string>();
+
+    for (const item of syntheticStockItems) {
+      const existingStock = await Stock.findOne({
+        pharmacyId: verifiedPharmacy._id,
+        medicineId: item.medicineId,
+      });
+
+      if (!existingStock) {
+        const createdStock = await Stock.create({
+          stockId: item.stockId,
+          pharmacyId: verifiedPharmacy._id,
+          medicineId: item.medicineId,
+          status: item.status,
+          stockStatus: item.status,
+          quantity: item.quantity,
+          price: item.price,
+          notes: item.notes,
+          updatedBy: ownerUser?._id ?? null,
+          updatedByName: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
+          updatedAt: new Date(item.updatedAt),
+          isDemoData: true,
+          demoSeedBatchId: batchId,
+        });
+        stockIdByMedicine.set(String(item.medicineId), createdStock._id as Types.ObjectId);
+        summary.stockUpserted += 1;
+      } else {
+        stockIdByMedicine.set(String(item.medicineId), existingStock._id as Types.ObjectId);
+        if (existingStock.isDemoData === true) {
+          await Stock.updateOne(
+            { _id: existingStock._id },
+            {
+              $set: {
+                stockId: item.stockId,
+                status: item.status,
+                stockStatus: item.status,
+                quantity: item.quantity,
+                price: item.price,
+                notes: item.notes,
+                updatedAt: new Date(item.updatedAt),
+                demoSeedBatchId: batchId,
+              },
+            }
+          );
+          summary.stockUpserted += 1;
+        }
+      }
+    }
+
+    for (const hist of syntheticStockHistory) {
+      const existingHist = await StockHistory.findOne({
+        pharmacyId: verifiedPharmacy._id,
+        historyId: hist.historyId,
+      });
+
+      if (!existingHist) {
         await StockHistory.create({
+          historyId: hist.historyId,
+          stockId: stockIdByMedicine.get(String(hist.medicineId)) ?? hist.stockId,
           pharmacyId: verifiedPharmacy._id,
           medicineId: hist.medicineId,
           oldStatus: hist.oldStatus,
           newStatus: hist.newStatus,
           oldQuantity: hist.oldQuantity,
           newQuantity: hist.newQuantity,
-          changedBy: ownerUser._id,
+          changedBy: ownerUser?._id ?? null,
           changedByName: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
           changedAt: new Date(hist.changedAt),
+          isDemoData: true,
+          demoSeedBatchId: batchId,
         });
+        summary.stockHistoryCreated += 1;
+      } else {
+        summary.stockHistoryExisting += 1;
       }
-      console.log(`[Seed] Seeded ${syntheticStockItems.length} stock items and ${syntheticStockHistory.length} history records.`);
+    }
+  }
+
+  // 8. Seed Default System Quality Thresholds
+  const existingSetting = await SystemSetting.findOne({ key: 'quality_thresholds' });
+  if (!existingSetting) {
+    await SystemSetting.create({
+      key: 'quality_thresholds',
+      value: {
+        staleThresholdHours: 24,
+        unverifiedReportThreshold: 3,
+      },
+      description: 'Default synthetic demo quality thresholds.',
+      isDemoData: true,
+      demoSeedBatchId: batchId,
+      updatedAt: now,
+    });
+    summary.settingsUpserted += 1;
+  } else if (existingSetting.isDemoData === true) {
+    await SystemSetting.updateOne(
+      { _id: existingSetting._id },
+      {
+        $set: {
+          value: {
+            staleThresholdHours: 24,
+            unverifiedReportThreshold: 3,
+          },
+          demoSeedBatchId: batchId,
+          updatedAt: now,
+        },
+      }
+    );
+    summary.settingsUpserted += 1;
+  }
+
+  return summary;
+}
+
+function printDryRunReport(plan: DemoResetPlan): void {
+  console.log('\n[Seed Dry-Run] Matching synthetic records (no changes made):');
+  for (const col of plan.collections) {
+    console.log(
+      `  - ${col.collection}: matched=${col.matchedCount}, wouldDelete=${col.deletableCount}, preservedReferenced=${col.skippedReferencedCount}`
+    );
+  }
+  console.log(
+    `[Seed Dry-Run] Total: matched=${plan.totalMatched}, wouldDelete=${plan.totalDeletable}, preservedReferenced=${plan.totalSkippedReferenced}\n`
+  );
+}
+
+function printResetReport(outcome: DemoResetOutcome): void {
+  console.log('\n[Seed Reset] Synthetic demo batch cleanup completed:');
+  for (const col of outcome.collections) {
+    console.log(
+      `  - ${col.collection}: matched=${col.matchedCount}, deleted=${col.deletedCount}, preservedReferenced=${col.skippedReferencedCount}`
+    );
+  }
+  console.log(
+    `[Seed Reset] Total: matched=${outcome.totalMatched}, deleted=${outcome.totalDeleted}, preservedReferenced=${outcome.totalSkippedReferenced}\n`
+  );
+}
+
+/**
+ * Runs the guarded seed, dry-run, or confirmed demo reset workflow against MongoDB.
+ * Throws SeedSafetyError or connection errors on failure (never falls back to in-memory).
+ */
+export async function runSeed(options: SeedRunOptions = {}): Promise<SeedExecutionReport> {
+  const config = validateSeedConfig(options);
+  const modeLabel = config.isDryRun
+    ? 'DRY-RUN RESET (no mutations)'
+    : config.isReset
+    ? 'CONFIRMED RESET (synthetic batch deletion)'
+    : 'SEED (idempotent upsert)';
+
+  console.log(`[Seed] Resolved Environment: ${config.nodeEnv}`);
+  console.log(`[Seed] Resolved Database: ${config.databaseName}`);
+  console.log(`[Seed] Seed Batch ID: ${config.demoSeedBatchId}`);
+  console.log(`[Seed] Mode: ${modeLabel}`);
+
+  try {
+    const envTimeout = Number(process.env.SEED_CONNECT_TIMEOUT_MS);
+    const timeoutMs =
+      options.serverSelectionTimeoutMS ??
+      (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 5000);
+    await mongoose.connect(config.mongoUri, {
+      serverSelectionTimeoutMS: timeoutMs,
+    });
+    assertDatabaseConnected();
+    console.log(`[Seed] Connected to MongoDB database "${config.databaseName}".`);
+  } catch (err: unknown) {
+    const safeMsg = sanitizeConnectionError(err);
+    throw new SeedSafetyError(
+      'DATABASE_CONNECTION_FAILED',
+      `Failed to connect to MongoDB database "${config.databaseName}" (${safeMsg}). In-memory fallback is disabled for seed/reset operations.`
+    );
+  }
+
+  const publicConfig: Omit<ValidatedSeedConfig, 'mongoUri'> = {
+    nodeEnv: config.nodeEnv,
+    databaseName: config.databaseName,
+    isReset: config.isReset,
+    isDryRun: config.isDryRun,
+    allowDemoReset: config.allowDemoReset,
+    demoSeedBatchId: config.demoSeedBatchId,
+  };
+
+  try {
+    if (config.isDryRun) {
+      const dryRunPlan = await planDemoBatchReset(config.demoSeedBatchId);
+      printDryRunReport(dryRunPlan);
+      return {
+        mode: 'dry-run',
+        config: publicConfig,
+        dryRunPlan,
+      };
     }
 
-    // 10. Seed Default System Quality Thresholds
-    await SystemSetting.findOneAndUpdate(
-      { key: 'quality_thresholds' },
-      {
-        key: 'quality_thresholds',
-        value: {
-          staleThresholdHours: 24,
-          unverifiedReportThreshold: 3,
-        },
-        updatedAt: now,
-      },
-      { upsert: true }
-    );
-    console.log('[Seed] Seeded default quality thresholds (24h stale threshold, 3 report threshold).');
+    if (config.isReset) {
+      const plan = await planDemoBatchReset(config.demoSeedBatchId);
+      const resetOutcome = await executeDemoBatchReset(plan, config.demoSeedBatchId);
+      printResetReport(resetOutcome);
+      return {
+        mode: 'reset',
+        config: publicConfig,
+        resetOutcome,
+      };
+    }
 
+    const seedSummary = await seedDemoFixtures(config.demoSeedBatchId);
     console.log('\n======================================================');
-    console.log('  MediFind Staging Demo Seed Completed Successfully');
+    console.log('  MediFind Synthetic Demo Seed Completed Successfully');
     console.log('======================================================');
-    console.log('Synthetic Accounts Created:');
-    console.log(`  - Administrator:  ${adminEmail}`);
-    console.log(`  - Verified Owner: ${ownerEmail}`);
-    console.log(`  - Pending Owner:  ${pendingOwnerEmail}`);
-    console.log('Demo Password: [Provided securely to demo presenters: MediFind2026!Demo]');
-    console.log('Demo Pharmacy: Green Life Model Pharmacy [DEMO STAGING]');
+    console.log(`Database: ${config.databaseName} (Batch: ${config.demoSeedBatchId})`);
+    console.log(
+      `Users created/existing: ${seedSummary.usersCreated}/${seedSummary.usersExisting}`
+    );
+    console.log(`Medicines upserted: ${seedSummary.medicinesUpserted}`);
+    console.log(`Pharmacies created: ${seedSummary.pharmaciesCreated}`);
+    console.log(`Applications created: ${seedSummary.applicationsCreated}`);
+    console.log(`Stock upserted: ${seedSummary.stockUpserted}`);
+    console.log(
+      `Stock history created/existing: ${seedSummary.stockHistoryCreated}/${seedSummary.stockHistoryExisting}`
+    );
+    console.log(`Settings upserted: ${seedSummary.settingsUpserted}`);
     console.log('======================================================\n');
-  } catch (err: unknown) {
-    console.error('[Seed Error] Failed to seed database:', err);
-    process.exit(1);
+
+    return {
+      mode: 'seed',
+      config: publicConfig,
+      seedSummary,
+    };
   } finally {
-    await mongoose.disconnect();
-    console.log('[Seed] Disconnected from database.');
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+      console.log('[Seed] Disconnected from database.');
+    }
   }
 }
 
-void runSeed();
+if (require.main === module) {
+  dotenv.config();
+  runSeed()
+    .then(() => {
+      process.exit(0);
+    })
+    .catch((err: unknown) => {
+      const safeMsg = sanitizeConnectionError(err);
+      console.error(`[Seed Fatal] ${safeMsg}`);
+      process.exit(1);
+    });
+}

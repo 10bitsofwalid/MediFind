@@ -123,25 +123,39 @@ When connected to MongoDB, the backend automatically registers and synchronizes 
 
 > **Index Safety Guarantee:** Index creation uses Mongoose schema `.init()`, which is completely safe to repeat and **never** drops collections, deletes data, or modifies existing documents.
 
-### Repeatable Synthetic Seeding for Staging
-A dedicated seed script is provided for staging and local development. All seeded entities are clearly synthetic to make it impossible to mistake demo availability for live pharmacy inventory.
+### Repeatable Synthetic Seeding & Safe Demo Reset
+A dedicated seed script (`backend/src/scripts/seed.ts`) is provided for isolated local and demo environments. Every document created by the seed script across `users`, `pharmacies`, `pharmacyapplications`, `medicines`, `stocks`, `stockhistories`, and `systemsettings` is tagged with `isDemoData: true` and `demoSeedBatchId` (default: `medifind-staging-demo-v1`, configurable via `DEMO_SEED_BATCH_ID` or `--batch-id`).
 
 ```bash
-# Seed development/staging fixtures (upsert mode)
+# 1. Seed synthetic fixtures idempotently (upsert mode — safe to repeat)
 npm run seed --prefix backend
 
-# Reset and re-seed clean synthetic staging fixtures
-npm run seed:reset --prefix backend
+# 2. Preview which marked synthetic records a reset would remove (no deletions)
+npm run seed:dry-run --prefix backend
+
+# 3. Execute a confirmed synthetic demo reset against an approved disposable/demo database
+ALLOW_DEMO_RESET=true npm run seed:reset --prefix backend
 ```
 
-#### Seed Isolation & Safety Policy
-- **Production Guard:** `seed.ts` immediately aborts with fatal error if `NODE_ENV === 'production'`. Seeding is strictly forbidden on production databases.
-- **Synthetic Accounts Created:**
+#### Seed & Reset Safety Policy
+- **Why Isolated Demo/Test Databases Are Required:** Demo reset permanently deletes matching synthetic records, including synthetic `StockHistory` entries for that batch. Running reset against a shared staging, development-shared, or production database risks destroying real inventories, user accounts, configuration, or audit history. Always point `MONGODB_URI` to an isolated demo or disposable test database before running reset or dry-run.
+- **Required Preconditions for Reset (All Must Pass):**
+  1. **Explicit Reset Flag:** `--reset` must be passed on the command line (e.g., via `npm run seed:reset --prefix backend`).
+  2. **Explicit Confirmation Setting:** `ALLOW_DEMO_RESET=true` must be set in the environment (`false` by default in `backend/.env.example`).
+  3. **Approved Database Naming Convention:** `seedSafety.ts` parses the database name from `MONGODB_URI` and permits reset/dry-run only for dedicated demo/test names matching `medifind_demo*`, `medifind-demo*`, `medifind_test*`, `medifind-test*`, `medifind_*_demo*`, `medifind_*_test*`, `demo_medifind*`, or `test_medifind*` (and rejects any name containing `prod`, `production`, `live`, `release`, `main`, or `master`). Shared names such as `medifind`, `medifind_staging`, and bare `test` are refused.
+  4. **Non-Production Environment:** `NODE_ENV` must not be `production` (or `prod`). Production execution is strictly refused even if `ALLOW_DEMO_RESET=true` and a demo-like database name are configured.
+  5. **Live Database Required:** If MongoDB is unreachable or configuration is invalid, the script fails immediately with a non-zero exit code (`1`) and never reports success via an in-memory fallback.
+- **How Dry-Run Works:** Passing `--dry-run` (e.g., `npm run seed:dry-run --prefix backend` or `node dist/scripts/seed.js --reset --dry-run`) requires `NODE_ENV !== 'production'` and an approved demo/test database name, does **not** require `ALLOW_DEMO_RESET=true`, and prints per-collection counts (`matched`, `wouldDelete`, `preservedReferenced`) without deleting or mutating any documents and without logging PII or connection credentials.
+- **Batch-Scoped & Referentially Safe Deletion:** Confirmed reset deletes only records matching `{ isDemoData: true, demoSeedBatchId }` in leaf-to-root order (`stockhistories` -> `stocks` -> `pharmacyapplications` -> `pharmacies` -> `medicines` -> `users` -> `systemsettings`), preserving any marked parent referenced by remaining non-demo records. It never runs empty filters (`deleteMany({})`) or broad regex/status clears.
+- **Unmarked Legacy Records & Manual Cleanup Path:** Legacy demo records created before `isDemoData` / `demoSeedBatchId` markers existed are **preserved untouched** because automated deletion never guesses from emails, license prefixes, or statuses. To clean up unmarked legacy fixtures manually:
+  1. Take a database backup/snapshot of the target non-production database first.
+  2. Inspect candidate records read-only in `mongosh` or MongoDB Compass by checking `isDemoData: { $ne: true }` alongside known legacy fixture identifiers and verify zero non-demo references (`ownerId`, `pharmacyId`, `medicineId`, `stockId`).
+  3. Delete only explicitly verified `_id` lists one collection at a time in leaf-to-root order (`stockhistories` -> `stocks` -> `pharmacyapplications` -> `pharmacies` -> `medicines` -> `users` -> `systemsettings`).
+- **Synthetic Accounts Seeded:**
   - **Administrator:** `demo.admin@medifind.example` (Role: `ADMIN`)
   - **Verified Pharmacy Owner:** `demo.owner@medifind.example` (Role: `PHARMACY`, Pharmacy: `Green Life Model Pharmacy [DEMO STAGING]`, License: `DGDA/DA-2024-8901`)
   - **Pending Pharmacy Applicant:** `demo.pending.owner@medifind.example` (Role: `PHARMACY`, Pharmacy: `Care & Cure Chemist [DEMO PENDING REVIEW]`, License: `DGDA/DH-2024-5544`)
-  - **Demo Password:** Pre-hashed synthetic credential (`MediFind2026!Demo`).
-- **Reset Mechanism:** `npm run seed:reset` purges exclusively synthetic records matching `@.*\.example$` and `DGDA*` prefixes, preserving non-demo records.
+  - **Demo Credentials:** Seeded via bcrypt hash for local/demo presenters only; passwords and `MONGODB_URI` connection strings are never written to console output.
 
 ---
 

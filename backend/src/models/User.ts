@@ -16,6 +16,8 @@ export interface IUser extends Document {
   role: UserRole;
   status: UserStatus;
   pharmacyId?: Types.ObjectId | string | null;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;
@@ -32,10 +34,8 @@ export const UserSchema = new Schema<IUser>(
     email: {
       type: String,
       required: true,
-      unique: true,
       trim: true,
       lowercase: true,
-      index: true,
     },
     phone: {
       type: String,
@@ -65,6 +65,15 @@ export const UserSchema = new Schema<IUser>(
     pharmacyId: {
       type: Schema.Types.Mixed,
       ref: 'Pharmacy',
+      default: null,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
       default: null,
     },
   },

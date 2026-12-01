@@ -39,6 +39,8 @@ export interface IPharmacy extends Document {
   nextStep?: string;
   verifiedBy?: Types.ObjectId | string | null;
   verifiedAt?: Date | null;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -131,6 +133,15 @@ export const PharmacySchema = new Schema<IPharmacy>(
     },
     verifiedAt: {
       type: Date,
+      default: null,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
       default: null,
     },
   },

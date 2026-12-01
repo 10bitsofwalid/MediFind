@@ -1016,12 +1016,24 @@ VITE_OSRM_API_URL=https://router.project-osrm.org
    ```
    *The web client will be available at `http://localhost:5173`.*
 
-### Database Seeding
-To initialize the database with curated medicines, sample geo-referenced pharmacies, and baseline stock records for demonstration and testing:
+### Database Seeding & Safe Demo Reset
+To initialize a local or dedicated demo database idempotently with curated medicines, sample geo-referenced pharmacies, and baseline stock records (each tagged with `isDemoData: true` and `demoSeedBatchId`):
 ```bash
 cd backend
 npm run seed
 ```
+
+To inspect what a synthetic demo reset would remove without deleting any data:
+```bash
+npm run seed:dry-run --prefix backend
+```
+
+To execute a confirmed reset of marked synthetic demo records against an isolated demo/test database (requires `--reset`, `ALLOW_DEMO_RESET=true`, `NODE_ENV !== 'production'`, and an approved database name such as `medifind_demo` or `medifind_test`):
+```bash
+ALLOW_DEMO_RESET=true npm run seed:reset --prefix backend
+```
+
+Reset never uses broad collection clears (`deleteMany({})`), preserves all non-synthetic and unmarked legacy records, and exits non-zero on safety violations or database connection failures. See [`docs/pharmacy-operations/DEMO_AND_HANDOFF.md`](docs/pharmacy-operations/DEMO_AND_HANDOFF.md) for permitted database names, batch scoping, and manual cleanup guidance for unmarked legacy records.
 
 ---
 

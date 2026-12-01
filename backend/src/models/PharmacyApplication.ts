@@ -42,6 +42,8 @@ export interface IPharmacyApplication extends Document {
   nextStep?: string;
   reviewedBy?: Types.ObjectId | string | null;
   reviewedAt?: Date | null;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -138,6 +140,15 @@ export const PharmacyApplicationSchema = new Schema<IPharmacyApplication>(
     },
     reviewedAt: {
       type: Date,
+      default: null,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
       default: null,
     },
   },

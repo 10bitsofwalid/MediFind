@@ -4,6 +4,7 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
 
 export interface IMedicine extends Document {
+  id?: string;
   // Jawad fields
   brandName?: string;
   // main uses 'name' as primary display name
@@ -18,12 +19,19 @@ export interface IMedicine extends Document {
   description?: string;
   prescriptionRequired?: boolean;
   active: boolean;
+  source?: string;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export const MedicineSchema = new Schema<IMedicine>(
   {
+    id: {
+      type: String,
+      trim: true,
+    },
     brandName: {
       type: String,
       trim: true,
@@ -73,9 +81,23 @@ export const MedicineSchema = new Schema<IMedicine>(
       default: true,
       index: true,
     },
+    source: {
+      type: String,
+      trim: true,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
   },
   {
     timestamps: true,
+    id: false,
   }
 );
 
