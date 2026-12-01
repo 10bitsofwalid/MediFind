@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { AlertSubscription, IAlertSubscription } from '../models/AlertSubscription';
 import { Medicine } from '../models/Medicine';
+import { assertDatabaseAvailable } from '../config/database';
 
 export interface CreateSubscriptionDTO {
   customerId: string;
@@ -12,6 +13,7 @@ export interface CreateSubscriptionDTO {
 
 export class AlertSubscriptionService {
   async createSubscription(data: CreateSubscriptionDTO): Promise<IAlertSubscription> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(data.medicineId)) {
       const err = new Error('Invalid medicine ID format.');
       (err as any).status = 400;
@@ -53,10 +55,12 @@ export class AlertSubscriptionService {
   }
 
   async getCustomerSubscriptions(customerId: string): Promise<IAlertSubscription[]> {
+    assertDatabaseAvailable();
     return AlertSubscription.find({ customerId, active: true }).sort({ createdAt: -1 });
   }
 
   async cancelSubscription(customerId: string, subscriptionId: string): Promise<IAlertSubscription> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(subscriptionId)) {
       const err = new Error('Invalid subscription ID format.');
       (err as any).status = 400;

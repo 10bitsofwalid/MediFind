@@ -34,7 +34,7 @@ MediFind strictly enforces separation of configuration from code. Safe environme
 ### Prerequisites
 - **Node.js:** v18+ LTS (verified with Node v26.12.1)
 - **npm:** v9+
-- **MongoDB:** v6.0+ with `2dsphere` index support (optional for local development; server includes automatic synthetic development fallback when MongoDB is offline)
+- **MongoDB:** v6.0+ with `2dsphere` index support (optional for local `development`; mandatory and fail-closed in `staging` and `production`)
 
 ### Backend Environment (`backend/.env`)
 Copy `backend/.env.example` to `backend/.env` and configure for your target environment:
@@ -63,8 +63,9 @@ CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,ht
 ```
 
 #### Startup Environment Validation
-At startup, `backend/src/server.ts` validates required variables:
-- In `production` and `staging`, the server strictly rejects startup with a fatal error if `JWT_SECRET` is unset or left at the insecure development default.
+At startup, `backend/src/config/env.ts` and `backend/src/server.ts` validate required variables:
+- In `staging` and `production`, the server strictly rejects startup if `MONGODB_URI` is unset/invalid, if `JWT_SECRET` is unset, weak (< 32 chars), or left at a placeholder/development default, or if `ALLOW_SYNTHETIC_FALLBACK=true` is set.
+- In `staging`, startup additionally validates database isolation (`assertStagingDatabaseIsolation`) and rejects local defaults (`medifind`) as well as production URIs, hostnames, or database names. See [`docs/STAGING_ISOLATION_AND_RUNBOOK.md`](../STAGING_ISOLATION_AND_RUNBOOK.md) for provisioning, least-privilege user permissions, and outage testing procedures.
 - In `development`, the server falls back safely to internal development defaults and logs diagnostic guidance.
 
 ### Frontend Environment (`frontend/.env`)
@@ -162,25 +163,38 @@ ALLOW_DEMO_RESET=true npm run seed:reset --prefix backend
 ## 4. Health, Logging, Privacy & Limitations
 
 ### Health & Readiness Probes
-Coordinated with Developer 3 deployment conventions, the service exposes health probes at both `/health` and `/api/health`:
+Coordinated with Developer 3 deployment conventions, the service exposes separate liveness and readiness probes:
+
+- **Liveness** (`/health`, `/api/health`, `/live`, `/api/live`): indicates the Express process is running (`200 OK`).
+- **Readiness** (`/ready`, `/api/ready`, `/health/ready`, `/api/health/ready`, `/api/v1/ready`): indicates the server can safely serve requests. In `staging` and `production`, readiness returns `503 Service Unavailable` (`DATABASE_UNAVAILABLE`) unless MongoDB is connected, `{ ping: 1 }` succeeds, and required schema indexes are synchronized.
 
 ```bash
 curl http://localhost:5000/api/health
+curl http://localhost:5000/api/ready
 ```
 
-**Response Payload:**
+**Liveness Response Payload:**
 ```json
 {
   "status": "ok",
+  "env": "staging",
   "mode": "mongodb",
   "database": "connected",
+  "ready": true,
+  "checks": {
+    "process": "ok",
+    "database": "connected",
+    "indexes": "ready"
+  },
   "uptimeSeconds": 342,
   "timestamp": "2026-11-23T12:00:00.000Z",
   "version": "1.0.0",
-  "service": "MediFind Pharmacy Backend"
+  "service": "MediFind Backend (Unified)"
 }
 ```
-If MongoDB is temporarily unreachable, `status` returns `"degraded"` and `mode` reports `"synthetic_development_fallback"`, allowing presenters to test without a local database daemon.
+If MongoDB is unreachable:
+- In `development` / `test`, `status` returns `"degraded"` and `mode` reports `"synthetic_development_fallback"`.
+- In `staging` / `production`, synthetic fallback is disabled: `mode` reports `"unavailable"`, `/api/ready` returns `503 DATABASE_UNAVAILABLE`, and all database-dependent reads and writes fail closed with `503 DATABASE_UNAVAILABLE`. See [`docs/STAGING_ISOLATION_AND_RUNBOOK.md`](../STAGING_ISOLATION_AND_RUNBOOK.md).
 
 ### Privacy-Preserving Structured Logging
 Every HTTP transaction passes through request logging middleware:

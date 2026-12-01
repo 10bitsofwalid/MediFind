@@ -2,6 +2,7 @@
 import bcrypt from 'bcrypt';
 import { User, UserRole } from '../models/User';
 import { signToken } from '../utils/jwt';
+import { assertDatabaseAvailable } from '../config/database';
 
 export interface RegisterDTO {
   email: string;
@@ -29,6 +30,7 @@ export interface AuthResult {
 
 export class AuthService {
   async register(data: RegisterDTO): Promise<AuthResult> {
+    assertDatabaseAvailable();
     const emailNormalized = data.email.trim().toLowerCase();
 
     // Prevent public admin creation
@@ -84,6 +86,7 @@ export class AuthService {
   }
 
   async login(data: LoginDTO): Promise<AuthResult> {
+    assertDatabaseAvailable();
     const emailNormalized = data.email.trim().toLowerCase();
     const user = await User.findOne({ email: emailNormalized });
 

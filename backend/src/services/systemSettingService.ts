@@ -1,6 +1,7 @@
 // backend/src/services/systemSettingService.ts
-import mongoose from 'mongoose';
 import { SystemSetting } from '../models/SystemSetting';
+import { isFailClosedEnvironment } from '../config/env';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 export const DEFAULT_STALE_THRESHOLD_HOURS = 24;
 export const DEFAULT_UNVERIFIED_REPORT_THRESHOLD = 3;
@@ -16,7 +17,7 @@ const inMemorySystemSettings = new Map<string, any>();
 let testStaleThresholdOverride: number | null = null;
 
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
 
 /**
@@ -58,6 +59,8 @@ export async function getStaleThresholdHours(): Promise<number> {
     return testStaleThresholdOverride;
   }
 
+  assertDatabaseAvailable();
+
   if (isConnected()) {
     try {
       const doc = await SystemSetting.findOne({
@@ -73,21 +76,26 @@ export async function getStaleThresholdHours(): Promise<number> {
           if (Number.isFinite(val) && val > 0) return val;
         }
       }
-    } catch {
-      // fallback to in-memory / env
+    } catch (err) {
+      if (isFailClosedEnvironment()) {
+        throw err;
+      }
+      // fallback to in-memory / env in development/test only
     }
   }
 
-  if (inMemorySystemSettings.has('stale_threshold_hours')) {
-    const val = Number(inMemorySystemSettings.get('stale_threshold_hours'));
-    if (Number.isFinite(val) && val > 0) return val;
-  }
-
-  if (inMemorySystemSettings.has('quality_thresholds')) {
-    const raw = inMemorySystemSettings.get('quality_thresholds');
-    if (raw && typeof raw === 'object') {
-      const val = Number(raw.staleThresholdHours);
+  if (!isFailClosedEnvironment()) {
+    if (inMemorySystemSettings.has('stale_threshold_hours')) {
+      const val = Number(inMemorySystemSettings.get('stale_threshold_hours'));
       if (Number.isFinite(val) && val > 0) return val;
+    }
+
+    if (inMemorySystemSettings.has('quality_thresholds')) {
+      const raw = inMemorySystemSettings.get('quality_thresholds');
+      if (raw && typeof raw === 'object') {
+        const val = Number(raw.staleThresholdHours);
+        if (Number.isFinite(val) && val > 0) return val;
+      }
     }
   }
 
@@ -98,6 +106,7 @@ export async function getStaleThresholdHours(): Promise<number> {
  * Configures the server-side stale threshold hours.
  */
 export async function setStaleThresholdHours(hours: number, updatedBy?: string): Promise<number> {
+  assertDatabaseAvailable();
   if (!Number.isFinite(hours) || hours <= 0) {
     throw new Error('Stale threshold hours must be a positive number.');
   }
@@ -115,9 +124,13 @@ export async function setStaleThresholdHours(hours: number, updatedBy?: string):
       },
       { upsert: true, new: true }
     );
+  } else {
+    assertDatabaseAvailable();
   }
 
-  inMemorySystemSettings.set('stale_threshold_hours', hours);
+  if (!isFailClosedEnvironment()) {
+    inMemorySystemSettings.set('stale_threshold_hours', hours);
+  }
   return hours;
 }
 
@@ -126,6 +139,7 @@ export async function setStaleThresholdHours(hours: number, updatedBy?: string):
  * Coordinated with Developer 3's moderation settings.
  */
 export async function getQualityThresholds(): Promise<QualityThresholds> {
+  assertDatabaseAvailable();
   const staleThresholdHours = await getStaleThresholdHours();
 
   let unverifiedReportThreshold = DEFAULT_UNVERIFIED_REPORT_THRESHOLD;
@@ -149,12 +163,15 @@ export async function getQualityThresholds(): Promise<QualityThresholds> {
           if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
         }
       }
-    } catch {
-      // fallback
+    } catch (err) {
+      if (isFailClosedEnvironment()) {
+        throw err;
+      }
+      // fallback in development/test only
     }
   }
 
-  if (inMemorySystemSettings.has('unverified_report_threshold')) {
+  if (!isFailClosedEnvironment() && inMemorySystemSettings.has('unverified_report_threshold')) {
     const val = Number(inMemorySystemSettings.get('unverified_report_threshold'));
     if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
   }
@@ -172,6 +189,7 @@ export async function setQualityThresholds(
   data: Partial<QualityThresholds>,
   updatedBy?: string
 ): Promise<QualityThresholds> {
+  assertDatabaseAvailable();
   const current = await getQualityThresholds();
   const next: QualityThresholds = {
     staleThresholdHours:
@@ -197,11 +215,15 @@ export async function setQualityThresholds(
       },
       { upsert: true, new: true }
     );
+  } else {
+    assertDatabaseAvailable();
   }
 
-  inMemorySystemSettings.set('quality_thresholds', next);
-  inMemorySystemSettings.set('stale_threshold_hours', next.staleThresholdHours);
-  inMemorySystemSettings.set('unverified_report_threshold', next.unverifiedReportThreshold);
+  if (!isFailClosedEnvironment()) {
+    inMemorySystemSettings.set('quality_thresholds', next);
+    inMemorySystemSettings.set('stale_threshold_hours', next.staleThresholdHours);
+    inMemorySystemSettings.set('unverified_report_threshold', next.unverifiedReportThreshold);
+  }
 
   return next;
 }

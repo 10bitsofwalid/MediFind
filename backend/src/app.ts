@@ -2,7 +2,18 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { ENV } from './config/env';
+import {
+  ENV,
+  isFailClosedEnvironment,
+  sanitizeConnectionError,
+} from './config/env';
+import {
+  getLivenessPayload,
+  getReadinessResult,
+  isDatabaseUnavailableError,
+  requireDatabaseReady,
+  resetDatabaseReadiness,
+} from './config/database';
 
 import { authRouter } from './routes/authRoutes';
 import { userRouter } from './routes/userRoutes';
@@ -24,6 +35,23 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Liveness & Readiness endpoints (must remain accessible even when database is unavailable)
+app.get('/health', (_req: Request, res: Response) => {
+  res.status(200).json(
+    getLivenessPayload('MediFind Customer & Identity API', {
+      preserveOkStatusInNonFailClosed: true,
+    })
+  );
+});
+
+app.get('/ready', async (_req: Request, res: Response) => {
+  const result = await getReadinessResult();
+  res.status(result.httpStatus).json(result.payload);
+});
+
+// Fail-closed database guard for all database-dependent /api/v1 routes in staging/production
+app.use(requireDatabaseReady);
+
 // API Routes
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
@@ -31,23 +59,6 @@ app.use('/api/v1/medicines', medicineRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/reservations', reservationRouter);
 app.use('/api/v1/subscriptions', alertSubscriptionRouter);
-
-// Liveness & Readiness endpoints
-app.get('/health', (_req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    service: 'MediFind Customer & Identity API',
-  });
-});
-
-app.get('/ready', (_req: Request, res: Response) => {
-  res.status(200).json({
-    ready: true,
-    env: ENV.NODE_ENV,
-    uptime: process.uptime(),
-  });
-});
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {
@@ -62,12 +73,26 @@ app.use((_req: Request, res: Response) => {
 
 // Global error envelope handler
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('[API Error]:', err.message);
+  if (isDatabaseUnavailableError(err)) {
+    resetDatabaseReadiness();
+    res.status(503).json({
+      success: false,
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database temporarily unavailable. Please try again shortly.',
+      },
+    });
+    return;
+  }
+
+  console.error('[API Error]:', sanitizeConnectionError(err));
   res.status(500).json({
     success: false,
     error: {
       code: 'INTERNAL_SERVER_ERROR',
-      message: ENV.NODE_ENV === 'production' ? 'An unexpected error occurred.' : err.message,
+      message: isFailClosedEnvironment()
+        ? 'An unexpected error occurred.'
+        : sanitizeConnectionError(err),
     },
   });
 });

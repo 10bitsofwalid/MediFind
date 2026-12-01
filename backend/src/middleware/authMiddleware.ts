@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { AuthorizationError, AuthenticatedUserContext, assertPharmacyRole, assertAdminRole } from '../auth/ownership';
+import { getJwtSecret, isFailClosedEnvironment } from '../config/env';
 
 declare global {
   namespace Express {
@@ -36,7 +37,8 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     }
 
     let payload: any = null;
-    const secret = process.env.JWT_SECRET || 'medifind_jwt_secret_dev_key_2026';
+    const failClosed = isFailClosedEnvironment();
+    const secret = getJwtSecret();
 
     try {
       payload = jwt.verify(token, secret);
@@ -49,7 +51,15 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
         );
       }
 
-      // Check if it's an expired decoded token
+      if (failClosed) {
+        throw new AuthorizationError(
+          'Invalid or expired authentication token.',
+          'UNAUTHORIZED',
+          401
+        );
+      }
+
+      // Check if it's an expired decoded token (development/test only)
       const decoded = jwt.decode(token);
       if (decoded && typeof decoded === 'object') {
         if (typeof (decoded as any).exp === 'number' && Date.now() / 1000 > (decoded as any).exp) {
@@ -64,7 +74,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
         token.startsWith('local_session_') ||
         token.startsWith('test_')
       ) {
-        // Fallback for mock frontend session tokens (e.g. local_session_usr_123 or test IDs)
+        // Fallback for mock frontend session tokens (development/test only)
         const userId = token.replace(/^local_session_/, '');
         payload = {
           userId,
@@ -90,7 +100,8 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     }
 
     // Role normalization: accepts PHARMACY, PHARMACY_OWNER, OWNER -> PHARMACY
-    const headerRole = req.headers['x-test-role'] as string | undefined;
+    // In fail-closed environments (staging/production), never allow x-test-role header override.
+    const headerRole = failClosed ? undefined : (req.headers['x-test-role'] as string | undefined);
     let rawRole = (headerRole || payload.role || 'PHARMACY').toString().trim().toUpperCase().replace(/[\s-]+/g, '_');
     if (rawRole === 'PHARMACY_OWNER' || rawRole === 'OWNER') {
       rawRole = 'PHARMACY';

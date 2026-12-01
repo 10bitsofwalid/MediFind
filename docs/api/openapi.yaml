@@ -44,15 +44,34 @@ paths:
   /health:
     get:
       tags: [System Health & Diagnostics]
-      summary: System health and readiness probe
-      description: Returns service uptime, database connectivity state, and execution mode.
+      summary: System liveness probe
+      description: Returns process liveness status, uptime, environment, database connectivity state, and execution mode without exposing secrets or URIs.
       responses:
         '200':
-          description: Service is online and operational.
+          description: Server process is running.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+
+  /ready:
+    get:
+      tags: [System Health & Diagnostics]
+      summary: System readiness probe
+      description: Returns 200 when the server is ready to serve traffic. In staging and production, requires an active MongoDB connection, completed index synchronization, and a successful database ping; otherwise returns 503 DATABASE_UNAVAILABLE.
+      responses:
+        '200':
+          description: Service is ready to handle requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+        '503':
+          description: Service is not ready (database disconnected or startup checks incomplete).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
 
   # ============================================================================
   # Authentication & Identity
@@ -683,11 +702,25 @@ components:
       type: object
       properties:
         status: { type: string, enum: [ok, degraded] }
-        mode: { type: string, enum: [mongodb, synthetic_development_fallback] }
-        database: { type: string, enum: [connected, disconnected] }
+        env: { type: string }
+        mode: { type: string, enum: [mongodb, synthetic_development_fallback, unavailable] }
+        database: { type: string, enum: [connected, disconnected, connecting, disconnecting] }
+        ready: { type: boolean }
         uptimeSeconds: { type: integer }
         timestamp: { type: string, format: date-time }
         version: { type: string }
+
+    ReadinessResponse:
+      type: object
+      properties:
+        ready: { type: boolean }
+        status: { type: string, enum: [ready, not_ready] }
+        code: { type: string }
+        env: { type: string }
+        mode: { type: string, enum: [mongodb, synthetic_development_fallback, unavailable] }
+        database: { type: string, enum: [connected, disconnected, connecting, disconnecting] }
+        uptimeSeconds: { type: integer }
+        timestamp: { type: string, format: date-time }
 
     RegisterPayload:
       type: object

@@ -1,5 +1,6 @@
 // backend/src/services/medicineService.ts
 import { Medicine, IMedicine } from '../models/Medicine';
+import { assertDatabaseAvailable } from '../config/database';
 
 export interface MedicineQueryFilters {
   query?: string;
@@ -14,6 +15,7 @@ export class MedicineCatalogueService {
    * Only active curated catalogue items are returned.
    */
   async searchMedicines(filters: MedicineQueryFilters): Promise<IMedicine[]> {
+    assertDatabaseAvailable();
     const filterObj: Record<string, any> = { active: true };
 
     if (filters.strength) {
@@ -54,6 +56,7 @@ export class MedicineCatalogueService {
     medicine: IMedicine;
     sameGenericAlternatives: IMedicine[];
   } | null> {
+    assertDatabaseAvailable();
     const medicine = await Medicine.findOne({ _id: id, active: true });
     if (!medicine) return null;
 

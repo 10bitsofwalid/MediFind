@@ -3,6 +3,7 @@ import { Reservation, IReservation } from '../models/Reservation';
 import { Stock } from '../models/Stock';
 import { Pharmacy } from '../models/Pharmacy';
 import { Medicine } from '../models/Medicine';
+import { assertDatabaseAvailable } from '../config/database';
 
 export interface CreateReservationDTO {
   customerId: string;
@@ -13,6 +14,7 @@ export interface CreateReservationDTO {
 
 export class ReservationService {
   async createReservation(data: CreateReservationDTO): Promise<IReservation> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(data.pharmacyId) || !mongoose.Types.ObjectId.isValid(data.medicineId)) {
       const err = new Error('Invalid ID format.');
       (err as any).status = 400;
@@ -77,6 +79,7 @@ export class ReservationService {
   }
 
   async getCustomerReservations(customerId: string): Promise<IReservation[]> {
+    assertDatabaseAvailable();
     return Reservation.find({ customerId })
       .populate('pharmacyId', 'name address phone')
       .populate('medicineId', 'brandName genericName strength')
@@ -84,6 +87,7 @@ export class ReservationService {
   }
 
   async cancelReservation(customerId: string, reservationId: string, reason?: string): Promise<IReservation> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(reservationId)) {
       const err = new Error('Invalid reservation ID format.');
       (err as any).status = 400;

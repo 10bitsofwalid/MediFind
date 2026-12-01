@@ -1,6 +1,6 @@
 // backend/src/utils/jwt.ts
 import jwt from 'jsonwebtoken';
-import { ENV } from '../config/env';
+import { APP_DEFAULT_JWT_SECRET, ENV, getJwtSecret } from '../config/env';
 import { UserRole } from '../models/User';
 
 export interface JwtPayload {
@@ -10,11 +10,13 @@ export interface JwtPayload {
 }
 
 export const signToken = (payload: JwtPayload): string => {
-  return jwt.sign(payload, ENV.JWT_SECRET, {
+  const secret = getJwtSecret(process.env, APP_DEFAULT_JWT_SECRET);
+  return jwt.sign(payload, secret, {
     expiresIn: ENV.JWT_EXPIRES_IN,
   } as jwt.SignOptions);
 };
 
 export const verifyToken = (token: string): JwtPayload => {
-  return jwt.verify(token, ENV.JWT_SECRET) as JwtPayload;
+  const secret = getJwtSecret(process.env, APP_DEFAULT_JWT_SECRET);
+  return jwt.verify(token, secret) as JwtPayload;
 };

@@ -9,6 +9,14 @@ import { StockHistory } from '../models/StockHistory';
 import { SystemSetting } from '../models/SystemSetting';
 import { Reservation } from '../models/Reservation';
 import { AlertSubscription } from '../models/AlertSubscription';
+import {
+  assertStagingDatabaseIsolation,
+  EnvironmentValidationError,
+  parseMongoDatabaseName,
+  sanitizeConnectionError,
+} from '../config/env';
+
+export { parseMongoDatabaseName, sanitizeConnectionError };
 
 export const DEFAULT_DEMO_SEED_BATCH_ID = 'medifind-staging-demo-v1';
 
@@ -77,52 +85,6 @@ export interface DemoResetOutcome {
   totalMatched: number;
   totalDeleted: number;
   totalSkippedReferenced: number;
-}
-
-/**
- * Removes any MongoDB connection strings or embedded credentials from error text.
- */
-export function sanitizeConnectionError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  return raw.replace(/mongodb(\+srv)?:\/\/[^\s'"]+/gi, '[REDACTED_MONGODB_URI]');
-}
-
-/**
- * Extracts and validates the database name from a MongoDB connection URI.
- * Supports single-host, multi-host replica set, and mongodb+srv URIs without leaking credentials.
- */
-export function parseMongoDatabaseName(uri: string): string | null {
-  const trimmed = (uri || '').trim();
-  if (!trimmed) return null;
-
-  const schemeMatch = trimmed.match(/^mongodb(\+srv)?:\/\//i);
-  if (!schemeMatch) return null;
-
-  const withoutScheme = trimmed.slice(schemeMatch[0].length);
-  const queryIdx = withoutScheme.indexOf('?');
-  const pathPart = queryIdx >= 0 ? withoutScheme.slice(0, queryIdx) : withoutScheme;
-
-  const slashIdx = pathPart.indexOf('/');
-  if (slashIdx < 0) return null;
-
-  const authority = pathPart.slice(0, slashIdx);
-  if (!authority) return null;
-
-  const rawDb = pathPart.slice(slashIdx + 1);
-  if (!rawDb || rawDb.includes('/')) return null;
-
-  let decodedDb: string;
-  try {
-    decodedDb = decodeURIComponent(rawDb).trim();
-  } catch {
-    return null;
-  }
-
-  if (!decodedDb || !/^[a-zA-Z0-9_-]+$/.test(decodedDb)) {
-    return null;
-  }
-
-  return decodedDb;
 }
 
 /**
@@ -212,6 +174,24 @@ export function validateSeedConfig(input: SeedRuntimeInput = {}): ValidatedSeedC
       'UNAPPROVED_DATABASE',
       `Refusing demo reset/dry-run against unapproved database "${databaseName}". ${APPROVED_DEMO_DB_HELP}`
     );
+  }
+
+  if (DISALLOWED_DB_SEGMENTS.test(databaseName)) {
+    throw new SeedSafetyError(
+      'PRODUCTION_FORBIDDEN',
+      `Refusing seed operation against unapproved production-like database "${databaseName}".`
+    );
+  }
+
+  if (nodeEnv.toLowerCase() === 'staging') {
+    try {
+      assertStagingDatabaseIsolation(mongoUri, env);
+    } catch (err) {
+      if (err instanceof EnvironmentValidationError) {
+        throw new SeedSafetyError(err.code, err.message);
+      }
+      throw err;
+    }
   }
 
   if (isReset && !isDryRun && !allowDemoReset) {

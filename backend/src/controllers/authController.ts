@@ -5,17 +5,17 @@
 import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import mongoose, { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { User } from '../models/User';
 import { authService } from '../services/authService';
+import { getJwtSecret, isFailClosedEnvironment } from '../config/env';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 const inMemoryUsers = new Map<string, any>();
 
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
-
-const JWT_SECRET = process.env.JWT_SECRET || 'medifind_jwt_secret_dev_key_2026';
 
 function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
   if (typeof roleRaw !== 'string') return 'PHARMACY';
@@ -35,6 +35,7 @@ export async function registerHandler(
   next: NextFunction
 ): Promise<void> {
   try {
+    assertDatabaseAvailable();
     const { name, email, password, phone, role } = req.body || {};
 
     const fields: Record<string, string> = {};
@@ -75,6 +76,7 @@ export async function registerHandler(
     if (isConnected()) {
       existingUser = await User.findOne({ email: cleanEmail }).lean();
     } else {
+      assertDatabaseAvailable();
       existingUser = inMemoryUsers.get(cleanEmail);
     }
 
@@ -115,12 +117,13 @@ export async function registerHandler(
       const saved = await doc.save();
       userId = saved._id.toString();
     } else {
+      assertDatabaseAvailable();
       inMemoryUsers.set(cleanEmail, userObj);
     }
 
     const token = jwt.sign(
       { userId, id: userId, role: resolvedRole, email: cleanEmail, name: cleanName },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '7d' }
     );
 
@@ -141,6 +144,7 @@ export async function loginHandler(
   next: NextFunction
 ): Promise<void> {
   try {
+    assertDatabaseAvailable();
     const { email, password } = req.body || {};
 
     if (!email || !password) {
@@ -156,6 +160,7 @@ export async function loginHandler(
     if (isConnected()) {
       user = await User.findOne({ email: cleanEmail });
     } else {
+      assertDatabaseAvailable();
       user = inMemoryUsers.get(cleanEmail);
     }
 
@@ -188,7 +193,7 @@ export async function loginHandler(
     const userId = String(user.id || user._id);
     const token = jwt.sign(
       { userId, id: userId, role: user.role, email: user.email, name: user.name },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '7d' }
     );
 
@@ -222,6 +227,7 @@ export async function meHandler(
   next: NextFunction
 ): Promise<void> {
   try {
+    assertDatabaseAvailable();
     const userId = req.user!.userId;
     let user: any = null;
 
@@ -230,9 +236,17 @@ export async function meHandler(
         user = await User.findById(userId).lean();
       }
     } else {
+      assertDatabaseAvailable();
       for (const u of inMemoryUsers.values()) {
         if (String(u.id || u._id) === userId) { user = u; break; }
       }
+    }
+
+    if (isFailClosedEnvironment() && !user) {
+      res.status(404).json({
+        error: { code: 'USER_NOT_FOUND', message: 'User profile not found.' },
+      });
+      return;
     }
 
     const safeUser = {
@@ -258,6 +272,7 @@ export async function meHandler(
 
 export const register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    assertDatabaseAvailable();
     const { email, password, name, phone, role } = req.body;
     if (!email || !password || !name) {
       res.status(400).json({
@@ -287,6 +302,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    assertDatabaseAvailable();
     const { email, password } = req.body;
     if (!email || !password) {
       res.status(400).json({

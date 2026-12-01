@@ -13,9 +13,11 @@ import { getAllInMemoryPharmacies } from './pharmacyService';
 import { calculateFreshness } from '../utils/freshness';
 import type { StockStatus } from '../types/pharmacy';
 import type { Medicine as MedicineType } from '../types/stock';
+import { isFailClosedEnvironment } from '../config/env';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
 
 // ============================================================================
@@ -62,6 +64,7 @@ export class AvailabilityService {
     origin: { lat: number; lng: number; source: 'gps' | 'area_centroid' };
     results: NearbyPharmacyDTO[];
   }> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(params.medicineId)) {
       const err = new Error('Invalid medicine ID format.');
       (err as any).status = 400;
@@ -162,7 +165,7 @@ export class AvailabilityService {
           isOpen,
           openingHoursText: hoursText,
           phone: pharmacy.phone,
-          isDemoData: true,
+          isDemoData: Boolean((pharmacy as any).isDemoData),
         };
       })
       .filter((item) => item.distanceKm <= searchRadiusKm);
@@ -188,6 +191,7 @@ export class AvailabilityService {
   }
 
   async getPharmacyStockDetail(pharmacyId: string, medicineId: string): Promise<any> {
+    assertDatabaseAvailable();
     if (!mongoose.Types.ObjectId.isValid(pharmacyId) || !mongoose.Types.ObjectId.isValid(medicineId)) {
       const err = new Error('Invalid ID format.');
       (err as any).status = 400;
@@ -306,6 +310,7 @@ export interface AvailabilitySearchResponse {
 export async function searchNearbyAvailability(
   params: CustomerAvailabilitySearchParams
 ): Promise<AvailabilitySearchResponse> {
+  assertDatabaseAvailable();
   const queryTrimmed = (params.query || '').trim();
   const medicineIdParam = (params.medicineId || '').trim();
 
@@ -417,7 +422,7 @@ export async function searchNearbyAvailability(
       genericName: med?.genericName || stock.genericName || '',
       strength: med?.strength || stock.strength || '',
       form: med?.form || (med as any)?.dosageForm || stock.form || '',
-      isDemoData: !isConnected(),
+      isDemoData: isFailClosedEnvironment() ? Boolean((stock as any).isDemoData) : !isConnected(),
     });
   }
 
@@ -439,6 +444,7 @@ export async function searchNearbyAvailability(
 }
 
 export async function getPharmacyPublicAvailability(pharmacyId: string): Promise<any[]> {
+  assertDatabaseAvailable();
   const stocks = isConnected()
     ? await Stock.find({ pharmacyId }).lean()
     : getAllInMemoryStocks().filter((s: any) => String(s.pharmacyId) === pharmacyId);

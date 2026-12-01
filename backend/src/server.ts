@@ -1,12 +1,27 @@
 // backend/src/server.ts
 // Merged: main (pharmacy-ops full server) + Jawad (customer API startup)
-// This file is the MAIN SERVER used for production/development.
+// This file is the MAIN SERVER used for production/development/staging.
 // Jawad's customer routes are mounted via app.ts; main's pharmacy-ops routes remain.
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import {
+  isFailClosedEnvironment,
+  sanitizeConnectionError,
+  validateEnvironment,
+} from './config/env';
+import {
+  connectAndVerifyDatabase,
+  getLivenessPayload,
+  getReadinessResult,
+  isDatabaseOperational,
+  isDatabaseUnavailableError,
+  requireDatabaseReady,
+  resetDatabaseReadiness,
+  syncAllDatabaseIndexes,
+} from './config/database';
 import { isValidationError } from './validation/validationError';
 import { AuthorizationError } from './auth/ownership';
 import { ApplicationError } from './utils/errors';
@@ -32,49 +47,14 @@ import {
   suspendPharmacyHandler,
   reactivatePharmacyHandler,
 } from './controllers/adminController';
-import { Pharmacy } from './models/Pharmacy';
-import { PharmacyApplication } from './models/PharmacyApplication';
-import { Stock } from './models/Stock';
-import { StockHistory } from './models/StockHistory';
-import { Medicine } from './models/Medicine';
 
 // Customer API app (Jawad) — mounted under /api/v1
 import { app as customerApp } from './app';
 
 // Load environment variables
-dotenv.config();
+dotenv.config({ quiet: true } as any);
 
-export function validateEnvironment(): {
-  port: number;
-  nodeEnv: string;
-  mongoUri: string;
-  jwtSecret: string;
-  corsOrigins: string[];
-} {
-  const nodeEnv = process.env.NODE_ENV || 'development';
-  const port = parseInt(process.env.PORT || '5000', 10);
-  const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/medifind';
-  const jwtSecret = process.env.JWT_SECRET || 'medifind_jwt_secret_dev_key_2026';
-
-  if ((nodeEnv === 'production' || nodeEnv === 'staging') && jwtSecret === 'medifind_jwt_secret_dev_key_2026') {
-    throw new Error(
-      `[Security Fatal] Insecure default JWT_SECRET detected in ${nodeEnv} environment. Set a strong random secret.`
-    );
-  }
-
-  const defaultCors = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:5174',
-    'http://localhost:3000',
-  ];
-  const envCors = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
-    : [];
-  const corsOrigins = envCors.length > 0 ? envCors : defaultCors;
-
-  return { port, nodeEnv, mongoUri, jwtSecret, corsOrigins };
-}
+export { validateEnvironment };
 
 const envConfig = validateEnvironment();
 const app = express();
@@ -107,20 +87,6 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Health Check Endpoints
-function getHealthPayload() {
-  const isDbConnected = mongoose.connection.readyState === 1;
-  return {
-    status: isDbConnected ? 'ok' : 'degraded',
-    mode: isDbConnected ? 'mongodb' : 'synthetic_development_fallback',
-    database: isDbConnected ? 'connected' : 'disconnected',
-    uptimeSeconds: Math.floor(process.uptime()),
-    timestamp: new Date().toISOString(),
-    version: '1.0.0',
-    service: 'MediFind Backend (Unified)',
-  };
-}
-
 app.get('/', (_req: Request, res: Response) => {
   res.json({
     name: 'MediFind Backend API (Unified)',
@@ -129,6 +95,7 @@ app.get('/', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
     endpoints: {
       health: '/api/health',
+      ready: '/api/ready',
       customerAPI: '/api/v1',
       pharmacy: '/api/owner/pharmacy',
       inventory: '/api/owner/inventory',
@@ -139,8 +106,30 @@ app.get('/', (_req: Request, res: Response) => {
   });
 });
 
-app.get('/health', (_req: Request, res: Response) => res.json(getHealthPayload()));
-app.get('/api/health', (_req: Request, res: Response) => res.json(getHealthPayload()));
+// Liveness probes (always 200 while server process is running; never expose secrets)
+app.get('/health', (_req: Request, res: Response) => {
+  res.status(200).json(getLivenessPayload('MediFind Backend (Unified)'));
+});
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.status(200).json(getLivenessPayload('MediFind Backend (Unified)'));
+});
+app.get('/live', (_req: Request, res: Response) => {
+  res.status(200).json(getLivenessPayload('MediFind Backend (Unified)'));
+});
+app.get('/api/live', (_req: Request, res: Response) => {
+  res.status(200).json(getLivenessPayload('MediFind Backend (Unified)'));
+});
+
+// Readiness probes (503 in staging/production unless MongoDB is connected, pingable, and indexes are synced)
+async function readinessHandler(_req: Request, res: Response): Promise<void> {
+  const result = await getReadinessResult();
+  res.status(result.httpStatus).json(result.payload);
+}
+
+app.get('/ready', readinessHandler);
+app.get('/api/ready', readinessHandler);
+app.get('/health/ready', readinessHandler);
+app.get('/api/health/ready', readinessHandler);
 
 // =========================================================================
 // Jawad's Customer API (mounted under /api/v1)
@@ -148,54 +137,54 @@ app.get('/api/health', (_req: Request, res: Response) => res.json(getHealthPaylo
 app.use('/api/v1', customerApp);
 
 // =========================================================================
-// main's Pharmacy-Ops Routes
+// main's Pharmacy-Ops Routes (guarded fail-closed when DB is unavailable in staging/production)
 // =========================================================================
 
 // Curated Catalogue Search
-app.get('/medicines', getMedicinesHandler);
-app.get('/api/medicines', getMedicinesHandler);
+app.get('/medicines', requireDatabaseReady, getMedicinesHandler);
+app.get('/api/medicines', requireDatabaseReady, getMedicinesHandler);
 
 // Customer Proximity & Availability Discovery
-app.get('/pharmacies/nearby', searchNearbyPharmaciesHandler);
-app.get('/api/pharmacies/nearby', searchNearbyPharmaciesHandler);
-app.get('/availability/search', searchNearbyPharmaciesHandler);
-app.get('/api/availability/search', searchNearbyPharmaciesHandler);
-app.get('/pharmacies/:pharmacyId/availability', getPharmacyAvailabilityHandler);
-app.get('/api/pharmacies/:pharmacyId/availability', getPharmacyAvailabilityHandler);
+app.get('/pharmacies/nearby', requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/api/pharmacies/nearby', requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/availability/search', requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/api/availability/search', requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
+app.get('/api/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
 
 // Admin Configuration Endpoints
-app.get('/admin/settings/quality-thresholds', getQualityThresholdsHandler);
-app.get('/api/admin/settings/quality-thresholds', getQualityThresholdsHandler);
-app.patch('/admin/settings/quality-thresholds', updateQualityThresholdsHandler);
-app.patch('/api/admin/settings/quality-thresholds', updateQualityThresholdsHandler);
+app.get('/admin/settings/quality-thresholds', requireDatabaseReady, getQualityThresholdsHandler);
+app.get('/api/admin/settings/quality-thresholds', requireDatabaseReady, getQualityThresholdsHandler);
+app.patch('/admin/settings/quality-thresholds', requireDatabaseReady, updateQualityThresholdsHandler);
+app.patch('/api/admin/settings/quality-thresholds', requireDatabaseReady, updateQualityThresholdsHandler);
 
 // Admin Pharmacy Verification Queue
-app.get('/admin/pharmacy-applications', listPharmacyApplicationsHandler);
-app.get('/api/admin/pharmacy-applications', listPharmacyApplicationsHandler);
-app.post('/admin/pharmacy-applications/:applicationId/approve', approvePharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/approve', approvePharmacyApplicationHandler);
-app.post('/admin/pharmacy-applications/:applicationId/reject', rejectPharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/reject', rejectPharmacyApplicationHandler);
-app.post('/admin/pharmacies/:pharmacyId/suspend', suspendPharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/suspend', suspendPharmacyHandler);
-app.post('/admin/pharmacies/:pharmacyId/reactivate', reactivatePharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/reactivate', reactivatePharmacyHandler);
+app.get('/admin/pharmacy-applications', requireDatabaseReady, listPharmacyApplicationsHandler);
+app.get('/api/admin/pharmacy-applications', requireDatabaseReady, listPharmacyApplicationsHandler);
+app.post('/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, approvePharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, approvePharmacyApplicationHandler);
+app.post('/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, rejectPharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, rejectPharmacyApplicationHandler);
+app.post('/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, suspendPharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, suspendPharmacyHandler);
+app.post('/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, reactivatePharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, reactivatePharmacyHandler);
 
-// Authentication & User Identity (uses pharmacy-ops handlers with MongoDB + in-memory fallback)
-app.post('/auth/register', registerHandler);
-app.post('/api/auth/register', registerHandler);
-app.post('/auth/login', loginHandler);
-app.post('/api/auth/login', loginHandler);
+// Authentication & User Identity
+app.post('/auth/register', requireDatabaseReady, registerHandler);
+app.post('/api/auth/register', requireDatabaseReady, registerHandler);
+app.post('/auth/login', requireDatabaseReady, loginHandler);
+app.post('/api/auth/login', requireDatabaseReady, loginHandler);
 app.post('/auth/logout', logoutHandler);
 app.post('/api/auth/logout', logoutHandler);
-app.get('/auth/me', requireAuth, meHandler);
-app.get('/api/auth/me', requireAuth, meHandler);
-app.get('/me', requireAuth, meHandler);
-app.get('/api/me', requireAuth, meHandler);
+app.get('/auth/me', requireDatabaseReady, requireAuth, meHandler);
+app.get('/api/auth/me', requireDatabaseReady, requireAuth, meHandler);
+app.get('/me', requireDatabaseReady, requireAuth, meHandler);
+app.get('/api/me', requireDatabaseReady, requireAuth, meHandler);
 
 // Pharmacy Owner Operations Namespace
-app.use('/api/owner', ownerRouter);
-app.use('/owner', ownerRouter);
+app.use('/api/owner', requireDatabaseReady, ownerRouter);
+app.use('/owner', requireDatabaseReady, ownerRouter);
 
 // Standard 404 Handler
 app.use((req: Request, res: Response) => {
@@ -207,7 +196,7 @@ app.use((req: Request, res: Response) => {
   });
 });
 
-// Global Error Handler
+// Global Error Handler (never leaks MongoDB URIs, credentials, or internal details in staging/production)
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
     res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Malformed JSON payload in request body.' } });
@@ -219,8 +208,14 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return;
   }
 
-  if (err && typeof err === 'object' && 'name' in err && (err as any).name === 'MongoNetworkError') {
-    res.status(503).json({ error: { code: 'DATABASE_UNAVAILABLE', message: 'Database temporarily unavailable. Please try again shortly.' } });
+  if (isDatabaseUnavailableError(err)) {
+    resetDatabaseReadiness();
+    res.status(503).json({
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database temporarily unavailable. Please try again shortly.',
+      },
+    });
     return;
   }
 
@@ -241,59 +236,111 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
   if (err && typeof err === 'object' && 'code' in err && 'status' in err) {
     const e = err as { status?: number; code?: string; message?: string; fields?: Record<string, string> };
-    res.status(e.status || 500).json({
-      error: { code: e.code || 'SERVER_ERROR', message: e.message || 'An error occurred.', ...(e.fields ? { fields: e.fields } : {}) },
+    const status = e.status || 500;
+    const safeMessage =
+      isFailClosedEnvironment() && status >= 500
+        ? 'An unexpected internal server error occurred.'
+        : sanitizeConnectionError(e.message || 'An error occurred.');
+    res.status(status).json({
+      error: {
+        code: e.code || 'SERVER_ERROR',
+        message: safeMessage,
+        ...(e.fields ? { fields: e.fields } : {}),
+      },
     });
     return;
   }
 
-  const message =
-    process.env.NODE_ENV === 'production'
-      ? 'An unexpected internal server error occurred.'
-      : err instanceof Error
-      ? err.message
-      : 'An unexpected internal server error occurred.';
+  const message = isFailClosedEnvironment()
+    ? 'An unexpected internal server error occurred.'
+    : sanitizeConnectionError(err instanceof Error ? err.message : 'An unexpected internal server error occurred.');
 
   res.status(500).json({ error: { code: 'SERVER_ERROR', message } });
 });
 
 export async function syncDatabaseIndexes(): Promise<void> {
   if (mongoose.connection.readyState === 1) {
-    await Promise.all([
-      Pharmacy.init(),
-      PharmacyApplication.init(),
-      Stock.init(),
-      StockHistory.init(),
-      Medicine.init(),
-    ]);
+    await syncAllDatabaseIndexes();
     console.log('[Database] Mongoose schema indexes verified and synchronized safely.');
   }
 }
 
 async function startServer() {
+  let reconnectTimer: NodeJS.Timeout | null = null;
+  let reconnecting = false;
+
+  const scheduleStagingReconnect = () => {
+    if (reconnectTimer || !envConfig.isFailClosed) return;
+    reconnectTimer = setInterval(() => {
+      if (isDatabaseOperational()) {
+        if (reconnectTimer) {
+          clearInterval(reconnectTimer);
+          reconnectTimer = null;
+        }
+        return;
+      }
+      if (reconnecting) return;
+      reconnecting = true;
+      void connectAndVerifyDatabase(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
+        .then(() => {
+          console.log(
+            `[Database] Connected to MongoDB database "${envConfig.databaseName}" (env: ${envConfig.nodeEnv}).`
+          );
+          if (reconnectTimer) {
+            clearInterval(reconnectTimer);
+            reconnectTimer = null;
+          }
+        })
+        .catch((err: unknown) => {
+          console.warn(
+            `[Database] Reconnect attempt failed for "${envConfig.databaseName}": ${sanitizeConnectionError(err)}`
+          );
+        })
+        .finally(() => {
+          reconnecting = false;
+        });
+    }, 5000);
+    if (typeof reconnectTimer.unref === 'function') {
+      reconnectTimer.unref();
+    }
+  };
+
   try {
-    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
-    console.log(`[Database] Connected to MongoDB at ${MONGODB_URI}`);
-    await syncDatabaseIndexes();
+    await connectAndVerifyDatabase(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+    console.log(
+      `[Database] Connected to MongoDB database "${envConfig.databaseName}" (env: ${envConfig.nodeEnv}).`
+    );
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    console.warn(`[Database] MongoDB offline: ${errorMsg}`);
-    console.warn('[Database] Server running with synthetic fixtures in development fallback mode.');
+    const safeMsg = sanitizeConnectionError(err);
+    if (envConfig.isFailClosed) {
+      console.error(
+        `[Database] MongoDB unavailable for ${envConfig.nodeEnv} database "${envConfig.databaseName}": ${safeMsg}`
+      );
+      console.error(
+        '[Database] Synthetic fallback is disabled. Readiness will return 503 until database connectivity and index checks succeed.'
+      );
+      scheduleStagingReconnect();
+    } else {
+      console.warn(`[Database] MongoDB offline: ${safeMsg}`);
+      console.warn('[Database] Server running with synthetic fixtures in development fallback mode.');
+    }
   }
 
   app.listen(PORT, () => {
-    console.log(`[Server] MediFind Unified Backend listening on http://localhost:${PORT}`);
+    console.log(`[Server] MediFind Unified Backend listening on http://localhost:${PORT} (env: ${envConfig.nodeEnv})`);
     console.log(`[Server] Customer API: http://localhost:${PORT}/api/v1`);
-    console.log(`[Server] Health check: http://localhost:${PORT}/api/health`);
+    console.log(`[Server] Liveness check: http://localhost:${PORT}/api/health`);
+    console.log(`[Server] Readiness check: http://localhost:${PORT}/api/ready`);
   });
 }
 
 const isRunningTestsOrScript =
   process.env.NODE_ENV === 'test' ||
+  Boolean(process.env.JEST_WORKER_ID) ||
   process.argv.some((arg) => arg.includes('test') || arg.includes('walkthrough') || arg.includes('seed'));
 
-if (!isRunningTestsOrScript) {
-  startServer();
+if (require.main === module && !isRunningTestsOrScript) {
+  void startServer();
 }
 
 export default app;

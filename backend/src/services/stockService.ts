@@ -41,6 +41,8 @@ import type {
   StockHistoryResponse,
   OwnerSummary,
 } from '../types/stock';
+import { isFailClosedEnvironment } from '../config/env';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -48,13 +50,17 @@ const inMemoryStockHistory = new Map<string, any>();
 const inMemoryMedicines = new Map<string, any>();
 
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
 
 /**
  * Initializes synthetic stock, history, and medicine fixtures into in-memory store.
+ * Strictly disabled in fail-closed environments (staging/production).
  */
 function ensureSyntheticFixtures(): void {
+  if (isFailClosedEnvironment()) {
+    return;
+  }
   // 1. Medicines
   for (const med of syntheticMedicines) {
     const medId = String(med.id);
@@ -129,6 +135,9 @@ export function clearInMemoryStockStore(): void {
  * Returns all in-memory stock records for fallback querying.
  */
 export function getAllInMemoryStocks(): any[] {
+  if (isFailClosedEnvironment()) {
+    return [];
+  }
   ensureSyntheticFixtures();
   return Array.from(inMemoryStocks.values());
 }
@@ -137,6 +146,7 @@ export function getAllInMemoryStocks(): any[] {
  * Manually seeds a stock item into active storage (for test setup).
  */
 export async function seedStockItem(item: Partial<StockInventoryRecord> & { pharmacyId: string; medicineId: string }): Promise<any> {
+  assertDatabaseAvailable();
   const stockId = item.stockId || `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const updatedAt = item.updatedAt ? new Date(item.updatedAt) : new Date();
 
@@ -190,6 +200,7 @@ export async function seedStockHistory(entry: Partial<StockHistoryRecord> & {
   stockId: string;
   newStatus: StockStatus;
 }): Promise<any> {
+  assertDatabaseAvailable();
   const historyId = entry.historyId || generateHistoryId();
   const changedAt = entry.changedAt ? new Date(entry.changedAt) : new Date();
 
@@ -293,6 +304,7 @@ export function sanitizeClientStockPayload<T extends Record<string, unknown>>(pa
  * Resolves a stock record by stockId from active storage (MongoDB or in-memory store).
  */
 export async function findStockRecord(stockId: string): Promise<any | null> {
+  assertDatabaseAvailable();
   const targetId = String(stockId).trim();
   if (!targetId) return null;
 
@@ -306,6 +318,7 @@ export async function findStockRecord(stockId: string): Promise<any | null> {
     return doc;
   }
 
+  assertDatabaseAvailable();
   for (const s of inMemoryStocks.values()) {
     if (String(s.stockId) === targetId || String(s._id) === targetId) {
       return s;
@@ -318,6 +331,7 @@ export async function findStockRecord(stockId: string): Promise<any | null> {
  * Manually seeds a medicine into active catalogue storage (for test setup).
  */
 export async function seedMedicine(medicine: Partial<Medicine> & { name: string; genericName: string; form: string; strength: string }): Promise<any> {
+  assertDatabaseAvailable();
   const id = medicine.id || `med_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const record: Medicine = {
     id,
@@ -348,6 +362,7 @@ export async function seedMedicine(medicine: Partial<Medicine> & { name: string;
  * Finds a curated medicine by identifier across active database and in-memory catalogue.
  */
 export async function findMedicineById(medicineId: string): Promise<Medicine | null> {
+  assertDatabaseAvailable();
   const targetId = String(medicineId).trim();
   if (!targetId) return null;
 
@@ -372,14 +387,19 @@ export async function findMedicineById(medicineId: string): Promise<Medicine | n
         active: (doc as any).active !== false,
       };
     }
+
+    if (isFailClosedEnvironment()) {
+      return null;
+    }
   }
 
-  // Check in-memory store
+  assertDatabaseAvailable();
+  // Check in-memory store (development/test only)
   if (inMemoryMedicines.has(targetId)) {
     return inMemoryMedicines.get(targetId);
   }
 
-  // Check synthetic fixtures
+  // Check synthetic fixtures (development/test only)
   const synthetic = syntheticMedicines.find(
     (m) => String(m.id).trim() === targetId || String((m as any)._id).trim() === targetId
   );
@@ -397,6 +417,7 @@ export async function searchCatalogue(
   form?: string,
   limit: number = 50
 ): Promise<Medicine[]> {
+  assertDatabaseAvailable();
   const qClean = (query || '').trim().toLowerCase();
   const formClean = (form || '').trim().toLowerCase();
   const queryTokens = qClean.split(/\s+/).filter(Boolean);
@@ -463,6 +484,7 @@ export async function getOwnerInventory(
   ownerId: string,
   filters: { q?: string; status?: string; freshness?: string; sort?: string; attention?: string } = {}
 ): Promise<StockInventoryRecord[]> {
+  assertDatabaseAvailable();
   const pharmacy = await findPharmacyByOwner(ownerId);
   if (!pharmacy) {
     throw new ApplicationError(
@@ -634,6 +656,7 @@ export async function getOwnerInventory(
  * Never fabricates estimated reliability scores, percentages, or invented metrics.
  */
 export async function getOwnerSummary(ownerId: string): Promise<OwnerSummary> {
+  assertDatabaseAvailable();
   const pharmacy = await findPharmacyByOwner(ownerId);
   if (!pharmacy) {
     throw new ApplicationError(
@@ -693,6 +716,7 @@ export async function getOwnerInventoryItem(
   ownerId: string,
   stockId: string
 ): Promise<StockInventoryRecord> {
+  assertDatabaseAvailable();
   const pharmacy = await findPharmacyByOwner(ownerId);
   if (!pharmacy) {
     throw new ApplicationError(
@@ -762,6 +786,7 @@ export async function addOwnerInventoryItem(
   rawPayload: unknown,
   options?: { idempotencyKey?: string }
 ): Promise<StockInventoryRecord> {
+  assertDatabaseAvailable();
   const idempotencyKey = options?.idempotencyKey;
   if (idempotencyKey) {
     const cached = getIdempotentResponse(ownerId, idempotencyKey);
@@ -941,6 +966,7 @@ export async function updateOwnerInventoryItem(
   rawPayload: unknown,
   options?: { expectedUpdatedAt?: string; idempotencyKey?: string }
 ): Promise<ServerStockUpdate> {
+  assertDatabaseAvailable();
   const idempotencyKey = options?.idempotencyKey;
   if (idempotencyKey) {
     const cached = getIdempotentResponse(ownerId, idempotencyKey);
@@ -1180,6 +1206,7 @@ export async function reconfirmOwnerInventoryItem(
   rawPayload: unknown,
   options?: { expectedUpdatedAt?: string; idempotencyKey?: string }
 ): Promise<ServerStockUpdate> {
+  assertDatabaseAvailable();
   const idempotencyKey = options?.idempotencyKey;
   if (idempotencyKey) {
     const cached = getIdempotentResponse(ownerId, idempotencyKey);
@@ -1387,6 +1414,7 @@ export async function getOwnerStockHistory(
   stockId: string,
   queryOptions: { limit?: unknown; cursor?: unknown } = {}
 ): Promise<StockHistoryResponse> {
+  assertDatabaseAvailable();
   // 1. Resolve pharmacy and assert ownership
   const pharmacy = await findPharmacyByOwner(ownerId);
   if (!pharmacy) {

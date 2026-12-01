@@ -26,12 +26,14 @@ import type {
   Pharmacy as PharmacyType,
   WeeklyHours,
 } from '../types/pharmacy';
+import { isFailClosedEnvironment } from '../config/env';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 // In-memory store for development fallback and unit tests when MongoDB is offline
 const inMemoryPharmacies = new Map<string, any>();
 
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
 
 function matchOwnerId(storedOwnerId: unknown, targetOwnerId: string): boolean {
@@ -41,8 +43,12 @@ function matchOwnerId(storedOwnerId: unknown, targetOwnerId: string): boolean {
 
 /**
  * Initializes default synthetic fixtures into the in-memory store if not present.
+ * Strictly disabled in fail-closed environments (staging/production).
  */
 function ensureSyntheticFixtures(): void {
+  if (isFailClosedEnvironment()) {
+    return;
+  }
   const verifiedId = String(syntheticVerifiedPharmacy._id);
   if (!inMemoryPharmacies.has(verifiedId)) {
     inMemoryPharmacies.set(verifiedId, {
@@ -58,7 +64,7 @@ function ensureSyntheticFixtures(): void {
   }
 }
 
-// Seed on module initialization
+// Seed on module initialization (development/test only)
 ensureSyntheticFixtures();
 
 /**
@@ -75,6 +81,7 @@ export function clearInMemoryPharmacyStore(): void {
 export async function seedPharmacy(
   data: Partial<PharmacyType> & { ownerId: string; name: string }
 ): Promise<any> {
+  assertDatabaseAvailable();
   const normalizedLicense = normalizeLicenseNo(data.licenseNo || 'DGDA-SEED-001');
   const structuredHours = data.structuredHours || createDefaultWeeklyHours();
   const openingHours = data.openingHours || formatWeeklyHours(structuredHours);
@@ -124,6 +131,7 @@ export async function seedPharmacy(
     return doc;
   }
 
+  assertDatabaseAvailable();
   inMemoryPharmacies.set(String(record._id), record);
   return record;
 }
@@ -132,6 +140,7 @@ export async function seedPharmacy(
  * Resolves a pharmacy profile by pharmacy ID.
  */
 export async function findPharmacyById(pharmacyId: string): Promise<any | null> {
+  assertDatabaseAvailable();
   const targetId = String(pharmacyId).trim();
   if (!targetId) return null;
 
@@ -143,8 +152,10 @@ export async function findPharmacyById(pharmacyId: string): Promise<any | null> 
       ],
     }).lean();
     if (doc) return doc;
+    if (isFailClosedEnvironment()) return null;
   }
 
+  assertDatabaseAvailable();
   ensureSyntheticFixtures();
   for (const p of inMemoryPharmacies.values()) {
     if (String(p._id) === targetId || String(p.id) === targetId) {
@@ -159,6 +170,9 @@ export async function findPharmacyById(pharmacyId: string): Promise<any | null> 
  * Returns all in-memory pharmacies for fallback querying.
  */
 export function getAllInMemoryPharmacies(): any[] {
+  if (isFailClosedEnvironment()) {
+    return [];
+  }
   ensureSyntheticFixtures();
   return Array.from(inMemoryPharmacies.values());
 }
@@ -169,6 +183,7 @@ export function getAllInMemoryPharmacies(): any[] {
  * without presenting pending records as verified.
  */
 export async function findPharmacyByOwner(ownerId: string): Promise<any | null> {
+  assertDatabaseAvailable();
   const normalizedOwner = String(ownerId).trim();
 
   // 1. Check Pharmacy collection when MongoDB is connected
@@ -184,10 +199,12 @@ export async function findPharmacyByOwner(ownerId: string): Promise<any | null> 
     if (pharmacy) return pharmacy;
   }
 
-  // 2. Check in-memory store
-  for (const ph of inMemoryPharmacies.values()) {
-    if (matchOwnerId(ph.ownerId, normalizedOwner)) {
-      return ph;
+  // 2. Check in-memory store (development/test only)
+  if (!isFailClosedEnvironment()) {
+    for (const ph of inMemoryPharmacies.values()) {
+      if (matchOwnerId(ph.ownerId, normalizedOwner)) {
+        return ph;
+      }
     }
   }
 
@@ -238,13 +255,15 @@ export async function findPharmacyByOwner(ownerId: string): Promise<any | null> 
     return appProfile;
   }
 
-  // 4. Check synthetic fixtures by matching ownerId
-  if (matchOwnerId(syntheticVerifiedPharmacy.ownerId, normalizedOwner)) {
-    return inMemoryPharmacies.get(String(syntheticVerifiedPharmacy._id)) || syntheticVerifiedPharmacy;
-  }
+  // 4. Check synthetic fixtures by matching ownerId (development/test only)
+  if (!isFailClosedEnvironment()) {
+    if (matchOwnerId(syntheticVerifiedPharmacy.ownerId, normalizedOwner)) {
+      return inMemoryPharmacies.get(String(syntheticVerifiedPharmacy._id)) || syntheticVerifiedPharmacy;
+    }
 
-  if (matchOwnerId(syntheticSuspendedPharmacy.ownerId, normalizedOwner)) {
-    return inMemoryPharmacies.get(String(syntheticSuspendedPharmacy._id)) || syntheticSuspendedPharmacy;
+    if (matchOwnerId(syntheticSuspendedPharmacy.ownerId, normalizedOwner)) {
+      return inMemoryPharmacies.get(String(syntheticSuspendedPharmacy._id)) || syntheticSuspendedPharmacy;
+    }
   }
 
   return null;
@@ -255,6 +274,7 @@ export async function findPharmacyByOwner(ownerId: string): Promise<any | null> 
  * Throws 404 NOT_FOUND if no pharmacy or application exists.
  */
 export async function getPharmacyProfile(ownerId: string): Promise<any> {
+  assertDatabaseAvailable();
   const pharmacy = await findPharmacyByOwner(ownerId);
   if (!pharmacy) {
     throw new ApplicationError(
@@ -275,6 +295,7 @@ export async function updatePharmacyProfile(
   rawPayload: unknown,
   options?: { expectedUpdatedAt?: string; idempotencyKey?: string }
 ): Promise<any> {
+  assertDatabaseAvailable();
   const idempotencyKey = options?.idempotencyKey;
   if (idempotencyKey) {
     const cached = getIdempotentResponse(ownerId, idempotencyKey);
@@ -398,6 +419,7 @@ export async function updatePharmacyProfile(
   if (isConnected() && typeof pharmacy.save === 'function') {
     await pharmacy.save();
   } else {
+    assertDatabaseAvailable();
     inMemoryPharmacies.set(String(pharmacy._id), pharmacy);
   }
 
@@ -441,6 +463,7 @@ export async function updatePharmacyProfile(
 export async function getOpeningHours(
   ownerId: string
 ): Promise<{ structuredHours: WeeklyHours; openingHours: string }> {
+  assertDatabaseAvailable();
   const pharmacy = await getPharmacyProfile(ownerId);
   const structuredHours: WeeklyHours =
     pharmacy.structuredHours || createDefaultWeeklyHours();
@@ -459,6 +482,7 @@ export async function updateOpeningHours(
   ownerId: string,
   rawBody: unknown
 ): Promise<{ structuredHours: WeeklyHours; openingHours: string }> {
+  assertDatabaseAvailable();
   // Extract schedule payload supporting both { structuredHours: ... } and direct WeeklyHours
   let structuredHours: unknown = undefined;
 
@@ -514,6 +538,7 @@ export async function updateOpeningHours(
   if (isConnected() && typeof pharmacy.save === 'function') {
     await pharmacy.save();
   } else {
+    assertDatabaseAvailable();
     inMemoryPharmacies.set(String(pharmacy._id), pharmacy);
   }
 
