@@ -13,8 +13,10 @@ export interface IStockHistory extends Document {
   newQuantity?: number | null;
   changedBy?: Types.ObjectId | string | null;
   changedByName?: string | null;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   changedAt: Date;
 }
 
@@ -73,11 +75,20 @@ export const StockHistorySchema = new Schema<IStockHistory>(
       default: Date.now,
       required: true,
     },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
     isDemoData: {
       type: Boolean,
       default: false,
     },
     demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
       type: String,
       trim: true,
       default: null,

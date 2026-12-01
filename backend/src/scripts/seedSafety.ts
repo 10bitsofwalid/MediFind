@@ -12,6 +12,7 @@ import { AlertSubscription } from '../models/AlertSubscription';
 import {
   assertStagingDatabaseIsolation,
   EnvironmentValidationError,
+  parseMongoConnectionInfo,
   parseMongoDatabaseName,
   sanitizeConnectionError,
 } from '../config/env';
@@ -25,6 +26,9 @@ export const APPROVED_DEMO_DB_PATTERN =
 
 const DISALLOWED_DB_SEGMENTS =
   /(^|[_-])(prod|production|live|release|primary|main|master)([_-]|$)/i;
+
+const DISALLOWED_PROD_HOST_SEGMENTS =
+  /(^|[._-])(prod|production)([._-]|$)/i;
 
 const VALID_BATCH_ID_PATTERN = /^[a-zA-Z0-9._-]+$/;
 
@@ -161,11 +165,49 @@ export function validateSeedConfig(input: SeedRuntimeInput = {}): ValidatedSeedC
     );
   }
 
-  const databaseName = parseMongoDatabaseName(mongoUri);
-  if (!databaseName) {
+  const connInfo = parseMongoConnectionInfo(mongoUri);
+  const databaseName = connInfo?.databaseName ?? null;
+  if (!connInfo || !databaseName) {
     throw new SeedSafetyError(
       'INVALID_MONGODB_URI',
       'Could not parse a valid database name from MONGODB_URI. Include an explicit database name in the connection URI.'
+    );
+  }
+
+  for (const host of connInfo.hosts) {
+    const hostname = host.replace(/^\[|\]$/g, '').split(':')[0];
+    if (DISALLOWED_PROD_HOST_SEGMENTS.test(hostname)) {
+      throw new SeedSafetyError(
+        'PRODUCTION_FORBIDDEN',
+        'Refusing seed/reset operation against a production database host.'
+      );
+    }
+  }
+
+  const prodUriRaw = (env.PRODUCTION_MONGODB_URI || env.PROD_MONGODB_URI || '').trim();
+  if (prodUriRaw) {
+    const prodInfo = parseMongoConnectionInfo(prodUriRaw);
+    if (
+      prodUriRaw === mongoUri ||
+      (prodInfo && prodInfo.databaseName.toLowerCase() === databaseName.toLowerCase())
+    ) {
+      throw new SeedSafetyError(
+        'PRODUCTION_FORBIDDEN',
+        `Refusing seed/reset operation matching configured production database "${databaseName}".`
+      );
+    }
+  }
+
+  const prodDbExplicit = (
+    env.PRODUCTION_DATABASE_NAME ||
+    env.PROD_DATABASE_NAME ||
+    env.PROD_DB_NAME ||
+    ''
+  ).trim();
+  if (prodDbExplicit && prodDbExplicit.toLowerCase() === databaseName.toLowerCase()) {
+    throw new SeedSafetyError(
+      'PRODUCTION_FORBIDDEN',
+      `Refusing seed/reset operation matching configured production database "${databaseName}".`
     );
   }
 

@@ -17,8 +17,10 @@ export interface IStock extends Document {
   notes?: string;
   updatedBy?: Types.ObjectId | string | null;
   updatedByName?: string | null;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   updatedAt: Date;
   createdAt: Date;
 }
@@ -83,11 +85,20 @@ export const StockSchema = new Schema<IStock>(
       default: Date.now,
       required: true,
     },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
     isDemoData: {
       type: Boolean,
       default: false,
     },
     demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
       type: String,
       trim: true,
       default: null,

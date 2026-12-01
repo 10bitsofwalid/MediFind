@@ -12,6 +12,36 @@ import type {
   StockInventoryRecord,
 } from '../types/stock';
 import { calculateFreshness } from './freshness';
+import { SYNTHETIC_AVAILABILITY_LABEL } from '../fixtures/syntheticFixtures';
+
+export function buildSyntheticDisplayMetadata(record: any): {
+  isSynthetic: boolean;
+  isDemoData: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock: boolean;
+  dataSource: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
+} {
+  const isSynthetic = Boolean(record?.isSynthetic || record?.isDemoData);
+  if (!isSynthetic) {
+    return {
+      isSynthetic: false,
+      isDemoData: false,
+      isLiveStock: true,
+      dataSource: 'verified_live',
+    };
+  }
+  return {
+    isSynthetic: true,
+    isDemoData: true,
+    demoSeedBatchId: record?.demoSeedBatchId ?? null,
+    seedVersion: record?.seedVersion ?? null,
+    isLiveStock: false,
+    dataSource: 'synthetic_demo',
+    availabilityLabel: SYNTHETIC_AVAILABILITY_LABEL,
+  };
+}
 
 /**
  * Wraps any data payload in the standard { data: T, page?: ... } API response envelope.
@@ -74,6 +104,7 @@ export function formatApplicationResponse(
     verificationReason: app.verificationReason,
     decisionReason: app.decisionReason || app.verificationReason,
     nextStep: app.nextStep,
+    ...buildSyntheticDisplayMetadata(app),
   };
 
   return wrapInEnvelope ? wrapEnvelope(formatted) : formatted;
@@ -113,6 +144,7 @@ export function formatPharmacyResponse(
     verificationReason: pharmacy.verificationReason,
     decisionReason: pharmacy.decisionReason || pharmacy.verificationReason,
     nextStep: pharmacy.nextStep,
+    ...buildSyntheticDisplayMetadata(pharmacy),
     createdAt: pharmacy.createdAt instanceof Date ? pharmacy.createdAt.toISOString() : pharmacy.createdAt,
     updatedAt: pharmacy.updatedAt instanceof Date ? pharmacy.updatedAt.toISOString() : pharmacy.updatedAt,
   };
@@ -158,6 +190,7 @@ export function formatStockRecord(
     updatedByName: stock.updatedByName,
     isStale: freshResult.isStale,
     freshness: freshResult.freshness,
+    ...buildSyntheticDisplayMetadata(stock),
   };
 
   return wrapInEnvelope ? wrapEnvelope(formatted) : formatted;
@@ -187,6 +220,7 @@ export function formatServerStockUpdate(
     notes: typeof stock.notes === 'string' ? stock.notes : undefined,
     isStale: freshResult.isStale,
     freshness: freshResult.freshness,
+    ...buildSyntheticDisplayMetadata(stock),
   };
 
   return wrapInEnvelope ? wrapEnvelope(formatted) : formatted;
@@ -215,6 +249,10 @@ export function formatStockHistoryResponse(
       entry.changedAt instanceof Date
         ? entry.changedAt.toISOString()
         : String(entry.changedAt || new Date().toISOString()),
+    isSynthetic: Boolean(entry.isSynthetic || entry.isDemoData),
+    isDemoData: Boolean(entry.isSynthetic || entry.isDemoData),
+    ...(entry.demoSeedBatchId !== undefined ? { demoSeedBatchId: entry.demoSeedBatchId } : {}),
+    ...(entry.seedVersion !== undefined ? { seedVersion: entry.seedVersion } : {}),
   }));
 
   if (wrapInEnvelope) {

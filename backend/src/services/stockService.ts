@@ -53,6 +53,48 @@ function isConnected(): boolean {
   return isDatabaseConnected();
 }
 
+function buildMongooseStockPayload(
+  record: Record<string, any>,
+  pharmacyId: string,
+  medicineId: string
+): Record<string, any> {
+  const { _id, ...rest } = record;
+  return {
+    ...rest,
+    ...(Types.ObjectId.isValid(String(_id)) ? { _id: new Types.ObjectId(String(_id)) } : {}),
+    pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
+    medicineId: Types.ObjectId.isValid(medicineId) ? new Types.ObjectId(medicineId) : medicineId,
+  };
+}
+
+function buildMongooseStockHistoryPayload(
+  entry: Record<string, any>,
+  stockRefId: string,
+  pharmacyId: string,
+  medicineId: string
+): Record<string, any> {
+  const { _id, ...rest } = entry;
+  return {
+    ...rest,
+    ...(Types.ObjectId.isValid(String(_id)) ? { _id: new Types.ObjectId(String(_id)) } : {}),
+    stockId: Types.ObjectId.isValid(stockRefId) ? new Types.ObjectId(stockRefId) : stockRefId,
+    pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
+    medicineId: Types.ObjectId.isValid(medicineId) ? new Types.ObjectId(medicineId) : medicineId,
+  };
+}
+
+function isUnsupportedTransactionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const msg = 'message' in err ? String((err as { message?: unknown }).message) : '';
+  const code = 'code' in err ? (err as { code?: unknown }).code : undefined;
+  return (
+    code === 20 ||
+    /Transaction numbers are only allowed on a replica set|Transactions are not supported|does not support retryable writes|retryWrites=false/i.test(
+      msg
+    )
+  );
+}
+
 /**
  * Initializes synthetic stock, history, and medicine fixtures into in-memory store.
  * Strictly disabled in fail-closed environments (staging/production).
@@ -92,6 +134,10 @@ function ensureSyntheticFixtures(): void {
         form: item.form,
         manufacturer: item.manufacturer,
         prescriptionRequired: item.prescriptionRequired,
+        isSynthetic: Boolean(item.isSynthetic || item.isDemoData),
+        isDemoData: Boolean(item.isDemoData || item.isSynthetic),
+        demoSeedBatchId: item.demoSeedBatchId ?? null,
+        seedVersion: item.seedVersion ?? null,
       });
     }
   }
@@ -113,6 +159,10 @@ function ensureSyntheticFixtures(): void {
         changedBy: hist.changedBy,
         changedByName: hist.changedByName,
         changedAt: new Date(hist.changedAt),
+        isSynthetic: Boolean(hist.isSynthetic || hist.isDemoData),
+        isDemoData: Boolean(hist.isDemoData || hist.isSynthetic),
+        demoSeedBatchId: hist.demoSeedBatchId ?? null,
+        seedVersion: hist.seedVersion ?? null,
       });
     }
   }
@@ -172,7 +222,9 @@ export async function seedStockItem(item: Partial<StockInventoryRecord> & { phar
   };
 
   if (isConnected()) {
-    const doc = new Stock(record);
+    const doc = new Stock(
+      buildMongooseStockPayload(record, String(item.pharmacyId), String(item.medicineId))
+    );
     await doc.save();
     return doc;
   }
@@ -220,12 +272,14 @@ export async function seedStockHistory(entry: Partial<StockHistoryRecord> & {
   };
 
   if (isConnected()) {
-    const doc = new StockHistory({
-      ...record,
-      stockId: Types.ObjectId.isValid(entry.stockId) ? new Types.ObjectId(entry.stockId) : entry.stockId,
-      pharmacyId: Types.ObjectId.isValid(entry.pharmacyId) ? new Types.ObjectId(entry.pharmacyId) : entry.pharmacyId,
-      medicineId: Types.ObjectId.isValid(entry.medicineId) ? new Types.ObjectId(entry.medicineId) : entry.medicineId,
-    });
+    const doc = new StockHistory(
+      buildMongooseStockHistoryPayload(
+        record,
+        entry.stockId,
+        String(entry.pharmacyId),
+        String(entry.medicineId)
+      )
+    );
     await doc.save();
     return doc;
   }
@@ -312,7 +366,7 @@ export async function findStockRecord(stockId: string): Promise<any | null> {
     const doc = await Stock.findOne({
       $or: [
         { stockId: targetId },
-        ...(Types.ObjectId.isValid(targetId) ? [{ _id: new Types.ObjectId(targetId) }] : [{ _id: targetId }]),
+        ...(Types.ObjectId.isValid(targetId) ? [{ _id: new Types.ObjectId(targetId) }] : []),
       ],
     });
     return doc;
@@ -385,6 +439,10 @@ export async function findMedicineById(medicineId: string): Promise<Medicine | n
         description: (doc as any).description,
         prescriptionRequired: Boolean((doc as any).prescriptionRequired),
         active: (doc as any).active !== false,
+        isSynthetic: Boolean((doc as any).isSynthetic || (doc as any).isDemoData),
+        isDemoData: Boolean((doc as any).isDemoData || (doc as any).isSynthetic),
+        demoSeedBatchId: (doc as any).demoSeedBatchId ?? null,
+        seedVersion: (doc as any).seedVersion ?? null,
       };
     }
 
@@ -441,6 +499,10 @@ export async function searchCatalogue(
       description: d.description,
       prescriptionRequired: Boolean(d.prescriptionRequired),
       active: d.active !== false,
+      isSynthetic: Boolean(d.isSynthetic || d.isDemoData),
+      isDemoData: Boolean(d.isDemoData || d.isSynthetic),
+      demoSeedBatchId: d.demoSeedBatchId ?? null,
+      seedVersion: d.seedVersion ?? null,
     }));
   } else {
     // Combine in-memory medicines and synthetic fixtures, deduplicating by ID
@@ -874,6 +936,9 @@ export async function addOwnerInventoryItem(
   // 7. Derive server-authoritative context and timestamps
   const stockId = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const now = new Date();
+  const isSyntheticPharmacy = Boolean((pharmacy as any).isSynthetic || (pharmacy as any).isDemoData);
+  const batchId = isSyntheticPharmacy ? ((pharmacy as any).demoSeedBatchId ?? null) : null;
+  const seedVersion = isSyntheticPharmacy ? ((pharmacy as any).seedVersion ?? null) : null;
 
   const newStockRecord: any = {
     _id: stockId,
@@ -894,16 +959,18 @@ export async function addOwnerInventoryItem(
     form: medicine.form,
     manufacturer: medicine.manufacturer,
     prescriptionRequired: medicine.prescriptionRequired,
+    isSynthetic: isSyntheticPharmacy,
+    isDemoData: isSyntheticPharmacy,
+    demoSeedBatchId: batchId,
+    seedVersion,
   };
 
   // 8. Persist stock record
+  let persistedStockId = stockId;
   if (isConnected()) {
-    const doc = new Stock({
-      ...newStockRecord,
-      pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-      medicineId: Types.ObjectId.isValid(medicineId) ? new Types.ObjectId(medicineId) : medicineId,
-    });
+    const doc = new Stock(buildMongooseStockPayload(newStockRecord, pharmacyId, medicineId));
     await doc.save();
+    persistedStockId = String(doc._id);
   } else {
     inMemoryStocks.set(stockId, newStockRecord);
   }
@@ -913,7 +980,7 @@ export async function addOwnerInventoryItem(
   const historyEntry: any = {
     _id: historyId,
     historyId,
-    stockId,
+    stockId: persistedStockId,
     pharmacyId,
     medicineId,
     oldStatus: null,
@@ -923,16 +990,17 @@ export async function addOwnerInventoryItem(
     changedBy: user.userId,
     changedByName: user.name || pharmacy.ownerName || null,
     changedAt: now,
+    isSynthetic: isSyntheticPharmacy,
+    isDemoData: isSyntheticPharmacy,
+    demoSeedBatchId: batchId,
+    seedVersion,
   };
 
   if (isConnected()) {
     try {
-      const histDoc = new StockHistory({
-        ...historyEntry,
-        stockId: Types.ObjectId.isValid(stockId) ? new Types.ObjectId(stockId) : stockId,
-        pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-        medicineId: Types.ObjectId.isValid(medicineId) ? new Types.ObjectId(medicineId) : medicineId,
-      });
+      const histDoc = new StockHistory(
+        buildMongooseStockHistoryPayload(historyEntry, persistedStockId, pharmacyId, medicineId)
+      );
       await histDoc.save();
     } catch {
       // History record written
@@ -1073,6 +1141,18 @@ export async function updateOwnerInventoryItem(
   const updatedByName = user.name || pharmacy.ownerName || null;
   const actualStockId = String(existing.stockId || existing._id);
   const actualMedicineId = String(existing.medicineId);
+  const isSyntheticContext = Boolean(
+    (pharmacy as any).isSynthetic ||
+      (pharmacy as any).isDemoData ||
+      (existing as any).isSynthetic ||
+      (existing as any).isDemoData
+  );
+  const contextBatchId = isSyntheticContext
+    ? ((existing as any).demoSeedBatchId ?? (pharmacy as any).demoSeedBatchId ?? null)
+    : null;
+  const contextSeedVersion = isSyntheticContext
+    ? ((existing as any).seedVersion ?? (pharmacy as any).seedVersion ?? null)
+    : null;
 
   // 5. Build StockHistory entry
   const historyId = generateHistoryId();
@@ -1089,6 +1169,10 @@ export async function updateOwnerInventoryItem(
     changedBy: updatedBy,
     changedByName: updatedByName,
     changedAt: now,
+    isSynthetic: isSyntheticContext,
+    isDemoData: isSyntheticContext,
+    demoSeedBatchId: contextBatchId,
+    seedVersion: contextSeedVersion,
   };
 
   // 6. Consistent persistence
@@ -1106,6 +1190,7 @@ export async function updateOwnerInventoryItem(
       useTx = false;
     }
 
+    let fallbackFromUnsupportedTx = false;
     if (useTx && session) {
       try {
         existing.status = nextStatus;
@@ -1117,32 +1202,42 @@ export async function updateOwnerInventoryItem(
         existing.updatedByName = updatedByName;
         await existing.save({ session });
 
-        const histDoc = new StockHistory({
-          ...historyEntry,
-          stockId: Types.ObjectId.isValid(actualStockId) ? new Types.ObjectId(actualStockId) : actualStockId,
-          pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-          medicineId: Types.ObjectId.isValid(actualMedicineId) ? new Types.ObjectId(actualMedicineId) : actualMedicineId,
-        });
+        const histDoc = new StockHistory(
+          buildMongooseStockHistoryPayload(
+            historyEntry,
+            String(existing._id || actualStockId),
+            pharmacyId,
+            actualMedicineId
+          )
+        );
         await histDoc.save({ session });
 
         await session.commitTransaction();
         savedRecord = existing;
       } catch (err) {
-        await session.abortTransaction();
-        throw err;
+        await session.abortTransaction().catch(() => {});
+        if (isUnsupportedTransactionError(err)) {
+          fallbackFromUnsupportedTx = true;
+        } else {
+          throw err;
+        }
       } finally {
-        await session.endSession();
+        await session.endSession().catch(() => {});
       }
-    } else {
+    }
+
+    if (!useTx || fallbackFromUnsupportedTx) {
       // Safe consistency strategy for non-replica MongoDB
       let savedHistDoc: any = null;
       try {
-        const histDoc = new StockHistory({
-          ...historyEntry,
-          stockId: Types.ObjectId.isValid(actualStockId) ? new Types.ObjectId(actualStockId) : actualStockId,
-          pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-          medicineId: Types.ObjectId.isValid(actualMedicineId) ? new Types.ObjectId(actualMedicineId) : actualMedicineId,
-        });
+        const histDoc = new StockHistory(
+          buildMongooseStockHistoryPayload(
+            historyEntry,
+            String(existing._id || actualStockId),
+            pharmacyId,
+            actualMedicineId
+          )
+        );
         savedHistDoc = await histDoc.save();
       } catch (histErr) {
         throw new ApplicationError('Failed to record stock history audit entry.', 'DATABASE_ERROR', 500);
@@ -1294,6 +1389,18 @@ export async function reconfirmOwnerInventoryItem(
   const updatedByName = user.name || pharmacy.ownerName || null;
   const actualStockId = String(existing.stockId || existing._id);
   const actualMedicineId = String(existing.medicineId);
+  const isSyntheticContext = Boolean(
+    (pharmacy as any).isSynthetic ||
+      (pharmacy as any).isDemoData ||
+      (existing as any).isSynthetic ||
+      (existing as any).isDemoData
+  );
+  const contextBatchId = isSyntheticContext
+    ? ((existing as any).demoSeedBatchId ?? (pharmacy as any).demoSeedBatchId ?? null)
+    : null;
+  const contextSeedVersion = isSyntheticContext
+    ? ((existing as any).seedVersion ?? (pharmacy as any).seedVersion ?? null)
+    : null;
 
   // 5. Build StockHistory entry
   const historyId = generateHistoryId();
@@ -1310,6 +1417,10 @@ export async function reconfirmOwnerInventoryItem(
     changedBy: updatedBy,
     changedByName: updatedByName,
     changedAt: now,
+    isSynthetic: isSyntheticContext,
+    isDemoData: isSyntheticContext,
+    demoSeedBatchId: contextBatchId,
+    seedVersion: contextSeedVersion,
   };
 
   // 6. Consistent persistence
@@ -1327,6 +1438,7 @@ export async function reconfirmOwnerInventoryItem(
       useTx = false;
     }
 
+    let fallbackFromUnsupportedTx = false;
     if (useTx && session) {
       try {
         existing.status = nextStatus;
@@ -1336,31 +1448,41 @@ export async function reconfirmOwnerInventoryItem(
         existing.updatedByName = updatedByName;
         await existing.save({ session });
 
-        const histDoc = new StockHistory({
-          ...historyEntry,
-          stockId: Types.ObjectId.isValid(actualStockId) ? new Types.ObjectId(actualStockId) : actualStockId,
-          pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-          medicineId: Types.ObjectId.isValid(actualMedicineId) ? new Types.ObjectId(actualMedicineId) : actualMedicineId,
-        });
+        const histDoc = new StockHistory(
+          buildMongooseStockHistoryPayload(
+            historyEntry,
+            String(existing._id || actualStockId),
+            pharmacyId,
+            actualMedicineId
+          )
+        );
         await histDoc.save({ session });
 
         await session.commitTransaction();
         savedRecord = existing;
       } catch (err) {
-        await session.abortTransaction();
-        throw err;
+        await session.abortTransaction().catch(() => {});
+        if (isUnsupportedTransactionError(err)) {
+          fallbackFromUnsupportedTx = true;
+        } else {
+          throw err;
+        }
       } finally {
-        await session.endSession();
+        await session.endSession().catch(() => {});
       }
-    } else {
+    }
+
+    if (!useTx || fallbackFromUnsupportedTx) {
       let savedHistDoc: any = null;
       try {
-        const histDoc = new StockHistory({
-          ...historyEntry,
-          stockId: Types.ObjectId.isValid(actualStockId) ? new Types.ObjectId(actualStockId) : actualStockId,
-          pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-          medicineId: Types.ObjectId.isValid(actualMedicineId) ? new Types.ObjectId(actualMedicineId) : actualMedicineId,
-        });
+        const histDoc = new StockHistory(
+          buildMongooseStockHistoryPayload(
+            historyEntry,
+            String(existing._id || actualStockId),
+            pharmacyId,
+            actualMedicineId
+          )
+        );
         savedHistDoc = await histDoc.save();
       } catch (histErr) {
         throw new ApplicationError('Failed to record stock history audit entry.', 'DATABASE_ERROR', 500);
@@ -1445,12 +1567,18 @@ export async function getOwnerStockHistory(
   let rawEntries: any[] = [];
 
   if (isConnected()) {
-    const stockCondition = {
-      $or: [
-        { stockId: actualStockId },
-        ...(Types.ObjectId.isValid(actualStockId) ? [{ stockId: new Types.ObjectId(actualStockId) }] : []),
-      ],
-    };
+    const existingObjIdStr = existing._id ? String(existing._id) : '';
+    const stockRefValues = Array.from(
+      new Set([actualStockId, existingObjIdStr, String(stockId)].filter(Boolean))
+    );
+    const stockOrClauses: Array<Record<string, unknown>> = [];
+    for (const ref of stockRefValues) {
+      stockOrClauses.push({ stockId: ref });
+      if (Types.ObjectId.isValid(ref)) {
+        stockOrClauses.push({ stockId: new Types.ObjectId(ref) });
+      }
+    }
+    const stockCondition = { $or: stockOrClauses };
     const pharmacyCondition = {
       $or: [
         { pharmacyId },
@@ -1503,11 +1631,12 @@ export async function getOwnerStockHistory(
       }
     }
 
-    rawEntries = await StockHistory.find({
-      ...stockCondition,
-      ...pharmacyCondition,
-      ...cursorCondition,
-    })
+    const andConditions: Array<Record<string, unknown>> = [stockCondition, pharmacyCondition];
+    if (Object.keys(cursorCondition).length > 0) {
+      andConditions.push(cursorCondition);
+    }
+
+    rawEntries = await StockHistory.find({ $and: andConditions })
       .sort({ changedAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean();

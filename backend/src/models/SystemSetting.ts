@@ -6,8 +6,10 @@ export interface ISystemSetting extends Document {
   value: any;
   description?: string;
   updatedBy?: string | null;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   updatedAt: Date;
   createdAt: Date;
 }
@@ -31,11 +33,20 @@ export const SystemSettingSchema = new Schema<ISystemSetting>(
       type: Schema.Types.Mixed,
       default: null,
     },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
     isDemoData: {
       type: Boolean,
       default: false,
     },
     demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
       type: String,
       trim: true,
       default: null,

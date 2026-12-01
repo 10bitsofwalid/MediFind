@@ -11,7 +11,11 @@ import { Stock } from '../models/Stock';
 import { StockHistory } from '../models/StockHistory';
 import { SystemSetting } from '../models/SystemSetting';
 import {
+  SYNTHETIC_DATASET_MANIFEST,
+  syntheticDemoAccountProfiles,
   syntheticMedicines,
+  syntheticPendingPharmacyApplicationPayload,
+  syntheticPharmacyApplicationPayload,
   syntheticStockItems,
   syntheticStockHistory,
   syntheticDhakaLocation,
@@ -191,6 +195,7 @@ async function seedDemoFixtures(
 
   const now = new Date();
   const demoExpiresAt = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
+  const seedVersion = SYNTHETIC_DATASET_MANIFEST.version;
 
   const [customerHash, ownerHash, pendingOwnerHash, adminHash] = await Promise.all([
     bcrypt.hash(credentials.customerPassword, 10),
@@ -200,19 +205,22 @@ async function seedDemoFixtures(
   ]);
 
   // 1. Seed Synthetic Customer Demo Account (minimum privilege: CUSTOMER)
-  const customerEmail = 'demo.customer@medifind.example';
+  const customerProfile = syntheticDemoAccountProfiles.customer;
+  const customerEmail = customerProfile.email;
   let customerUser = await User.findOne({ email: customerEmail });
   if (!customerUser) {
     customerUser = await User.create({
-      name: 'Ayesha Rahman (Synthetic Demo Customer)',
+      name: customerProfile.name,
       email: customerEmail,
-      phone: '+8801700000002',
+      phone: customerProfile.phone,
       password: customerHash,
       passwordHash: customerHash,
       role: 'CUSTOMER',
       status: 'active',
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       demoExpiresAt,
       credentialsRotatedAt: now,
       tokenVersion: 0,
@@ -221,9 +229,12 @@ async function seedDemoFixtures(
     });
     summary.usersCreated += 1;
   } else {
-    if (customerUser.isDemoData === true) {
+    if (customerUser.isDemoData === true || customerUser.isSynthetic === true) {
       const setUpdate: Record<string, unknown> = {
+        isSynthetic: true,
+        isDemoData: true,
         demoSeedBatchId: batchId,
+        seedVersion,
         demoExpiresAt,
       };
       if (credentials.explicitFromEnv) {
@@ -238,33 +249,39 @@ async function seedDemoFixtures(
 
   // Optional demo admin ONLY if explicitly requested via SEED_INCLUDE_DEMO_ADMIN=true with distinct secret
   if (adminHash) {
-    const adminEmail = 'demo.admin@medifind.example';
+    const adminProfile = syntheticDemoAccountProfiles.optionalAdmin;
+    const adminEmail = adminProfile.email;
     const existingAdmin = await User.findOne({ email: adminEmail });
     if (!existingAdmin) {
       await User.create({
-        name: 'Staging Demo Reviewer Admin',
+        name: adminProfile.name,
         email: adminEmail,
-        phone: '+8801700000001',
+        phone: adminProfile.phone,
         password: adminHash,
         passwordHash: adminHash,
         role: 'ADMIN',
         status: 'active',
+        isSynthetic: true,
         isDemoData: true,
         demoSeedBatchId: batchId,
+        seedVersion,
         demoExpiresAt,
         credentialsRotatedAt: now,
         tokenVersion: 0,
         createdAt: now,
         updatedAt: now,
       });
-    } else if (existingAdmin.isDemoData === true && credentials.explicitFromEnv) {
+    } else if ((existingAdmin.isDemoData === true || existingAdmin.isSynthetic === true) && credentials.explicitFromEnv) {
       await User.updateOne(
         { _id: existingAdmin._id },
         {
           $set: {
             password: adminHash,
             passwordHash: adminHash,
+            isSynthetic: true,
+            isDemoData: true,
             demoSeedBatchId: batchId,
+            seedVersion,
             demoExpiresAt,
             credentialsRotatedAt: now,
           },
@@ -274,19 +291,22 @@ async function seedDemoFixtures(
   }
 
   // 2. Seed Synthetic Verified Pharmacy Owner Account (minimum privilege: PHARMACY)
-  const ownerEmail = 'demo.owner@medifind.example';
+  const ownerProfile = syntheticDemoAccountProfiles.verifiedOwner;
+  const ownerEmail = ownerProfile.email;
   let ownerUser = await User.findOne({ email: ownerEmail });
   if (!ownerUser) {
     ownerUser = await User.create({
-      name: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
+      name: ownerProfile.name,
       email: ownerEmail,
-      phone: '+8801712345678',
+      phone: ownerProfile.phone,
       password: ownerHash,
       passwordHash: ownerHash,
       role: 'PHARMACY',
       status: 'active',
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       demoExpiresAt,
       credentialsRotatedAt: now,
       tokenVersion: 0,
@@ -295,9 +315,12 @@ async function seedDemoFixtures(
     });
     summary.usersCreated += 1;
   } else {
-    if (ownerUser.isDemoData === true) {
+    if (ownerUser.isDemoData === true || ownerUser.isSynthetic === true) {
       const setUpdate: Record<string, unknown> = {
+        isSynthetic: true,
+        isDemoData: true,
         demoSeedBatchId: batchId,
+        seedVersion,
         demoExpiresAt,
       };
       if (credentials.explicitFromEnv) {
@@ -311,19 +334,22 @@ async function seedDemoFixtures(
   }
 
   // 3. Seed Synthetic Pending Pharmacy Owner Account (minimum privilege: PHARMACY)
-  const pendingOwnerEmail = 'demo.pending.owner@medifind.example';
+  const pendingOwnerProfile = syntheticDemoAccountProfiles.pendingOwner;
+  const pendingOwnerEmail = pendingOwnerProfile.email;
   let pendingOwnerUser = await User.findOne({ email: pendingOwnerEmail });
   if (!pendingOwnerUser) {
     pendingOwnerUser = await User.create({
-      name: 'Kamal Hossain (Pending Applicant Demo)',
+      name: pendingOwnerProfile.name,
       email: pendingOwnerEmail,
-      phone: '+8801819876543',
+      phone: pendingOwnerProfile.phone,
       password: pendingOwnerHash,
       passwordHash: pendingOwnerHash,
       role: 'PHARMACY',
       status: 'active',
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       demoExpiresAt,
       credentialsRotatedAt: now,
       tokenVersion: 0,
@@ -332,9 +358,12 @@ async function seedDemoFixtures(
     });
     summary.usersCreated += 1;
   } else {
-    if (pendingOwnerUser.isDemoData === true) {
+    if (pendingOwnerUser.isDemoData === true || pendingOwnerUser.isSynthetic === true) {
       const setUpdate: Record<string, unknown> = {
+        isSynthetic: true,
+        isDemoData: true,
         demoSeedBatchId: batchId,
+        seedVersion,
         demoExpiresAt,
       };
       if (credentials.explicitFromEnv) {
@@ -363,12 +392,14 @@ async function seedDemoFixtures(
         description: med.description,
         prescriptionRequired: med.prescriptionRequired,
         active: med.active,
-        source: 'DGDA_Curated',
+        source: 'Synthetic_Demo_Catalogue',
+        isSynthetic: true,
         isDemoData: true,
         demoSeedBatchId: batchId,
+        seedVersion,
       });
       summary.medicinesUpserted += 1;
-    } else if (existingMed.isDemoData === true) {
+    } else if (existingMed.isDemoData === true || existingMed.isSynthetic === true) {
       await Medicine.updateOne(
         { _id: existingMed._id },
         {
@@ -383,8 +414,11 @@ async function seedDemoFixtures(
             description: med.description,
             prescriptionRequired: med.prescriptionRequired,
             active: med.active,
-            source: 'DGDA_Curated',
+            source: 'Synthetic_Demo_Catalogue',
+            isSynthetic: true,
+            isDemoData: true,
             demoSeedBatchId: batchId,
+            seedVersion,
           },
         }
       );
@@ -393,46 +427,56 @@ async function seedDemoFixtures(
   }
 
   // 5. Seed Verified Demo Pharmacy
-  const verifiedLicenseNo = 'DGDA/DA-2024-8901';
+  const verifiedPayload = syntheticPharmacyApplicationPayload;
+  const verifiedLicenseNo = verifiedPayload.licenseNo.toUpperCase();
   let verifiedPharmacy = await Pharmacy.findOne({ normalizedLicenseNo: verifiedLicenseNo });
   if (!verifiedPharmacy && ownerUser) {
     verifiedPharmacy = await Pharmacy.create({
       ownerId: ownerUser._id,
-      name: 'Green Life Model Pharmacy [DEMO STAGING]',
-      ownerName: 'Dr. Rafiqul Islam',
-      phone: '+8801712345678',
+      name: verifiedPayload.name,
+      ownerName: verifiedPayload.ownerName,
+      phone: verifiedPayload.phone,
       email: ownerEmail,
-      address: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
-      streetAddress: 'House 42, Road 9A, Dhanmondi',
-      city: 'Dhaka',
-      area: 'Dhanmondi',
-      postalCode: '1209',
-      formattedAddress: 'House 42, Road 9A, Dhanmondi, Dhaka - 1209',
-      licenseNo: verifiedLicenseNo,
+      address: verifiedPayload.formattedAddress,
+      streetAddress: verifiedPayload.streetAddress,
+      city: verifiedPayload.city,
+      area: verifiedPayload.area,
+      postalCode: verifiedPayload.postalCode,
+      formattedAddress: verifiedPayload.formattedAddress,
+      licenseNo: verifiedPayload.licenseNo,
       normalizedLicenseNo: verifiedLicenseNo,
-      issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
-      licenseExpiryDate: '2028-12-31',
-      licenseType: 'Retail Drug Licence (Form 24)',
-      location: syntheticDhakaLocation,
-      latitude: 23.7465,
-      longitude: 90.376,
-      openingHours: formatWeeklyHours(syntheticWeeklyHours),
-      structuredHours: syntheticWeeklyHours,
+      issuingAuthority: verifiedPayload.issuingAuthority,
+      licenseExpiryDate: verifiedPayload.licenseExpiryDate,
+      licenseType: verifiedPayload.licenseType,
+      location: verifiedPayload.location || syntheticDhakaLocation,
+      latitude: verifiedPayload.latitude,
+      longitude: verifiedPayload.longitude,
+      openingHours: verifiedPayload.openingHours || formatWeeklyHours(syntheticWeeklyHours),
+      structuredHours: verifiedPayload.structuredHours || syntheticWeeklyHours,
       status: 'verified',
-      verificationReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
-      decisionReason: 'Licence and premises verified by DGDA Regional Inspector [Demo].',
+      verificationReason: 'Synthetic fixture verified for staging walkthrough.',
+      decisionReason: 'Synthetic fixture verified for staging walkthrough.',
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       createdAt: now,
       updatedAt: now,
     });
     summary.pharmaciesCreated += 1;
-  } else if (verifiedPharmacy && verifiedPharmacy.isDemoData === true && verifiedPharmacy.demoSeedBatchId !== batchId) {
-    await Pharmacy.updateOne({ _id: verifiedPharmacy._id }, { $set: { demoSeedBatchId: batchId } });
+  } else if (
+    verifiedPharmacy &&
+    (verifiedPharmacy.isDemoData === true || verifiedPharmacy.isSynthetic === true)
+  ) {
+    await Pharmacy.updateOne(
+      { _id: verifiedPharmacy._id },
+      { $set: { isSynthetic: true, isDemoData: true, demoSeedBatchId: batchId, seedVersion } }
+    );
   }
 
   // 6. Seed Pending Application for Admin Queue Walkthrough
-  const pendingLicenseNo = 'DGDA/DH-2024-5544';
+  const pendingPayload = syntheticPendingPharmacyApplicationPayload;
+  const pendingLicenseNo = pendingPayload.licenseNo.toUpperCase();
   const existingPendingApp = await PharmacyApplication.findOne({
     normalizedLicenseNo: pendingLicenseNo,
   });
@@ -443,39 +487,23 @@ async function seedDemoFixtures(
       submittedAt: now,
       message: 'Pharmacy application submitted successfully and is pending administrator review.',
       normalizedLicenseNo: pendingLicenseNo,
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       data: {
-        name: 'Care & Cure Chemist [DEMO PENDING REVIEW]',
-        ownerName: 'Kamal Hossain',
-        phone: '+8801819876543',
+        ...pendingPayload,
         email: pendingOwnerEmail,
-        streetAddress: '12 Mirpur Road, Mirpur-10',
-        city: 'Dhaka',
-        area: 'Mirpur',
-        postalCode: '1216',
-        formattedAddress: '12 Mirpur Road, Mirpur-10, Dhaka - 1216',
-        licenseNo: pendingLicenseNo,
-        issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
-        licenseExpiryDate: '2027-06-30',
-        licenseType: 'Retail Drug Licence (Form 24)',
-        latitude: 23.8069,
-        longitude: 90.3687,
-        location: { type: 'Point', coordinates: [90.3687, 23.8069] },
-        openingHours: 'Mon-Sun: 09:00 - 23:00',
-        structuredHours: syntheticWeeklyHours,
-        notes: 'Synthetic pending application for administrator verification demo.',
       },
     });
     summary.applicationsCreated += 1;
   } else if (
     existingPendingApp &&
-    existingPendingApp.isDemoData === true &&
-    existingPendingApp.demoSeedBatchId !== batchId
+    (existingPendingApp.isDemoData === true || existingPendingApp.isSynthetic === true)
   ) {
     await PharmacyApplication.updateOne(
       { _id: existingPendingApp._id },
-      { $set: { demoSeedBatchId: batchId } }
+      { $set: { isSynthetic: true, isDemoData: true, demoSeedBatchId: batchId, seedVersion } }
     );
   }
 
@@ -500,16 +528,18 @@ async function seedDemoFixtures(
           price: item.price,
           notes: item.notes,
           updatedBy: ownerUser?._id ?? null,
-          updatedByName: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
+          updatedByName: ownerProfile.name,
           updatedAt: new Date(item.updatedAt),
+          isSynthetic: true,
           isDemoData: true,
           demoSeedBatchId: batchId,
+          seedVersion,
         });
         stockIdByMedicine.set(String(item.medicineId), createdStock._id as Types.ObjectId);
         summary.stockUpserted += 1;
       } else {
         stockIdByMedicine.set(String(item.medicineId), existingStock._id as Types.ObjectId);
-        if (existingStock.isDemoData === true) {
+        if (existingStock.isDemoData === true || existingStock.isSynthetic === true) {
           await Stock.updateOne(
             { _id: existingStock._id },
             {
@@ -521,7 +551,10 @@ async function seedDemoFixtures(
                 price: item.price,
                 notes: item.notes,
                 updatedAt: new Date(item.updatedAt),
+                isSynthetic: true,
+                isDemoData: true,
                 demoSeedBatchId: batchId,
+                seedVersion,
               },
             }
           );
@@ -547,10 +580,12 @@ async function seedDemoFixtures(
           oldQuantity: hist.oldQuantity,
           newQuantity: hist.newQuantity,
           changedBy: ownerUser?._id ?? null,
-          changedByName: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
+          changedByName: ownerProfile.name,
           changedAt: new Date(hist.changedAt),
+          isSynthetic: true,
           isDemoData: true,
           demoSeedBatchId: batchId,
+          seedVersion,
         });
         summary.stockHistoryCreated += 1;
       } else {
@@ -569,12 +604,14 @@ async function seedDemoFixtures(
         unverifiedReportThreshold: 3,
       },
       description: 'Default synthetic demo quality thresholds.',
+      isSynthetic: true,
       isDemoData: true,
       demoSeedBatchId: batchId,
+      seedVersion,
       updatedAt: now,
     });
     summary.settingsUpserted += 1;
-  } else if (existingSetting.isDemoData === true) {
+  } else if (existingSetting.isDemoData === true || existingSetting.isSynthetic === true) {
     await SystemSetting.updateOne(
       { _id: existingSetting._id },
       {
@@ -583,7 +620,10 @@ async function seedDemoFixtures(
             staleThresholdHours: 24,
             unverifiedReportThreshold: 3,
           },
+          isSynthetic: true,
+          isDemoData: true,
           demoSeedBatchId: batchId,
+          seedVersion,
           updatedAt: now,
         },
       }

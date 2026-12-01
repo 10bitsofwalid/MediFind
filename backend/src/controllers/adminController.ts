@@ -113,6 +113,10 @@ export async function approvePharmacyApplicationHandler(
         status: 'verified',
         verificationReason: reason || 'Licence and premise details verified by platform administrator.',
         decisionReason: reason || 'Licence and premise details verified by platform administrator.',
+        isSynthetic: Boolean((updatedApp as any).isSynthetic || (updatedApp as any).isDemoData),
+        isDemoData: Boolean((updatedApp as any).isDemoData || (updatedApp as any).isSynthetic),
+        demoSeedBatchId: (updatedApp as any).demoSeedBatchId ?? null,
+        seedVersion: (updatedApp as any).seedVersion ?? null,
       });
     }
 

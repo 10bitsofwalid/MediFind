@@ -39,7 +39,7 @@ async function runLiveWalkthrough() {
   const timestamp = Date.now();
   const ownerEmail = `synthetic.owner.${timestamp}@medifind.example`;
   const ephemeralOwnerPassword = `${crypto.randomBytes(18).toString('base64url')}!9aZ`;
-  const licenseNo = `DGDA/DA-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const licenseNo = `SYNTH-DEMO-WLK-${Math.floor(1000 + Math.random() * 9000)}`;
 
   // --------------------------------------------------------------------------
   // STEP 0: Health Check Verification
@@ -61,10 +61,10 @@ async function runLiveWalkthrough() {
   // STEP 1A: Register Synthetic Pharmacy Owner
   // --------------------------------------------------------------------------
   const ownerRegRes = await request.post('/api/auth/register').send({
-    name: 'Dr. Kamrul Hasan (Synthetic Demo Owner)',
+    name: 'W. Demo Walkthrough Owner (Synthetic)',
     email: ownerEmail,
     password: ephemeralOwnerPassword,
-    phone: '+8801711223344',
+    phone: '+8801700000105',
     role: 'PHARMACY',
   });
 
@@ -79,7 +79,7 @@ async function runLiveWalkthrough() {
     status: ownerRegRes.status,
     expectedStatus: 201,
     passed: ownerRegRes.status === 201 && Boolean(ownerToken),
-    requestSummary: { name: 'Dr. Kamrul Hasan', email: ownerEmail, role: 'PHARMACY' },
+    requestSummary: { name: 'W. Demo Walkthrough Owner (Synthetic)', email: ownerEmail, role: 'PHARMACY' },
     responseSummary: { userId: ownerId, role: ownerRegRes.body?.user?.role },
     notes: 'Server normalized role to PHARMACY and issued signed JWT.',
   });
@@ -106,24 +106,24 @@ async function runLiveWalkthrough() {
   // STEP 1C: Submit Pharmacy Onboarding Application
   // --------------------------------------------------------------------------
   const appPayload = {
-    name: 'Ibn Sina Model Pharmacy [STAGING DEMO]',
-    ownerName: 'Dr. Kamrul Hasan',
-    phone: '+8801711223344',
+    name: 'Horizon Sandbox Pharmacy [SYNTHETIC WALKTHROUGH]',
+    ownerName: 'W. Demo Walkthrough Owner (Synthetic)',
+    phone: '+8801700000105',
     email: ownerEmail,
-    streetAddress: 'House 15, Road 7, Dhanmondi',
+    streetAddress: 'Plot 05, Synthetic Walkthrough Road, Demo Sector',
     city: 'Dhaka',
     area: 'Dhanmondi',
-    postalCode: '1205',
-    formattedAddress: 'House 15, Road 7, Dhanmondi, Dhaka - 1205',
+    postalCode: '1200',
+    formattedAddress: 'Plot 05, Synthetic Walkthrough Road, Demo Sector, Dhaka - 1200',
     licenseNo,
-    issuingAuthority: 'Directorate General of Drug Administration (DGDA)',
+    issuingAuthority: 'Synthetic Demo Licensing Authority (Fixture Only)',
     licenseExpiryDate: '2028-12-31',
-    licenseType: 'Retail Drug Licence (Form 24)',
+    licenseType: 'Synthetic Demo Licence (Fixture)',
     latitude: 23.7485,
     longitude: 90.3775,
     location: { type: 'Point', coordinates: [90.3775, 23.7485] },
     openingHours: 'Mon-Sun: 08:00 - 23:00',
-    notes: 'Equipped with dedicated cold chain storage.',
+    notes: 'Synthetic walkthrough fixture with dedicated cold storage.',
   };
 
   const appRes = await request
@@ -296,8 +296,8 @@ async function runLiveWalkthrough() {
     .set(ownerAuth)
     .set('If-Match', initialUpdatedAt)
     .send({
-      phone: '+8801711223399',
-      streetAddress: 'House 15/A, Road 7, Dhanmondi',
+      phone: '+8801700000106',
+      streetAddress: 'Plot 05-A, Synthetic Walkthrough Road, Demo Sector',
     });
 
   const updatedProfile = profilePatchRes.body?.data || profilePatchRes.body;
@@ -309,8 +309,8 @@ async function runLiveWalkthrough() {
     endpoint: '/api/owner/pharmacy',
     status: profilePatchRes.status,
     expectedStatus: 200,
-    passed: profilePatchRes.status === 200 && updatedProfile?.phone === '+8801711223399',
-    requestSummary: { phone: '+8801711223399', streetAddress: 'House 15/A, Road 7, Dhanmondi' },
+    passed: profilePatchRes.status === 200 && updatedProfile?.phone === '+8801700000106',
+    requestSummary: { phone: '+8801700000106', streetAddress: 'Plot 05-A, Synthetic Walkthrough Road, Demo Sector' },
     responseSummary: { phone: updatedProfile?.phone, address: updatedProfile?.address, updatedAt: updatedProfile?.updatedAt },
     notes: 'Allowed fields updated cleanly; licence credentials remained protected.',
   });
@@ -470,7 +470,7 @@ async function runLiveWalkthrough() {
   const publicSearchRes = await request.get('/api/availability/search?query=Napa');
   const searchResults = publicSearchRes.body?.results || publicSearchRes.body?.data?.results || [];
   const foundInPublic = searchResults.some(
-    (r: any) => r.pharmacyName?.includes('Ibn Sina') || r.pharmacyId === profile?.id
+    (r: any) => r.pharmacyName?.includes('Horizon Sandbox') || r.pharmacyId === profile?.id
   );
 
   record({

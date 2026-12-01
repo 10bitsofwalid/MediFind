@@ -61,6 +61,13 @@ export interface PharmacyApplicationResponse {
   verificationReason?: string;
   decisionReason?: string;
   nextStep?: string;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
 }
 
 export interface Pharmacy {
@@ -91,6 +98,13 @@ export interface Pharmacy {
   decisionReason?: string;
   nextStep?: string;
   distanceKm?: number;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
   createdAt?: string;
   updatedAt?: string;
 }

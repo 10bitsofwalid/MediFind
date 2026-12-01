@@ -16,8 +16,10 @@ export interface IUser extends Document {
   role: UserRole;
   status: UserStatus;
   pharmacyId?: Types.ObjectId | string | null;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   demoExpiresAt?: Date | null;
   disabledAt?: Date | null;
   disabledReason?: string | null;
@@ -72,11 +74,20 @@ export const UserSchema = new Schema<IUser>(
       ref: 'Pharmacy',
       default: null,
     },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
     isDemoData: {
       type: Boolean,
       default: false,
     },
     demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
       type: String,
       trim: true,
       default: null,

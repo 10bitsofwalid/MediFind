@@ -5,6 +5,7 @@ import {
   IPharmacyApplication,
 } from '../models/PharmacyApplication';
 import { Pharmacy } from '../models/Pharmacy';
+import { User } from '../models/User';
 import type { VerificationStatus } from '../types/pharmacy';
 import { normalizeLicenseNo } from '../validation/commonValidators';
 import { validatePharmacyApplicationPayload } from '../validation/pharmacyValidators';
@@ -242,6 +243,26 @@ export async function submitApplication(
     }
   }
 
+  let syntheticMarkers: {
+    isSynthetic?: boolean;
+    isDemoData?: boolean;
+    demoSeedBatchId?: string | null;
+    seedVersion?: string | null;
+  } = {};
+  if (isConnected() && Types.ObjectId.isValid(String(ownerId).trim())) {
+    const ownerUser = await User.findById(String(ownerId).trim())
+      .select('isSynthetic isDemoData demoSeedBatchId seedVersion')
+      .lean();
+    if (ownerUser && (ownerUser.isSynthetic || ownerUser.isDemoData)) {
+      syntheticMarkers = {
+        isSynthetic: true,
+        isDemoData: true,
+        demoSeedBatchId: ownerUser.demoSeedBatchId ?? null,
+        seedVersion: ownerUser.seedVersion ?? null,
+      };
+    }
+  }
+
   // 5. Create new application with server-controlled 'pending' status
   const newApp = new PharmacyApplication({
     ownerId,
@@ -250,6 +271,7 @@ export async function submitApplication(
     message: 'Pharmacy application submitted successfully and is pending administrator review.',
     data: validated,
     normalizedLicenseNo: normalizedLicense,
+    ...syntheticMarkers,
   });
 
   await newApp.validate();

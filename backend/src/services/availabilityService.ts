@@ -15,6 +15,7 @@ import type { StockStatus } from '../types/pharmacy';
 import type { Medicine as MedicineType } from '../types/stock';
 import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
+import { buildSyntheticDisplayMetadata } from '../utils/responseEnvelope';
 
 function isConnected(): boolean {
   return isDatabaseConnected();
@@ -53,7 +54,13 @@ export interface NearbyPharmacyDTO {
   isOpen: boolean;
   openingHoursText: string;
   phone: string;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
 }
 
 export class AvailabilityService {
@@ -146,6 +153,12 @@ export class AvailabilityService {
         const isStale = ageMs >= staleThresholdMs;
 
     const { isOpen, hoursText } = getPharmacyOpenState(pharmacy.openingHours as any || '', now);
+        const syntheticMeta = buildSyntheticDisplayMetadata({
+          isSynthetic: Boolean((pharmacy as any).isSynthetic || (stock as any)?.isSynthetic),
+          isDemoData: Boolean((pharmacy as any).isDemoData || (stock as any)?.isDemoData),
+          demoSeedBatchId: (stock as any)?.demoSeedBatchId ?? (pharmacy as any).demoSeedBatchId ?? null,
+          seedVersion: (stock as any)?.seedVersion ?? (pharmacy as any).seedVersion ?? null,
+        });
 
         return {
           id: `result-${pharmacy._id}`,
@@ -165,7 +178,7 @@ export class AvailabilityService {
           isOpen,
           openingHoursText: hoursText,
           phone: pharmacy.phone,
-          isDemoData: Boolean((pharmacy as any).isDemoData),
+          ...syntheticMeta,
         };
       })
       .filter((item) => item.distanceKm <= searchRadiusKm);
@@ -227,8 +240,15 @@ export class AvailabilityService {
     const coords = pharmacy.location?.coordinates;
     const pharmLng = coords?.[0] ?? pharmacy.longitude ?? 0;
     const pharmLat = coords?.[1] ?? pharmacy.latitude ?? 0;
+    const syntheticMeta = buildSyntheticDisplayMetadata({
+      isSynthetic: Boolean((pharmacy as any).isSynthetic || (stock as any)?.isSynthetic || (medicine as any).isSynthetic),
+      isDemoData: Boolean((pharmacy as any).isDemoData || (stock as any)?.isDemoData || (medicine as any).isDemoData),
+      demoSeedBatchId: (stock as any)?.demoSeedBatchId ?? (pharmacy as any).demoSeedBatchId ?? null,
+      seedVersion: (stock as any)?.seedVersion ?? (pharmacy as any).seedVersion ?? null,
+    });
 
     return {
+      ...syntheticMeta,
       pharmacy: {
         id: pharmacy._id,
         name: pharmacy.name,
@@ -240,6 +260,7 @@ export class AvailabilityService {
         longitude: pharmLng,
         isOpen,
         openingHoursText: hoursText,
+        ...syntheticMeta,
       },
       medicine: {
         id: medicine._id,
@@ -247,6 +268,8 @@ export class AvailabilityService {
         genericName: medicine.genericName,
         strength: medicine.strength,
         dosageForm: medicine.dosageForm || medicine.form,
+        isSynthetic: Boolean((medicine as any).isSynthetic || (medicine as any).isDemoData),
+        isDemoData: Boolean((medicine as any).isDemoData || (medicine as any).isSynthetic),
       },
       stock: {
         status: stock?.stockStatus || stock?.status || 'out',
@@ -254,6 +277,7 @@ export class AvailabilityService {
         price: stock?.price,
         updatedAt,
         isStale,
+        ...syntheticMeta,
       },
     };
   }
@@ -299,7 +323,13 @@ export interface NearbyPharmacyResult {
   genericName: string;
   strength: string;
   form: string;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
 }
 
 export interface AvailabilitySearchResponse {
@@ -398,6 +428,19 @@ export async function searchNearbyAvailability(
         ? stock.updatedAt.toISOString()
         : String(stock.updatedAt || now.toISOString());
     const freshResult = calculateFreshness(updatedAtIso);
+    const isSyntheticRecord = Boolean(
+      (stock as any).isSynthetic ||
+        (stock as any).isDemoData ||
+        (pharmacy as any).isSynthetic ||
+        (pharmacy as any).isDemoData ||
+        (!isFailClosedEnvironment() && !isConnected())
+    );
+    const syntheticMeta = buildSyntheticDisplayMetadata({
+      isSynthetic: isSyntheticRecord,
+      isDemoData: isSyntheticRecord,
+      demoSeedBatchId: (stock as any).demoSeedBatchId ?? (pharmacy as any).demoSeedBatchId ?? null,
+      seedVersion: (stock as any).seedVersion ?? (pharmacy as any).seedVersion ?? null,
+    });
 
     results.push({
       id: String(stock._id || stock.stockId || stock.id),
@@ -422,7 +465,7 @@ export async function searchNearbyAvailability(
       genericName: med?.genericName || stock.genericName || '',
       strength: med?.strength || stock.strength || '',
       form: med?.form || (med as any)?.dosageForm || stock.form || '',
-      isDemoData: isFailClosedEnvironment() ? Boolean((stock as any).isDemoData) : !isConnected(),
+      ...syntheticMeta,
     });
   }
 
@@ -454,5 +497,6 @@ export async function getPharmacyPublicAvailability(pharmacyId: string): Promise
     status: s.status || s.stockStatus || 'out',
     quantity: s.quantity,
     updatedAt: s.updatedAt,
+    ...buildSyntheticDisplayMetadata(s),
   }));
 }

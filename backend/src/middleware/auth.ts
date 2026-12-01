@@ -46,7 +46,7 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
     const userId = String(decoded?.userId || '').trim();
     if (userId && isDatabaseConnected() && Types.ObjectId.isValid(userId)) {
       const dbUser = await User.findById(userId)
-        .select('status isDemoData demoSeedBatchId demoExpiresAt tokenVersion email role')
+        .select('status isSynthetic isDemoData demoSeedBatchId demoExpiresAt tokenVersion email role')
         .lean();
       if (dbUser) {
         try {

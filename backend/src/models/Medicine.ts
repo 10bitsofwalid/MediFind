@@ -20,8 +20,10 @@ export interface IMedicine extends Document {
   prescriptionRequired?: boolean;
   active: boolean;
   source?: string;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -85,11 +87,20 @@ export const MedicineSchema = new Schema<IMedicine>(
       type: String,
       trim: true,
     },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
     isDemoData: {
       type: Boolean,
       default: false,
     },
     demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
       type: String,
       trim: true,
       default: null,

@@ -84,6 +84,7 @@ export class AuthService {
       phone: data.phone?.trim(),
       role: safeRole,
       status: 'active',
+      isSynthetic: false,
       isDemoData: false,
       tokenVersion: 0,
     });

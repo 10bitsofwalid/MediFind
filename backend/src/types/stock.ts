@@ -11,6 +11,10 @@ export interface Medicine {
   description?: string;
   prescriptionRequired?: boolean;
   active: boolean;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
 }
 
 export interface StockInventoryRecord {
@@ -32,6 +36,13 @@ export interface StockInventoryRecord {
   updatedByName?: string;
   isStale?: boolean;
   freshness?: 'fresh' | 'stale';
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
 }
 
 export interface StockHistoryRecord {
@@ -46,6 +57,10 @@ export interface StockHistoryRecord {
   changedBy?: string | null;
   changedByName?: string | null;
   changedAt: string;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
 }
 
 export interface StockHistoryPage {
@@ -94,6 +109,13 @@ export interface ServerStockUpdate {
   notes?: string;
   isStale?: boolean;
   freshness?: 'fresh' | 'stale';
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
+  isLiveStock?: boolean;
+  dataSource?: 'synthetic_demo' | 'verified_live';
+  availabilityLabel?: string;
 }
 
 export interface ReconfirmStockPayload {

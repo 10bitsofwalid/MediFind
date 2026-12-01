@@ -95,7 +95,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
 
     if (isDatabaseConnected() && Types.ObjectId.isValid(userIdStr)) {
       const dbUser = await User.findById(userIdStr)
-        .select('status isDemoData demoSeedBatchId demoExpiresAt tokenVersion email name role')
+        .select('status isSynthetic isDemoData demoSeedBatchId demoExpiresAt tokenVersion email name role')
         .lean();
 
       if (dbUser) {

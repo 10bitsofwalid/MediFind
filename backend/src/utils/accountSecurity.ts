@@ -5,6 +5,7 @@ import { normalizeNodeEnv } from '../config/env';
 export interface AccountAuthState {
   email?: string;
   status?: string;
+  isSynthetic?: boolean;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
   demoExpiresAt?: Date | string | null;
@@ -26,7 +27,7 @@ const DISALLOWED_DEMO_PASSWORDS = new Set([
  */
 export function isDemoAccount(user: AccountAuthState | null | undefined): boolean {
   if (!user) return false;
-  if (user.isDemoData === true) return true;
+  if (user.isSynthetic === true || user.isDemoData === true) return true;
   if (typeof user.demoSeedBatchId === 'string' && user.demoSeedBatchId.trim().length > 0) {
     return true;
   }
