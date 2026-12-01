@@ -2,13 +2,13 @@
 import React, { type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 
-export interface AdminTabItem {
+interface AdminTabItem {
   to: string;
   label: string;
   end?: boolean;
 }
 
-export const ADMIN_WORKSPACE_TABS: AdminTabItem[] = [
+const ADMIN_WORKSPACE_TABS: AdminTabItem[] = [
   { to: '/admin/dashboard', label: 'Overview', end: true },
   { to: '/admin/verification', label: 'Pharmacy Verification' },
   { to: '/admin/catalogue', label: 'Medicine Catalogue' },

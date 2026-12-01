@@ -58,7 +58,24 @@ export const AvailabilityReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadReports();
+    let mounted = true;
+    adminService
+      .getAvailabilityReports()
+      .then((list) => {
+        if (mounted) {
+          setReports(list);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setErrorMsg('Failed to load availability reports.');
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const filteredReports = useMemo(() => {

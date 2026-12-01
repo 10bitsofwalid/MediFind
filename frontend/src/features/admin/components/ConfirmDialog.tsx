@@ -17,8 +17,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
-  isOpen,
+const ConfirmDialogContent: React.FC<Omit<ConfirmDialogProps, 'isOpen'>> = ({
   title,
   description,
   confirmLabel,
@@ -35,14 +34,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setReason('');
-      setValidationError(null);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) {
         onCancel();
@@ -50,9 +41,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onCancel]);
-
-  if (!isOpen) return null;
+  }, [isSubmitting, onCancel]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,4 +176,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       </div>
     </div>
   );
+};
+
+export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, ...rest }) => {
+  if (!isOpen) return null;
+  return <ConfirmDialogContent {...rest} />;
 };

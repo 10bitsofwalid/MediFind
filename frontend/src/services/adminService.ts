@@ -764,7 +764,7 @@ export const adminService = {
   },
 
   async prepareCsvExport(dataset: ExportDatasetType): Promise<{ filename: string; csv: string; rowCount: number }> {
-    let rows: Record<string, unknown>[] = [];
+    let rows: Record<string, unknown>[];
 
     if (dataset === 'pharmacies') {
       const apps = await this.getPharmacyApplications();

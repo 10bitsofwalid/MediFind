@@ -46,7 +46,24 @@ export const AuditLogPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadLogs();
+    let mounted = true;
+    adminService
+      .getAuditLogs()
+      .then((data) => {
+        if (mounted) {
+          setLogs(data);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setErrorMsg('Failed to load audit history.');
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const filteredLogs = useMemo(() => {

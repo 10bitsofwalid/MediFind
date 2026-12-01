@@ -35,7 +35,24 @@ export const PrivacyRequestsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadRequests();
+    let mounted = true;
+    adminService
+      .getPrivacyRequests()
+      .then((data) => {
+        if (mounted) {
+          setRequests(data);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setErrorMsg('Failed to load privacy requests.');
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const openRequest = (req: PrivacyRequestItem) => {

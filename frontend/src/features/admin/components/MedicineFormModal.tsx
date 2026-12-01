@@ -24,47 +24,36 @@ interface MedicineFormModalProps {
 
 const DOSAGE_FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Inhaler', 'Drops', 'Ointment', 'Suspension'];
 
-export const MedicineFormModal: React.FC<MedicineFormModalProps> = ({
-  isOpen,
+const MedicineFormModalContent: React.FC<Omit<MedicineFormModalProps, 'isOpen'>> = ({
   mode,
   initialMedicine,
   isSaving = false,
   onSubmit,
   onClose,
 }) => {
-  const [name, setName] = useState('');
-  const [genericName, setGenericName] = useState('');
-  const [form, setForm] = useState('Tablet');
-  const [strength, setStrength] = useState('');
-  const [manufacturer, setManufacturer] = useState('');
-  const [description, setDescription] = useState('');
-  const [prescriptionRequired, setPrescriptionRequired] = useState(false);
+  const isEditOrView = Boolean(initialMedicine && (mode === 'edit' || mode === 'view'));
+  const [name, setName] = useState(isEditOrView && initialMedicine ? initialMedicine.name : '');
+  const [genericName, setGenericName] = useState(
+    isEditOrView && initialMedicine ? initialMedicine.genericName : ''
+  );
+  const [form, setForm] = useState(
+    isEditOrView && initialMedicine ? initialMedicine.form || 'Tablet' : 'Tablet'
+  );
+  const [strength, setStrength] = useState(
+    isEditOrView && initialMedicine ? initialMedicine.strength : ''
+  );
+  const [manufacturer, setManufacturer] = useState(
+    isEditOrView && initialMedicine ? initialMedicine.manufacturer || '' : ''
+  );
+  const [description, setDescription] = useState(
+    isEditOrView && initialMedicine ? initialMedicine.description || '' : ''
+  );
+  const [prescriptionRequired, setPrescriptionRequired] = useState(
+    isEditOrView && initialMedicine ? Boolean(initialMedicine.prescriptionRequired) : false
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setError(null);
-    if (initialMedicine && (mode === 'edit' || mode === 'view')) {
-      setName(initialMedicine.name);
-      setGenericName(initialMedicine.genericName);
-      setForm(initialMedicine.form || 'Tablet');
-      setStrength(initialMedicine.strength);
-      setManufacturer(initialMedicine.manufacturer || '');
-      setDescription(initialMedicine.description || '');
-      setPrescriptionRequired(Boolean(initialMedicine.prescriptionRequired));
-    } else {
-      setName('');
-      setGenericName('');
-      setForm('Tablet');
-      setStrength('');
-      setManufacturer('');
-      setDescription('');
-      setPrescriptionRequired(false);
-    }
-  }, [isOpen, mode, initialMedicine]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSaving) {
         onClose();
@@ -72,9 +61,7 @@ export const MedicineFormModal: React.FC<MedicineFormModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSaving, onClose]);
-
-  if (!isOpen) return null;
+  }, [isSaving, onClose]);
 
   const isReadOnly = mode === 'view';
 
@@ -269,5 +256,15 @@ export const MedicineFormModal: React.FC<MedicineFormModalProps> = ({
         </form>
       </div>
     </div>
+  );
+};
+
+export const MedicineFormModal: React.FC<MedicineFormModalProps> = ({ isOpen, ...rest }) => {
+  if (!isOpen) return null;
+  return (
+    <MedicineFormModalContent
+      key={`${rest.mode}-${rest.initialMedicine?.id ?? 'new'}`}
+      {...rest}
+    />
   );
 };

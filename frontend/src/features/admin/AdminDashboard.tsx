@@ -54,7 +54,30 @@ export const AdminDashboard: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadOverview();
+    let mounted = true;
+    Promise.all([
+      adminService.getOverviewStats(),
+      adminService.getPharmacyApplications(),
+      adminService.getTrustQualitySignals(),
+      adminService.getAuditLogs(),
+    ])
+      .then(([nextStats, apps, signals, logs]) => {
+        if (!mounted) return;
+        setStats(nextStats);
+        setQueueItems(apps.filter((a) => a.application.status === 'pending'));
+        setTrustSignals(signals);
+        setRecentActivity(logs.slice(0, 4));
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (mounted) {
+          setErrorMsg('Unable to load administration overview data.');
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const pendingCount = stats?.pendingPharmacies ?? queueItems.length;
