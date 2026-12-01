@@ -24,7 +24,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requireAuth = true,
 }) => {
   const location = useLocation();
-  const { user, isAuthenticated, isLoading, selectedUserType, openWelcomeModal } = useAuth();
+  const { user, isAuthenticated, isLoading, selectedUserType, isWelcomeOpen, openWelcomeModal } = useAuth();
 
   if (isLoading) {
     return (
@@ -49,7 +49,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  const effectiveRole: Role | null = user?.role ?? selectedUserType;
+  if (isWelcomeOpen || !selectedUserType) {
+    return <div style={{ minHeight: '60vh' }} aria-hidden="true" />;
+  }
+
+  const effectiveRole: Role | null = isAuthenticated && user ? user.role : selectedUserType;
 
   const getFallbackDestination = (role: Role | null): { path: string; label: string } => {
     if (role === 'PHARMACY') {

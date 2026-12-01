@@ -268,8 +268,8 @@ const ActiveStockReminderManager: React.FC<{ userId: string }> = ({ userId }) =>
 };
 
 export const PharmacyStockReminderManager: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
-  if (!isAuthenticated || !user || user.role !== 'PHARMACY') {
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+  if (isWelcomeOpen || selectedUserType !== 'PHARMACY' || !isAuthenticated || !user || user.role !== 'PHARMACY') {
     return null;
   }
   return <ActiveStockReminderManager key={user.id} userId={user.id} />;

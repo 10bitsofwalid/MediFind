@@ -48,13 +48,16 @@ const ROLE_OPTIONS: RoleOption[] = [
 
 export const WelcomeRoleModal: React.FC = () => {
   const navigate = useNavigate();
-  const { user, selectedUserType, isWelcomeOpen, selectUserType, closeWelcomeModal } = useAuth();
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen, selectUserType, closeWelcomeModal } = useAuth();
 
-  const canDismiss = Boolean(selectedUserType || user);
+  const canDismiss = Boolean(selectedUserType);
   const firstRoleBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!isWelcomeOpen) return;
+    if (!selectedUserType) {
+      document.title = 'MediFind - Select User Type';
+    }
     const previouslyFocused = document.activeElement as HTMLElement | null;
     firstRoleBtnRef.current?.focus();
 
@@ -68,12 +71,12 @@ export const WelcomeRoleModal: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [isWelcomeOpen, canDismiss, closeWelcomeModal]);
+  }, [isWelcomeOpen, selectedUserType, canDismiss, closeWelcomeModal]);
 
   if (!isWelcomeOpen) return null;
 
   const handleSelectRole = (role: Role) => {
-    const isAlreadyAuthenticatedAsRole = Boolean(user && user.role === role);
+    const isAlreadyAuthenticatedAsRole = Boolean(isAuthenticated && user && user.role === role);
     selectUserType(role);
 
     if (role === 'CUSTOMER') {
@@ -162,7 +165,7 @@ export const WelcomeRoleModal: React.FC = () => {
         </div>
 
         {/* Notice if user is currently signed in and switching */}
-        {user && (
+        {isAuthenticated && user && (
           <div
             role="note"
             style={{

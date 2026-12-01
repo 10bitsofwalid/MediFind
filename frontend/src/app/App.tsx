@@ -55,7 +55,7 @@ export function App() {
             >
               <div style={{ maxWidth: '800px', margin: '0 auto', lineHeight: 1.6 }}>
                 <p style={{ margin: '0 0 6px', fontWeight: 500, color: 'var(--color-text-primary)' }}>
-                  MediFind Pharmacy Operations & Healthcare Discovery Platform
+                  MediFind Healthcare Discovery & Pharmacy Operations Platform
                 </p>
                 <p style={{ margin: 0, fontSize: '12px' }}>
                   Availability information is pharmacy-reported and does not constitute guaranteed inventory, medical advice,

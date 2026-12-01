@@ -35,7 +35,7 @@ const USER_TYPE_SHORT_LABELS: Record<Role, string> = {
 export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, selectedUserType, openWelcomeModal, logout } = useAuth();
+  const { user, isAuthenticated, selectedUserType, openWelcomeModal, logout } = useAuth();
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -78,7 +78,11 @@ export const Navbar: React.FC = () => {
     };
   }, [mobileMenuOpen]);
 
-  const effectiveRole: Role | null = user?.role ?? selectedUserType;
+  const effectiveRole: Role | null = selectedUserType
+    ? isAuthenticated && user
+      ? user.role
+      : selectedUserType
+    : null;
 
   // Strictly separate navigation links by selected or authenticated user type
   const navLinks = useMemo(() => {

@@ -62,14 +62,19 @@ const RouteLoading: React.FC = () => (
 );
 
 const RootEntry: React.FC = () => {
-  const { user, selectedUserType } = useAuth();
-  const effectiveRole = user?.role ?? selectedUserType;
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+
+  if (isWelcomeOpen || !selectedUserType) {
+    return <div style={{ minHeight: '60vh' }} aria-hidden="true" />;
+  }
+
+  const effectiveRole = isAuthenticated && user ? user.role : selectedUserType;
 
   if (effectiveRole === 'PHARMACY') {
-    return <Navigate to={user ? '/pharmacy/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/pharmacy/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'ADMIN') {
-    return <Navigate to={user ? '/admin/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/admin/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'CUSTOMER') {
     return (
@@ -84,14 +89,18 @@ const RootEntry: React.FC = () => {
 };
 
 const CatchAllRedirect: React.FC = () => {
-  const { user, selectedUserType } = useAuth();
-  const effectiveRole = user?.role ?? selectedUserType;
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+  if (isWelcomeOpen || !selectedUserType) {
+    return <Navigate to="/" replace />;
+  }
+
+  const effectiveRole = isAuthenticated && user ? user.role : selectedUserType;
 
   if (effectiveRole === 'PHARMACY') {
-    return <Navigate to={user ? '/pharmacy/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/pharmacy/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'ADMIN') {
-    return <Navigate to={user ? '/admin/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/admin/dashboard' : '/login'} replace />;
   }
   return <Navigate to="/" replace />;
 };
