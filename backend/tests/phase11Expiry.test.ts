@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { Reservation } from '../src/models/Reservation';
 import { reservationService } from '../src/services/reservationService';
 import { runReservationExpiryCheck } from '../src/jobs/expiryJob';

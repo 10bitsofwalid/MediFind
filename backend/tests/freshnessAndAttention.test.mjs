@@ -1,7 +1,9 @@
 // backend/tests/freshnessAndAttention.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import server from '../dist/server.js';
+import { getJwtSecret } from '../dist/config/env.js';
 import { createTestClient } from './testClient.mjs';
 import {
   clearInMemoryPharmacyStore,
@@ -35,9 +37,13 @@ const app = server.default || server;
 const request = createTestClient(app);
 
 function authHeader(userId = '673e1a0b1234567890111111', role = 'PHARMACY') {
+  const token = jwt.sign(
+    { userId, id: userId, role, email: `${userId}@medifind.example`, name: 'Test User' },
+    getJwtSecret(),
+    { expiresIn: '2h' }
+  );
   return {
-    Authorization: `Bearer local_session_${userId}`,
-    'x-test-role': role,
+    Authorization: `Bearer ${token}`,
   };
 }
 
@@ -603,9 +609,12 @@ test('Reconfirm: restores unverified stock to available, bumps timestamp, clears
 
 test('Admin settings: GET and PATCH /admin/settings/quality-thresholds updates system configuration', async () => {
   resetSystemSettingsStore();
+  const adminHeaders = authHeader('admin_settings_01', 'ADMIN');
 
   // Read initial default
-  const resGet = await request.get('/api/admin/settings/quality-thresholds');
+  const resGet = await request
+    .get('/api/admin/settings/quality-thresholds')
+    .set(adminHeaders);
   assert.equal(resGet.status, 200);
   assert.equal(resGet.body.data.staleThresholdHours, 24);
   assert.equal(resGet.body.data.unverifiedReportThreshold, 3);
@@ -613,6 +622,7 @@ test('Admin settings: GET and PATCH /admin/settings/quality-thresholds updates s
   // Update threshold to 48 hours
   const resPatch = await request
     .patch('/api/admin/settings/quality-thresholds')
+    .set(adminHeaders)
     .send({ staleThresholdHours: 48, unverifiedReportThreshold: 5 });
   assert.equal(resPatch.status, 200);
   assert.equal(resPatch.body.data.staleThresholdHours, 48);

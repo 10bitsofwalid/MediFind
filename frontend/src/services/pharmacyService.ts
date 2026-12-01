@@ -519,20 +519,24 @@ export function normalizePharmacyRecord(
 
 /**
  * Checks if the development mock adapter should be used.
- * Defaults to true in standalone development mode so reviewers can view and test
- * the onboarding flow immediately without a backend server, while supporting live API toggling.
+ * Strictly disabled in production builds and whenever VITE_USE_MOCK_API=false is configured.
  */
 export function isMockApiEnabled(): boolean {
+  if (import.meta.env?.PROD || import.meta.env?.VITE_USE_MOCK_API === 'false') {
+    return false;
+  }
   if (typeof localStorage !== 'undefined') {
     const userPreference = localStorage.getItem('medifind_dev_mock_api');
     if (userPreference === 'false') return false;
     if (userPreference === 'true') return true;
   }
-  if (import.meta.env?.VITE_USE_MOCK_API === 'false') return false;
   return true;
 }
 
 export function setMockApiEnabled(enabled: boolean): void {
+  if (import.meta.env?.PROD || import.meta.env?.VITE_USE_MOCK_API === 'false') {
+    return;
+  }
   localStorage.setItem('medifind_dev_mock_api', enabled ? 'true' : 'false');
 }
 

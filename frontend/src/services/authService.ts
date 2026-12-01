@@ -356,24 +356,6 @@ export const authService = {
     if (isMockApiEnabled()) {
       await new Promise((resolve) => setTimeout(resolve, 300));
 
-      if (credentials.expectedRole === 'ADMIN') {
-        if (!normalizedEmail || !credentials.password) {
-          throw new AuthServiceError('Please enter both email and password.', 'VALIDATION_ERROR', 422);
-        }
-        const adminName = normalizedEmail.split('@')[0] || 'Administrator';
-        const adminUser: User = {
-          id: `usr_admin_${Date.now()}`,
-          name: adminName,
-          email: normalizedEmail,
-          role: 'ADMIN',
-          status: 'active',
-        };
-        const token = `local_session_${adminUser.id}`;
-        localStorage.setItem(TOKEN_KEY, token);
-        localStorage.setItem(USER_KEY, JSON.stringify(adminUser));
-        return { user: adminUser, token };
-      }
-
       const users = getStoredMockUsers();
       const matched = users.find(
         (u) => u.email.toLowerCase() === normalizedEmail && u.password === (credentials.password || '')

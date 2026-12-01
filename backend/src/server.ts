@@ -26,7 +26,7 @@ import { isValidationError } from './validation/validationError';
 import { AuthorizationError } from './auth/ownership';
 import { ApplicationError } from './utils/errors';
 import ownerRouter from './routes/ownerRoutes';
-import { requireAuth } from './middleware/authMiddleware';
+import { requireAuth, requireAdminRole } from './middleware/authMiddleware';
 import {
   meHandler,
   registerHandler,
@@ -152,23 +152,23 @@ app.get('/api/availability/search', requireDatabaseReady, searchNearbyPharmacies
 app.get('/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
 app.get('/api/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
 
-// Admin Configuration Endpoints
-app.get('/admin/settings/quality-thresholds', requireDatabaseReady, getQualityThresholdsHandler);
-app.get('/api/admin/settings/quality-thresholds', requireDatabaseReady, getQualityThresholdsHandler);
-app.patch('/admin/settings/quality-thresholds', requireDatabaseReady, updateQualityThresholdsHandler);
-app.patch('/api/admin/settings/quality-thresholds', requireDatabaseReady, updateQualityThresholdsHandler);
+// Admin Configuration Endpoints (restricted to authenticated ADMIN accounts)
+app.get('/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
+app.get('/api/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
+app.patch('/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
+app.patch('/api/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
 
-// Admin Pharmacy Verification Queue
-app.get('/admin/pharmacy-applications', requireDatabaseReady, listPharmacyApplicationsHandler);
-app.get('/api/admin/pharmacy-applications', requireDatabaseReady, listPharmacyApplicationsHandler);
-app.post('/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, approvePharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, approvePharmacyApplicationHandler);
-app.post('/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, rejectPharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, rejectPharmacyApplicationHandler);
-app.post('/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, suspendPharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, suspendPharmacyHandler);
-app.post('/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, reactivatePharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, reactivatePharmacyHandler);
+// Admin Pharmacy Verification Queue (restricted to authenticated ADMIN accounts)
+app.get('/admin/pharmacy-applications', requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
+app.get('/api/admin/pharmacy-applications', requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
+app.post('/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
+app.post('/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
+app.post('/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
+app.post('/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
 
 // Authentication & User Identity
 app.post('/auth/register', requireDatabaseReady, registerHandler);

@@ -5,7 +5,7 @@ import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import bcrypt from 'bcrypt';
 
 export type UserRole = 'customer' | 'pharmacy_owner' | 'admin' | 'CUSTOMER' | 'PHARMACY' | 'ADMIN';
-export type UserStatus = 'active' | 'blocked' | 'pending' | 'suspended';
+export type UserStatus = 'active' | 'blocked' | 'pending' | 'suspended' | 'disabled';
 
 export interface IUser extends Document {
   name: string;
@@ -18,6 +18,11 @@ export interface IUser extends Document {
   pharmacyId?: Types.ObjectId | string | null;
   isDemoData?: boolean;
   demoSeedBatchId?: string | null;
+  demoExpiresAt?: Date | null;
+  disabledAt?: Date | null;
+  disabledReason?: string | null;
+  credentialsRotatedAt?: Date | null;
+  tokenVersion?: number;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;
@@ -58,7 +63,7 @@ export const UserSchema = new Schema<IUser>(
     },
     status: {
       type: String,
-      enum: ['active', 'blocked', 'pending', 'suspended'],
+      enum: ['active', 'blocked', 'pending', 'suspended', 'disabled'],
       default: 'active',
       required: true,
     },
@@ -75,6 +80,27 @@ export const UserSchema = new Schema<IUser>(
       type: String,
       trim: true,
       default: null,
+    },
+    demoExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    disabledAt: {
+      type: Date,
+      default: null,
+    },
+    disabledReason: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    credentialsRotatedAt: {
+      type: Date,
+      default: null,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
   },
   {

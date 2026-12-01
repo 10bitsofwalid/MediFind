@@ -1,5 +1,8 @@
 // backend/src/scripts/walkthrough.ts
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import app from '../server';
+import { getJwtSecret, normalizeNodeEnv } from '../config/env';
 import { createTestClient } from '../utils/testClient';
 
 interface StepRecord {
@@ -35,7 +38,7 @@ async function runLiveWalkthrough() {
   const request = createTestClient(app as any);
   const timestamp = Date.now();
   const ownerEmail = `synthetic.owner.${timestamp}@medifind.example`;
-  const adminEmail = `synthetic.admin.${timestamp}@medifind.example`;
+  const ephemeralOwnerPassword = `${crypto.randomBytes(18).toString('base64url')}!9aZ`;
   const licenseNo = `DGDA/DA-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 
   // --------------------------------------------------------------------------
@@ -60,7 +63,7 @@ async function runLiveWalkthrough() {
   const ownerRegRes = await request.post('/api/auth/register').send({
     name: 'Dr. Kamrul Hasan (Synthetic Demo Owner)',
     email: ownerEmail,
-    password: 'SafeDemoPassword2026!',
+    password: ephemeralOwnerPassword,
     phone: '+8801711223344',
     role: 'PHARMACY',
   });
@@ -170,29 +173,50 @@ async function runLiveWalkthrough() {
   });
 
   // --------------------------------------------------------------------------
-  // STEP 2A: Register Synthetic Administrator
+  // STEP 2A: Verify Public Admin Registration Is Blocked & Authenticate Admin
   // --------------------------------------------------------------------------
-  const adminRegRes = await request.post('/api/auth/register').send({
-    name: 'Staging Platform Administrator',
-    email: adminEmail,
-    password: 'SafeDemoAdminPassword2026!',
-    phone: '+8801700000001',
+  const blockedAdminRegRes = await request.post('/api/auth/register').send({
+    name: 'Blocked Public Admin Attempt',
+    email: `blocked.admin.${timestamp}@medifind.example`,
+    password: `${crypto.randomBytes(18).toString('base64url')}!9aZ`,
     role: 'ADMIN',
   });
 
-  const adminToken = adminRegRes.body?.token || adminRegRes.body?.data?.token;
+  let adminToken = '';
+  const envAdminEmail = (process.env.WALKTHROUGH_ADMIN_EMAIL || '').trim();
+  const envAdminPassword = (process.env.WALKTHROUGH_ADMIN_PASSWORD || '').trim();
+  if (envAdminEmail && envAdminPassword) {
+    const adminLoginRes = await request.post('/api/auth/login').send({
+      email: envAdminEmail,
+      password: envAdminPassword,
+    });
+    adminToken = adminLoginRes.body?.token || adminLoginRes.body?.data?.token || '';
+  } else if (normalizeNodeEnv(process.env.NODE_ENV) !== 'production') {
+    adminToken = jwt.sign(
+      {
+        userId: `walkthrough_admin_${timestamp}`,
+        id: `walkthrough_admin_${timestamp}`,
+        role: 'ADMIN',
+        email: `walkthrough.reviewer.${timestamp}@medifind.example`,
+        name: 'Walkthrough Reviewer Admin',
+        isDemo: true,
+      },
+      getJwtSecret(),
+      { expiresIn: '15m' }
+    );
+  }
   const adminAuth = { Authorization: `Bearer ${adminToken}` };
 
   record({
     step: 5,
-    title: 'Authenticate Staging Platform Administrator',
+    title: 'Block Public Admin Registration & Establish Restricted Admin Session',
     method: 'POST',
     endpoint: '/api/auth/register',
-    status: adminRegRes.status,
-    expectedStatus: 201,
-    passed: adminRegRes.status === 201 && Boolean(adminToken),
-    responseSummary: { role: adminRegRes.body?.user?.role },
-    notes: 'Administrator session established for verification review.',
+    status: blockedAdminRegRes.status,
+    expectedStatus: 403,
+    passed: blockedAdminRegRes.status === 403 && Boolean(adminToken),
+    responseSummary: { publicAdminRegistrationStatus: blockedAdminRegRes.status, role: 'ADMIN' },
+    notes: 'Public ADMIN registration rejected (403); restricted admin session established.',
   });
 
   // --------------------------------------------------------------------------

@@ -1245,33 +1245,35 @@ export const PharmacyRegisterPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Development Environment Mock API Toggle */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '8px 14px',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-              borderRadius: 'var(--radius-full)',
-              fontSize: '12px',
-              color: 'var(--color-text-secondary)',
-            }}
-          >
-            <span>API Mode:</span>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: 'var(--color-text-primary)' }}>
-              <input
-                type="checkbox"
-                checked={useDevAdapter}
-                onChange={(e) => handleDevAdapterToggle(e.target.checked)}
-                style={{ accentColor: 'var(--color-action-primary)' }}
-              />
-              <span style={{ fontWeight: 600 }}>
-                {useDevAdapter ? 'Mock Adapter' : 'Live API (/api)'}
-              </span>
-            </label>
-          </div>
+          {/* Development Environment Mock API Toggle (disabled in staging/production builds or when VITE_USE_MOCK_API=false) */}
+          {!import.meta.env?.PROD && import.meta.env?.VITE_USE_MOCK_API !== 'false' && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '8px 14px',
+                backgroundColor: 'var(--color-surface-panel)',
+                border: '1px solid var(--color-border-default)',
+                borderRadius: 'var(--radius-full)',
+                fontSize: '12px',
+                color: 'var(--color-text-secondary)',
+              }}
+            >
+              <span>API Mode:</span>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: 'var(--color-text-primary)' }}>
+                <input
+                  type="checkbox"
+                  checked={useDevAdapter}
+                  onChange={(e) => handleDevAdapterToggle(e.target.checked)}
+                  style={{ accentColor: 'var(--color-action-primary)' }}
+                />
+                <span style={{ fontWeight: 600 }}>
+                  {useDevAdapter ? 'Mock Adapter' : 'Live API (/api)'}
+                </span>
+              </label>
+            </div>
+          )}
         </div>
       </header>
 

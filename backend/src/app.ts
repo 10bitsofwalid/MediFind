@@ -3,7 +3,7 @@ import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import {
-  ENV,
+  getCorsOrigins,
   isFailClosedEnvironment,
   sanitizeConnectionError,
 } from './config/env';
@@ -28,7 +28,14 @@ export const app: Application = express();
 app.use(helmet());
 app.use(
   cors({
-    origin: ENV.CORS_ORIGIN,
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const allowed = getCorsOrigins();
+      callback(null, allowed.includes(origin));
+    },
     credentials: true,
   })
 );

@@ -1,8 +1,12 @@
 // backend/src/middleware/authMiddleware.ts
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { Types } from 'mongoose';
 import { AuthorizationError, AuthenticatedUserContext, assertPharmacyRole, assertAdminRole } from '../auth/ownership';
-import { getJwtSecret, isFailClosedEnvironment } from '../config/env';
+import { getJwtSecret, isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
+import { isDatabaseConnected } from '../config/database';
+import { User } from '../models/User';
+import { assertUserCanAuthenticate } from '../utils/accountSecurity';
 
 declare global {
   namespace Express {
@@ -16,7 +20,7 @@ declare global {
  * Extracts and verifies authentication credential from Bearer Authorization header.
  * Attaches authoritative server user context to req.user.
  */
-export function authenticate(req: Request, _res: Response, next: NextFunction): void {
+export async function authenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -38,6 +42,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
 
     let payload: any = null;
     const failClosed = isFailClosedEnvironment();
+    const nodeEnv = normalizeNodeEnv(process.env.NODE_ENV);
     const secret = getJwtSecret();
 
     try {
@@ -51,43 +56,27 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
         );
       }
 
-      if (failClosed) {
-        throw new AuthorizationError(
-          'Invalid or expired authentication token.',
-          'UNAUTHORIZED',
-          401
-        );
-      }
+      throw new AuthorizationError(
+        'Invalid or expired authentication token.',
+        'UNAUTHORIZED',
+        401
+      );
+    }
 
-      // Check if it's an expired decoded token (development/test only)
-      const decoded = jwt.decode(token);
-      if (decoded && typeof decoded === 'object') {
-        if (typeof (decoded as any).exp === 'number' && Date.now() / 1000 > (decoded as any).exp) {
-          throw new AuthorizationError(
-            'Your session has expired. Please sign in again.',
-            'SESSION_EXPIRED',
-            401
-          );
-        }
-        payload = decoded;
-      } else if (
-        token.startsWith('local_session_') ||
-        token.startsWith('test_')
-      ) {
-        // Fallback for mock frontend session tokens (development/test only)
-        const userId = token.replace(/^local_session_/, '');
-        payload = {
-          userId,
-          id: userId,
-          role: (req.headers['x-test-role'] as string) || 'PHARMACY',
-        };
-      } else {
-        throw new AuthorizationError(
-          'Invalid or expired authentication token.',
-          'UNAUTHORIZED',
-          401
-        );
-      }
+    if (!payload || typeof payload !== 'object') {
+      throw new AuthorizationError(
+        'Invalid or expired authentication token.',
+        'UNAUTHORIZED',
+        401
+      );
+    }
+
+    if (nodeEnv === 'production' && payload.isDemo === true) {
+      throw new AuthorizationError(
+        'Demo accounts cannot authenticate in production.',
+        'DEMO_ACCOUNT_FORBIDDEN',
+        403
+      );
     }
 
     const rawUserId = payload.userId || payload.id || payload._id || payload.sub;
@@ -99,19 +88,52 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
       );
     }
 
+    const userIdStr = String(rawUserId).trim();
+    let authoritativeRole = payload.role;
+    let authoritativeEmail = payload.email;
+    let authoritativeName = payload.name;
+
+    if (isDatabaseConnected() && Types.ObjectId.isValid(userIdStr)) {
+      const dbUser = await User.findById(userIdStr)
+        .select('status isDemoData demoSeedBatchId demoExpiresAt tokenVersion email name role')
+        .lean();
+
+      if (dbUser) {
+        assertUserCanAuthenticate(dbUser, nodeEnv);
+        const tokenVer = typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 0;
+        const userVer = typeof dbUser.tokenVersion === 'number' ? dbUser.tokenVersion : 0;
+        if (tokenVer < userVer) {
+          throw new AuthorizationError(
+            'Your session has been revoked. Please sign in again.',
+            'SESSION_REVOKED',
+            401
+          );
+        }
+        authoritativeRole = dbUser.role;
+        authoritativeEmail = dbUser.email;
+        authoritativeName = dbUser.name;
+      } else if (failClosed) {
+        throw new AuthorizationError(
+          'Invalid or revoked authentication session.',
+          'UNAUTHORIZED',
+          401
+        );
+      }
+    }
+
     // Role normalization: accepts PHARMACY, PHARMACY_OWNER, OWNER -> PHARMACY
-    // In fail-closed environments (staging/production), never allow x-test-role header override.
-    const headerRole = failClosed ? undefined : (req.headers['x-test-role'] as string | undefined);
-    let rawRole = (headerRole || payload.role || 'PHARMACY').toString().trim().toUpperCase().replace(/[\s-]+/g, '_');
+    let rawRole = (authoritativeRole || 'CUSTOMER').toString().trim().toUpperCase().replace(/[\s-]+/g, '_');
     if (rawRole === 'PHARMACY_OWNER' || rawRole === 'OWNER') {
       rawRole = 'PHARMACY';
+    } else if (rawRole === 'ADMINISTRATOR') {
+      rawRole = 'ADMIN';
     }
 
     req.user = {
-      userId: String(rawUserId).trim(),
+      userId: userIdStr,
       role: rawRole as 'CUSTOMER' | 'PHARMACY' | 'ADMIN',
-      email: payload.email,
-      name: payload.name,
+      email: authoritativeEmail,
+      name: authoritativeName,
     };
 
     next();
@@ -124,7 +146,7 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
  * Middleware ensuring caller is authenticated.
  */
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  authenticate(req, res, next);
+  void authenticate(req, res, next);
 }
 
 /**

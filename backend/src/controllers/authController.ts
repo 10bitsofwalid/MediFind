@@ -8,8 +8,10 @@ import jwt from 'jsonwebtoken';
 import { Types } from 'mongoose';
 import { User } from '../models/User';
 import { authService } from '../services/authService';
-import { getJwtSecret, isFailClosedEnvironment } from '../config/env';
+import { getJwtSecret, isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
+import { AuthorizationError } from '../auth/ownership';
+import { assertUserCanAuthenticate, isDemoAccount } from '../utils/accountSecurity';
 
 const inMemoryUsers = new Map<string, any>();
 
@@ -18,11 +20,16 @@ function isConnected(): boolean {
 }
 
 function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
-  if (typeof roleRaw !== 'string') return 'PHARMACY';
+  if (typeof roleRaw !== 'string' || !roleRaw.trim()) return 'PHARMACY';
   const cleaned = roleRaw.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (cleaned === 'CUSTOMER' || cleaned === 'PATIENT') return 'CUSTOMER';
-  if (cleaned === 'ADMIN' || cleaned === 'ADMINISTRATOR') return 'ADMIN';
-  return 'PHARMACY';
+  if (cleaned === 'ADMIN' || cleaned === 'ADMINISTRATOR' || cleaned === 'SUPER_ADMIN' || cleaned === 'SUPERADMIN') {
+    return 'ADMIN';
+  }
+  if (cleaned === 'PHARMACY' || cleaned === 'PHARMACY_OWNER' || cleaned === 'OWNER') {
+    return 'PHARMACY';
+  }
+  return 'ADMIN';
 }
 
 // ============================================================================
@@ -122,7 +129,15 @@ export async function registerHandler(
     }
 
     const token = jwt.sign(
-      { userId, id: userId, role: resolvedRole, email: cleanEmail, name: cleanName },
+      {
+        userId,
+        id: userId,
+        role: resolvedRole,
+        email: cleanEmail,
+        name: cleanName,
+        isDemo: false,
+        tokenVersion: 0,
+      },
       getJwtSecret(),
       { expiresIn: '7d' }
     );
@@ -180,19 +195,27 @@ export async function loginHandler(
       return;
     }
 
-    if (user.status === 'suspended') {
-      res.status(403).json({
-        error: {
-          code: 'ACCOUNT_SUSPENDED',
-          message: 'This account has been suspended. Please contact MediFind Compliance.',
-        },
-      });
-      return;
+    try {
+      assertUserCanAuthenticate(user, normalizeNodeEnv(process.env.NODE_ENV));
+    } catch (authErr) {
+      if (authErr instanceof AuthorizationError) {
+        res.status(authErr.status).json(authErr.toJSON());
+        return;
+      }
+      throw authErr;
     }
 
     const userId = String(user.id || user._id);
     const token = jwt.sign(
-      { userId, id: userId, role: user.role, email: user.email, name: user.name },
+      {
+        userId,
+        id: userId,
+        role: user.role,
+        email: user.email,
+        name: user.name,
+        isDemo: isDemoAccount(user),
+        tokenVersion: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
+      },
       getJwtSecret(),
       { expiresIn: '7d' }
     );
@@ -247,6 +270,10 @@ export async function meHandler(
         error: { code: 'USER_NOT_FOUND', message: 'User profile not found.' },
       });
       return;
+    }
+
+    if (user) {
+      assertUserCanAuthenticate(user, normalizeNodeEnv(process.env.NODE_ENV));
     }
 
     const safeUser = {
@@ -315,12 +342,12 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     const result = await authService.login({ email, password });
     res.status(200).json({ success: true, data: result });
   } catch (err: unknown) {
-    const error = err as { status?: number; message?: string };
+    const error = err as { status?: number; code?: string; message?: string };
     if (error.status) {
       res.status(error.status).json({
         success: false,
         error: {
-          code: error.status === 403 ? 'ACCOUNT_BLOCKED' : 'INVALID_CREDENTIALS',
+          code: error.code || (error.status === 403 ? 'ACCOUNT_BLOCKED' : 'INVALID_CREDENTIALS'),
           message: error.message,
         },
       });

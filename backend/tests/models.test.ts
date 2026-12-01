@@ -1,7 +1,6 @@
 // backend/tests/models.test.ts
 import mongoose from 'mongoose';
 import { User } from '../src/models/User';
-import { Medicine } from '../src/models/Medicine';
 import { Pharmacy } from '../src/models/Pharmacy';
 import { Stock } from '../src/models/Stock';
 import { Reservation } from '../src/models/Reservation';

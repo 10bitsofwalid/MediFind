@@ -41,12 +41,6 @@ describe('Phase 14: Comprehensive Concurrency & Invariant Regression Suite', () 
 
   it('discovery query rejects unverified pharmacies under all conditions', async () => {
     jest.spyOn(Medicine, 'findOne').mockResolvedValue({ _id: medicineId, active: true } as any);
-    const unverifiedPharm = {
-      _id: pharmacyId,
-      name: 'Shady Pharmacy',
-      verificationStatus: 'Pending',
-      location: { type: 'Point', coordinates: [90.3742, 23.7461] },
-    };
     jest.spyOn(Pharmacy, 'find').mockResolvedValue([] as any);
 
     const res = await request(app).get('/api/v1/availability?medicineId=' + medicineId + '&lat=23.7461&lng=90.3742');

@@ -949,8 +949,9 @@ CLIENT_URL=http://localhost:5173
 # Database Persistence
 MONGODB_URI=mongodb://localhost:27017/medifind
 
-# Security & Tokens
-JWT_SECRET=your_development_jwt_secret_change_in_production
+# Security & Tokens (generate a random 32+ byte secret per environment; never reuse across envs)
+# Example generator: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+JWT_SECRET=<replace_with_unique_random_jwt_secret>
 JWT_EXPIRES_IN=1d
 
 # External Routing Service (OSRM)
@@ -1016,11 +1017,27 @@ VITE_OSRM_API_URL=https://router.project-osrm.org
    ```
    *The web client will be available at `http://localhost:5173`.*
 
-### Database Seeding & Safe Demo Reset
-To initialize a local or dedicated demo database idempotently with curated medicines, sample geo-referenced pharmacies, and baseline stock records (each tagged with `isDemoData: true` and `demoSeedBatchId`):
+### Database Seeding, Demo Lifecycle & Restricted Admin Provisioning
+To initialize a local or dedicated demo database idempotently with curated medicines, sample geo-referenced pharmacies, and minimum-privilege synthetic demo accounts (each tagged with `isDemoData: true`, `demoSeedBatchId`, and `demoExpiresAt`):
 ```bash
 cd backend
+# Supply distinct per-account secrets via environment variables or secret manager:
+# DEMO_CUSTOMER_PASSWORD, DEMO_OWNER_PASSWORD, DEMO_PENDING_OWNER_PASSWORD
 npm run seed
+```
+
+To manage or revoke demo accounts before sharing staging (expires/disables accounts and increments `tokenVersion` to revoke active JWTs):
+```bash
+npm run demo:status --prefix backend
+npm run demo:disable --prefix backend
+npm run demo:expire --prefix backend
+# Rotate a single demo account's password via DEMO_NEW_PASSWORD env var:
+npm run demo:rotate --prefix backend -- --email=demo.owner@medifind.example
+```
+
+Administrator accounts cannot be created via public registration (`POST /api/auth/register` or `POST /api/v1/auth/register` reject admin roles with `403`). Provision authorized team administrators only via the restricted provisioning script using secret-manager env vars (`ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD`):
+```bash
+npm run admin:provision --prefix backend
 ```
 
 To inspect what a synthetic demo reset would remove without deleting any data:

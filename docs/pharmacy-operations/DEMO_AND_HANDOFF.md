@@ -51,8 +51,8 @@ PORT=5000
 # Staging: mongodb+srv://<staging_user>:<staging_password>@<staging_cluster>.mongodb.net/medifind_staging?retryWrites=true&w=majority
 MONGODB_URI=mongodb://localhost:27017/medifind
 
-# JSON Web Token Secret Key (Required in staging/production; min 32 chars random secret)
-JWT_SECRET=replace_with_secure_random_jwt_secret_in_staging
+# JSON Web Token Secret Key (Required in staging/production; min 32 random chars, unique per env)
+JWT_SECRET=<replace_with_secure_random_jwt_secret>
 
 # Stock Quality & Freshness Thresholds (Developer 3 Coordination Agreement)
 STALE_THRESHOLD_HOURS=24
@@ -152,11 +152,12 @@ ALLOW_DEMO_RESET=true npm run seed:reset --prefix backend
   1. Take a database backup/snapshot of the target non-production database first.
   2. Inspect candidate records read-only in `mongosh` or MongoDB Compass by checking `isDemoData: { $ne: true }` alongside known legacy fixture identifiers and verify zero non-demo references (`ownerId`, `pharmacyId`, `medicineId`, `stockId`).
   3. Delete only explicitly verified `_id` lists one collection at a time in leaf-to-root order (`stockhistories` -> `stocks` -> `pharmacyapplications` -> `pharmacies` -> `medicines` -> `users` -> `systemsettings`).
-- **Synthetic Accounts Seeded:**
-  - **Administrator:** `demo.admin@medifind.example` (Role: `ADMIN`)
+- **Synthetic Accounts Seeded (Minimum Privilege):**
+  - **Synthetic Customer:** `demo.customer@medifind.example` (Role: `CUSTOMER`)
   - **Verified Pharmacy Owner:** `demo.owner@medifind.example` (Role: `PHARMACY`, Pharmacy: `Green Life Model Pharmacy [DEMO STAGING]`, License: `DGDA/DA-2024-8901`)
   - **Pending Pharmacy Applicant:** `demo.pending.owner@medifind.example` (Role: `PHARMACY`, Pharmacy: `Care & Cure Chemist [DEMO PENDING REVIEW]`, License: `DGDA/DH-2024-5544`)
-  - **Demo Credentials:** Seeded via bcrypt hash for local/demo presenters only; passwords and `MONGODB_URI` connection strings are never written to console output.
+  - **Per-Account Demo Credentials & Lifecycle:** Each demo account requires its own distinct password via `DEMO_CUSTOMER_PASSWORD`, `DEMO_OWNER_PASSWORD`, and `DEMO_PENDING_OWNER_PASSWORD` (no shared fixed password in source), receives a `demoExpiresAt` TTL (`DEMO_ACCOUNT_TTL_HOURS=72`), is blocked from authenticating in `production`, and can be inspected, disabled, expired, or rotated (`npm run demo:status|disable|expire|rotate --prefix backend`). Passwords and `MONGODB_URI` connection strings are never written to console output.
+  - **Restricted Administrator Provisioning:** Public registration strictly blocks `ADMIN` creation (`403`), and default demo seeding does not create an administrator account. Authorized team administrators are provisioned separately via `npm run admin:provision --prefix backend` (`ADMIN_EMAIL`, `ADMIN_PASSWORD` >= 14 chars).
 
 ---
 
@@ -244,8 +245,8 @@ The following walkthrough demonstrates the 5 core workflows required by the rele
 4. **Trust Boundary Check:** Attempt to add an inventory item while pending (`POST /api/owner/inventory`).
    - **Result:** Strictly rejected with `403 FORBIDDEN` (`code: "PHARMACY_NOT_VERIFIED"`). Inventory reporting remains locked until administrator verification.
 
-#### Step 2: Administrator Application Verification
-1. Sign in as administrator (`POST /api/auth/login` with `demo.admin@medifind.example` or test admin token).
+#### Step 2: Restricted Administrator Application Verification
+1. Sign in with an authorized team administrator account provisioned via `npm run admin:provision --prefix backend` (`POST /api/auth/login` — public `ADMIN` self-registration is rejected with `403`, and all `/api/admin/*` endpoints enforce `requireAuth` + `requireAdminRole`).
 2. Open `/admin/verification` or call `GET /api/admin/pharmacy-applications`.
    - The newly submitted application appears in the verification queue with DGDA licence details and coordinates.
 3. Administrator approves application:
@@ -304,7 +305,7 @@ The following table records the actual observed behavior from executing `npm run
 | **2** | Unsubmitted Application Read | `GET /api/owner/pharmacy-application` | `404 Not Found` | Returned standard `NOT_FOUND` envelope; frontend safely renders empty wizard. | **PASS** |
 | **3** | Submit Onboarding Application | `POST /api/owner/pharmacy-applications` | `201 Created` | Assigned `status: "pending"`, created application ID, validated DGDA licence format. | **PASS** |
 | **4** | Trust Boundary Check | `POST /api/owner/inventory` | `403 Forbidden` | Rejected with `code: "PHARMACY_NOT_VERIFIED"`. Write access locked while pending. | **PASS** |
-| **5** | Admin Authentication | `POST /api/auth/register` | `201 Created` | Authenticated administrator session with role `ADMIN`. | **PASS** |
+| **5** | Public Admin Reg Block & Admin Auth | `POST /api/auth/register` (`role: ADMIN`) | `403 Forbidden` | Public admin creation rejected (`403`); restricted admin session established for verification review. | **PASS** |
 | **6** | Verification Queue Inspection | `GET /api/admin/pharmacy-applications` | `200 OK` | Newly submitted application found in queue awaiting review. | **PASS** |
 | **7** | Admin Approval Decision | `POST /api/admin/pharmacy-applications/:id/approve` | `200 OK` | Transitioned status to `verified`, populated decision reason, seeded pharmacy record. | **PASS** |
 | **8** | Verified Profile Read | `GET /api/owner/pharmacy` | `200 OK` | Resolved verified profile; licence credentials marked read-only. | **PASS** |

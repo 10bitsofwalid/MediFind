@@ -1,4 +1,5 @@
 // backend/src/scripts/seed.ts
+import crypto from 'crypto';
 import mongoose, { Types } from 'mongoose';
 import bcrypt from 'bcrypt';
 import dotenv from 'dotenv';
@@ -17,6 +18,7 @@ import {
   syntheticWeeklyHours,
 } from '../fixtures/syntheticFixtures';
 import { formatWeeklyHours } from '../validation/commonValidators';
+import { assertStrongProvisionedPassword } from '../utils/accountSecurity';
 import {
   assertDatabaseConnected,
   DemoResetOutcome,
@@ -30,8 +32,107 @@ import {
   validateSeedConfig,
 } from './seedSafety';
 
-// Synthetic demo password used only when creating local/staging demo accounts (never logged).
-const DEMO_PASSWORD_RAW = 'MediFind2026!Demo';
+const DEFAULT_DEMO_TTL_HOURS = 72;
+
+export interface ResolvedDemoPasswords {
+  customerPassword: string;
+  ownerPassword: string;
+  pendingOwnerPassword: string;
+  adminPassword?: string;
+  explicitFromEnv: boolean;
+}
+
+function resolveDemoTtlHours(env: NodeJS.ProcessEnv): number {
+  const raw = (env.DEMO_ACCOUNT_TTL_HOURS || '').trim();
+  if (!raw) return DEFAULT_DEMO_TTL_HOURS;
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 720) {
+    throw new SeedSafetyError(
+      'INVALID_DEMO_TTL',
+      'DEMO_ACCOUNT_TTL_HOURS must be between 1 and 720 hours.'
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Resolves per-account demo credentials without any hardcoded shared passwords.
+ * In staging/development, distinct per-account secrets must be supplied via env
+ * unless running in isolated NODE_ENV=test or explicit --ephemeral-random-passwords.
+ */
+export function resolveDemoSeedCredentials(
+  env: NodeJS.ProcessEnv,
+  argv: string[],
+  nodeEnv: string
+): ResolvedDemoPasswords {
+  const allowEphemeral =
+    nodeEnv.toLowerCase() === 'test' || argv.includes('--ephemeral-random-passwords');
+  const includeAdmin = (env.SEED_INCLUDE_DEMO_ADMIN || '').trim().toLowerCase() === 'true';
+
+  const rawCustomer = (env.DEMO_CUSTOMER_PASSWORD || '').trim();
+  const rawOwner = (env.DEMO_OWNER_PASSWORD || '').trim();
+  const rawPendingOwner = (env.DEMO_PENDING_OWNER_PASSWORD || '').trim();
+  const rawAdmin = (env.DEMO_ADMIN_PASSWORD || '').trim();
+
+  const hasAllCoreFromEnv = Boolean(rawCustomer && rawOwner && rawPendingOwner);
+
+  if (!hasAllCoreFromEnv) {
+    if (!allowEphemeral || nodeEnv.toLowerCase() === 'staging') {
+      throw new SeedSafetyError(
+        'MISSING_DEMO_CREDENTIALS',
+        'Per-account demo passwords (DEMO_CUSTOMER_PASSWORD, DEMO_OWNER_PASSWORD, DEMO_PENDING_OWNER_PASSWORD) must be configured via environment variables or secret manager.'
+      );
+    }
+
+    const gen = () => `${crypto.randomBytes(18).toString('base64url')}!9aZ`;
+    return {
+      customerPassword: rawCustomer || gen(),
+      ownerPassword: rawOwner || gen(),
+      pendingOwnerPassword: rawPendingOwner || gen(),
+      adminPassword: includeAdmin ? rawAdmin || gen() : undefined,
+      explicitFromEnv: false,
+    };
+  }
+
+  try {
+    const customerPassword = assertStrongProvisionedPassword(rawCustomer, 'DEMO_CUSTOMER_PASSWORD', 12);
+    const ownerPassword = assertStrongProvisionedPassword(rawOwner, 'DEMO_OWNER_PASSWORD', 12);
+    const pendingOwnerPassword = assertStrongProvisionedPassword(
+      rawPendingOwner,
+      'DEMO_PENDING_OWNER_PASSWORD',
+      12
+    );
+
+    const passwords = [customerPassword, ownerPassword, pendingOwnerPassword];
+    let adminPassword: string | undefined;
+
+    if (includeAdmin) {
+      adminPassword = assertStrongProvisionedPassword(rawAdmin, 'DEMO_ADMIN_PASSWORD', 14);
+      passwords.push(adminPassword);
+    }
+
+    if (new Set(passwords).size !== passwords.length) {
+      throw new SeedSafetyError(
+        'SHARED_DEMO_PASSWORD_FORBIDDEN',
+        'Demo accounts must not share the same password. Provide a distinct password per account.'
+      );
+    }
+
+    return {
+      customerPassword,
+      ownerPassword,
+      pendingOwnerPassword,
+      adminPassword,
+      explicitFromEnv: true,
+    };
+  } catch (err) {
+    if (err instanceof SeedSafetyError) throw err;
+    throw new SeedSafetyError(
+      'WEAK_DEMO_CREDENTIALS',
+      err instanceof Error ? err.message : 'Invalid demo credentials configuration.'
+    );
+  }
+}
 
 export interface SeedRunOptions extends SeedRuntimeInput {
   serverSelectionTimeoutMS?: number;
@@ -58,7 +159,11 @@ export interface SeedExecutionReport {
   seedSummary?: SeedUpsertSummary;
 }
 
-async function seedDemoFixtures(batchId: string): Promise<SeedUpsertSummary> {
+async function seedDemoFixtures(
+  batchId: string,
+  credentials: ResolvedDemoPasswords,
+  ttlHours: number
+): Promise<SeedUpsertSummary> {
   console.log('[Seed] Synchronizing schema indexes safely...');
   await Promise.all([
     User.init(),
@@ -84,34 +189,91 @@ async function seedDemoFixtures(batchId: string): Promise<SeedUpsertSummary> {
     settingsUpserted: 0,
   };
 
-  const hashedPassword = await bcrypt.hash(DEMO_PASSWORD_RAW, 10);
   const now = new Date();
+  const demoExpiresAt = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
 
-  // 1. Seed Synthetic Platform Administrator Account
-  const adminEmail = 'demo.admin@medifind.example';
-  let adminUser = await User.findOne({ email: adminEmail });
-  if (!adminUser) {
-    adminUser = await User.create({
-      name: 'Staging Platform Administrator',
-      email: adminEmail,
-      phone: '+8801700000001',
-      password: hashedPassword,
-      role: 'ADMIN',
+  const [customerHash, ownerHash, pendingOwnerHash, adminHash] = await Promise.all([
+    bcrypt.hash(credentials.customerPassword, 10),
+    bcrypt.hash(credentials.ownerPassword, 10),
+    bcrypt.hash(credentials.pendingOwnerPassword, 10),
+    credentials.adminPassword ? bcrypt.hash(credentials.adminPassword, 12) : Promise.resolve(null),
+  ]);
+
+  // 1. Seed Synthetic Customer Demo Account (minimum privilege: CUSTOMER)
+  const customerEmail = 'demo.customer@medifind.example';
+  let customerUser = await User.findOne({ email: customerEmail });
+  if (!customerUser) {
+    customerUser = await User.create({
+      name: 'Ayesha Rahman (Synthetic Demo Customer)',
+      email: customerEmail,
+      phone: '+8801700000002',
+      password: customerHash,
+      passwordHash: customerHash,
+      role: 'CUSTOMER',
       status: 'active',
       isDemoData: true,
       demoSeedBatchId: batchId,
+      demoExpiresAt,
+      credentialsRotatedAt: now,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     });
     summary.usersCreated += 1;
   } else {
-    if (adminUser.isDemoData === true && adminUser.demoSeedBatchId !== batchId) {
-      await User.updateOne({ _id: adminUser._id }, { $set: { demoSeedBatchId: batchId } });
+    if (customerUser.isDemoData === true) {
+      const setUpdate: Record<string, unknown> = {
+        demoSeedBatchId: batchId,
+        demoExpiresAt,
+      };
+      if (credentials.explicitFromEnv) {
+        setUpdate.password = customerHash;
+        setUpdate.passwordHash = customerHash;
+        setUpdate.credentialsRotatedAt = now;
+      }
+      await User.updateOne({ _id: customerUser._id }, { $set: setUpdate });
     }
     summary.usersExisting += 1;
   }
 
-  // 2. Seed Synthetic Verified Pharmacy Owner Account
+  // Optional demo admin ONLY if explicitly requested via SEED_INCLUDE_DEMO_ADMIN=true with distinct secret
+  if (adminHash) {
+    const adminEmail = 'demo.admin@medifind.example';
+    const existingAdmin = await User.findOne({ email: adminEmail });
+    if (!existingAdmin) {
+      await User.create({
+        name: 'Staging Demo Reviewer Admin',
+        email: adminEmail,
+        phone: '+8801700000001',
+        password: adminHash,
+        passwordHash: adminHash,
+        role: 'ADMIN',
+        status: 'active',
+        isDemoData: true,
+        demoSeedBatchId: batchId,
+        demoExpiresAt,
+        credentialsRotatedAt: now,
+        tokenVersion: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } else if (existingAdmin.isDemoData === true && credentials.explicitFromEnv) {
+      await User.updateOne(
+        { _id: existingAdmin._id },
+        {
+          $set: {
+            password: adminHash,
+            passwordHash: adminHash,
+            demoSeedBatchId: batchId,
+            demoExpiresAt,
+            credentialsRotatedAt: now,
+          },
+        }
+      );
+    }
+  }
+
+  // 2. Seed Synthetic Verified Pharmacy Owner Account (minimum privilege: PHARMACY)
   const ownerEmail = 'demo.owner@medifind.example';
   let ownerUser = await User.findOne({ email: ownerEmail });
   if (!ownerUser) {
@@ -119,23 +281,36 @@ async function seedDemoFixtures(batchId: string): Promise<SeedUpsertSummary> {
       name: 'Dr. Rafiqul Islam (Synthetic Demo Owner)',
       email: ownerEmail,
       phone: '+8801712345678',
-      password: hashedPassword,
+      password: ownerHash,
+      passwordHash: ownerHash,
       role: 'PHARMACY',
       status: 'active',
       isDemoData: true,
       demoSeedBatchId: batchId,
+      demoExpiresAt,
+      credentialsRotatedAt: now,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     });
     summary.usersCreated += 1;
   } else {
-    if (ownerUser.isDemoData === true && ownerUser.demoSeedBatchId !== batchId) {
-      await User.updateOne({ _id: ownerUser._id }, { $set: { demoSeedBatchId: batchId } });
+    if (ownerUser.isDemoData === true) {
+      const setUpdate: Record<string, unknown> = {
+        demoSeedBatchId: batchId,
+        demoExpiresAt,
+      };
+      if (credentials.explicitFromEnv) {
+        setUpdate.password = ownerHash;
+        setUpdate.passwordHash = ownerHash;
+        setUpdate.credentialsRotatedAt = now;
+      }
+      await User.updateOne({ _id: ownerUser._id }, { $set: setUpdate });
     }
     summary.usersExisting += 1;
   }
 
-  // 3. Seed Synthetic Pending Pharmacy Owner Account
+  // 3. Seed Synthetic Pending Pharmacy Owner Account (minimum privilege: PHARMACY)
   const pendingOwnerEmail = 'demo.pending.owner@medifind.example';
   let pendingOwnerUser = await User.findOne({ email: pendingOwnerEmail });
   if (!pendingOwnerUser) {
@@ -143,18 +318,31 @@ async function seedDemoFixtures(batchId: string): Promise<SeedUpsertSummary> {
       name: 'Kamal Hossain (Pending Applicant Demo)',
       email: pendingOwnerEmail,
       phone: '+8801819876543',
-      password: hashedPassword,
+      password: pendingOwnerHash,
+      passwordHash: pendingOwnerHash,
       role: 'PHARMACY',
       status: 'active',
       isDemoData: true,
       demoSeedBatchId: batchId,
+      demoExpiresAt,
+      credentialsRotatedAt: now,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     });
     summary.usersCreated += 1;
   } else {
-    if (pendingOwnerUser.isDemoData === true && pendingOwnerUser.demoSeedBatchId !== batchId) {
-      await User.updateOne({ _id: pendingOwnerUser._id }, { $set: { demoSeedBatchId: batchId } });
+    if (pendingOwnerUser.isDemoData === true) {
+      const setUpdate: Record<string, unknown> = {
+        demoSeedBatchId: batchId,
+        demoExpiresAt,
+      };
+      if (credentials.explicitFromEnv) {
+        setUpdate.password = pendingOwnerHash;
+        setUpdate.passwordHash = pendingOwnerHash;
+        setUpdate.credentialsRotatedAt = now;
+      }
+      await User.updateOne({ _id: pendingOwnerUser._id }, { $set: setUpdate });
     }
     summary.usersExisting += 1;
   }
@@ -436,6 +624,13 @@ function printResetReport(outcome: DemoResetOutcome): void {
  */
 export async function runSeed(options: SeedRunOptions = {}): Promise<SeedExecutionReport> {
   const config = validateSeedConfig(options);
+  const env = options.env ?? process.env;
+  const argv = options.argv ?? process.argv.slice(2);
+  const isSeedMode = !config.isDryRun && !config.isReset;
+  const resolvedCredentials = isSeedMode
+    ? resolveDemoSeedCredentials(env, argv, config.nodeEnv)
+    : null;
+  const ttlHours = isSeedMode ? resolveDemoTtlHours(env) : DEFAULT_DEMO_TTL_HOURS;
   const modeLabel = config.isDryRun
     ? 'DRY-RUN RESET (no mutations)'
     : config.isReset
@@ -496,7 +691,11 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedExecuti
       };
     }
 
-    const seedSummary = await seedDemoFixtures(config.demoSeedBatchId);
+    const seedSummary = await seedDemoFixtures(
+      config.demoSeedBatchId,
+      resolvedCredentials!,
+      ttlHours
+    );
     console.log('\n======================================================');
     console.log('  MediFind Synthetic Demo Seed Completed Successfully');
     console.log('======================================================');

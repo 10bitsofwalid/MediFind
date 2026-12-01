@@ -15,6 +15,11 @@
     "seed": "tsc && node dist/scripts/seed.js",
     "seed:dry-run": "tsc && node dist/scripts/seed.js --reset --dry-run",
     "seed:reset": "tsc && node dist/scripts/seed.js --reset",
+    "demo:status": "tsc && node dist/scripts/demoAccounts.js --status",
+    "demo:expire": "tsc && node dist/scripts/demoAccounts.js --expire",
+    "demo:disable": "tsc && node dist/scripts/demoAccounts.js --disable",
+    "demo:rotate": "tsc && node dist/scripts/demoAccounts.js --rotate",
+    "admin:provision": "tsc && node dist/scripts/provisionAdmin.js",
     "walkthrough": "tsc && node dist/scripts/walkthrough.js"
   },
   "keywords": [],

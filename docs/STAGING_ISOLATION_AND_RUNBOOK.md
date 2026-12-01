@@ -148,3 +148,34 @@ Never disrupt production or shared customer traffic. Perform outage drills only 
    - Restore network access / restart the staging MongoDB service.
    - Poll `GET /api/ready` until it transitions from `503` to `200` (`checks.indexes === "ready"`, `checks.startup === "completed"`).
    - Verify document counts in `medifind_staging` match the pre-outage baseline (no failed-outage writes persisted) and normal reads/writes succeed.
+
+---
+
+## 6. Restricted Admin Access, Demo Credential Lifecycle & Secret Scanning
+
+### Restricted Administrator Access
+- Public registration (`POST /api/auth/register` and `POST /api/v1/auth/register`) strictly rejects `ADMIN` / `ADMINISTRATOR` roles (`403`).
+- All `/admin/*` and `/api/admin/*` routes enforce `requireAuth` and `requireAdminRole` (`401` if unauthenticated, `403` for `CUSTOMER` or `PHARMACY` roles).
+- Provision team administrators solely via `npm run admin:provision --prefix backend` using secret-manager credentials (`ADMIN_EMAIL`, `ADMIN_PASSWORD` >= 14 chars). Never share demo passwords with administrator accounts.
+
+### Demo Account Provisioning, Expiration, Disabling & Rotation
+- Demo accounts receive minimum required roles (`CUSTOMER`, `PHARMACY`), distinct per-account secrets via `DEMO_CUSTOMER_PASSWORD`, `DEMO_OWNER_PASSWORD`, and `DEMO_PENDING_OWNER_PASSWORD`, and an automatic `demoExpiresAt` TTL (`DEMO_ACCOUNT_TTL_HOURS`, default `72`).
+- Demo accounts (`isDemoData: true`, `demoSeedBatchId`, or `demo.*`) are unconditionally blocked from authenticating in `NODE_ENV=production` (`403 DEMO_ACCOUNT_FORBIDDEN`).
+- Before sharing or retiring staging, disable/expire/rotate unused demo accounts (which also increments `tokenVersion` to immediately revoke active JWTs):
+  ```bash
+  npm run demo:status --prefix backend
+  npm run demo:disable --prefix backend
+  npm run demo:expire --prefix backend
+  # Rotate via DEMO_NEW_PASSWORD in secret-manager/env:
+  npm run demo:rotate --prefix backend -- --email=demo.owner@medifind.example
+  ```
+
+### Automated Secret Scanning
+- Run `npm run secret:scan` (at repo root) before commits/deploys; `.githooks/pre-commit` and `.github/workflows/secret-scan.yml` scan staged/tracked files for credentials, URIs, tokens, and legacy default secrets.
+- Activate the local pre-commit hook once with `npm run hooks:install` (also runs automatically on `npm install` via `prepare`).
+
+### Coordinated Git History Cleanup (Repository Owner Only)
+If legacy demo passwords or development JWT strings in earlier commits must be purged from shared Git history:
+1. Coordinate a freeze window with all collaborators and take a mirror backup of the repository.
+2. Create an untracked local `replacements.txt` file outside the repository mapping each retired string (`<old_string>==>[REDACTED_LEGACY_CREDENTIAL]`) and run `git filter-repo --replace-text replacements.txt`.
+3. Force-push rewritten branches with collaborator re-cloning, then shred/delete `replacements.txt` and ensure all affected secrets remain rotated/blocklisted.

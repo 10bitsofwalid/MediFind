@@ -1,11 +1,19 @@
 // backend/src/config/env.ts
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config({ quiet: true } as any);
 
 export const DEV_DEFAULT_MONGO_URI = 'mongodb://127.0.0.1:27017/medifind';
-export const DEV_DEFAULT_JWT_SECRET = 'medifind_jwt_secret_dev_key_2026';
-export const APP_DEFAULT_JWT_SECRET = 'fallback_development_secret_medifind_2026';
+
+let ephemeralDevJwtSecret: string | null = null;
+
+function getEphemeralDevJwtSecret(): string {
+  if (!ephemeralDevJwtSecret) {
+    ephemeralDevJwtSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevJwtSecret;
+}
 
 export const DEFAULT_DEV_CORS_ORIGINS = [
   'http://localhost:5173',
@@ -46,6 +54,9 @@ const KNOWN_INSECURE_SECRETS = new Set([
   'change_me',
   'secret',
   'dev_secret',
+  'jwt_secret',
+  'staging_secret',
+  'test_secret',
 ]);
 
 export class EnvironmentValidationError extends Error {
@@ -79,14 +90,24 @@ export interface ValidatedEnvironmentConfig {
 }
 
 /**
- * Redacts MongoDB connection strings, embedded credentials, and bearer tokens from text.
+ * Redacts MongoDB connection strings, embedded credentials, active JWT secrets, and bearer tokens from text.
  */
 export function sanitizeConnectionError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  return raw
+  let sanitized = raw
     .replace(/mongodb(\+srv)?:\/\/[^\s'"]+/gi, '[REDACTED_MONGODB_URI]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED_TOKEN]')
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[REDACTED_JWT]')
     .replace(/(password|pwd|pass|secret|token)\s*[:=]\s*[^\s,;'"&]+/gi, '$1=[REDACTED]');
+
+  const activeSecret = (process.env.JWT_SECRET || '').trim();
+  if (activeSecret.length >= 8 && sanitized.includes(activeSecret)) {
+    sanitized = sanitized.split(activeSecret).join('[REDACTED_SECRET]');
+  }
+  if (ephemeralDevJwtSecret && sanitized.includes(ephemeralDevJwtSecret)) {
+    sanitized = sanitized.split(ephemeralDevJwtSecret).join('[REDACTED_SECRET]');
+  }
+  return sanitized;
 }
 
 /**
@@ -211,7 +232,9 @@ export function assertStrongJwtSecret(
     lower.includes('placeholder') ||
     lower.includes('changeme') ||
     lower.includes('your_development') ||
-    lower.includes('dev_key')
+    lower.includes('dev_key') ||
+    lower.includes('fallback_') ||
+    lower.includes('example_secret')
   ) {
     throw new EnvironmentValidationError(
       'INSECURE_JWT_SECRET',
@@ -226,7 +249,7 @@ export function assertStrongJwtSecret(
     );
   }
 
-  if (new Set(trimmed).size < 8) {
+  if (new Set(trimmed).size < 10) {
     throw new EnvironmentValidationError(
       'WEAK_JWT_SECRET',
       `[Security Fatal] JWT_SECRET has insufficient entropy in ${nodeEnv} environment.`
@@ -239,6 +262,16 @@ export function assertStrongJwtSecret(
       throw new EnvironmentValidationError(
         'JWT_SECRET_REUSE',
         '[Security Fatal] Staging JWT_SECRET must not reuse the production JWT_SECRET.'
+      );
+    }
+  }
+
+  if (nodeEnv === 'production') {
+    const stagingJwtSecret = (env.STAGING_JWT_SECRET || '').trim();
+    if (stagingJwtSecret && stagingJwtSecret === trimmed) {
+      throw new EnvironmentValidationError(
+        'JWT_SECRET_REUSE',
+        '[Security Fatal] Production JWT_SECRET must not reuse the staging JWT_SECRET.'
       );
     }
   }
@@ -465,9 +498,9 @@ export function validateEnvironment(
 
   const mongoUri = (env.MONGODB_URI || '').trim() || DEV_DEFAULT_MONGO_URI;
   const databaseName = parseMongoDatabaseName(mongoUri) || 'medifind';
-  const jwtSecret = (env.JWT_SECRET || '').trim() || DEV_DEFAULT_JWT_SECRET;
   const allowSyntheticFallback =
     (env.DISABLE_SYNTHETIC_FALLBACK || '').trim().toLowerCase() !== 'true';
+  const jwtSecret = getJwtSecret(env);
 
   return {
     port,
@@ -482,18 +515,30 @@ export function validateEnvironment(
 }
 
 /**
- * Resolves the JWT secret for signing and verifying tokens.
- * In fail-closed environments (staging/production), refuses missing or weak defaults.
+ * Resolves allowed CORS origins for the active environment.
+ * Fail-closed environments default to [] (deny cross-origin) when CORS_ORIGIN is unset.
  */
-export function getJwtSecret(
-  env: NodeJS.ProcessEnv = process.env,
-  devFallback: string = DEV_DEFAULT_JWT_SECRET
-): string {
+export function getCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  const envCors = env.CORS_ORIGIN
+    ? env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    : [];
+  if (isFailClosedEnvironment(env)) {
+    return envCors;
+  }
+  return envCors.length > 0 ? envCors : DEFAULT_DEV_CORS_ORIGINS;
+}
+
+/**
+ * Resolves the JWT secret for signing and verifying tokens.
+ * In fail-closed environments (staging/production), refuses missing, weak, or hardcoded defaults.
+ * In isolated local development/test only, falls back to an ephemeral per-process random secret if unset.
+ */
+export function getJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
   const nodeEnv = normalizeNodeEnv(env.NODE_ENV);
-  if (nodeEnv === 'staging' || nodeEnv === 'production') {
+  if (isFailClosedEnvironment(env)) {
     return assertStrongJwtSecret(env.JWT_SECRET, nodeEnv, env);
   }
-  return (env.JWT_SECRET || '').trim() || devFallback;
+  return (env.JWT_SECRET || '').trim() || getEphemeralDevJwtSecret();
 }
 
 const initialNodeEnv = normalizeNodeEnv(process.env.NODE_ENV);
@@ -502,9 +547,13 @@ export const ENV = {
   PORT: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
   NODE_ENV: initialNodeEnv,
   MONGODB_URI: (process.env.MONGODB_URI || '').trim() || DEV_DEFAULT_MONGO_URI,
-  JWT_SECRET: (process.env.JWT_SECRET || '').trim() || APP_DEFAULT_JWT_SECRET,
+  get JWT_SECRET(): string {
+    return getJwtSecret(process.env);
+  },
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
-  CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  get CORS_ORIGIN(): string[] {
+    return getCorsOrigins(process.env);
+  },
   STALE_HOURS_THRESHOLD: process.env.STALE_HOURS_THRESHOLD
     ? parseInt(process.env.STALE_HOURS_THRESHOLD, 10)
     : 24,

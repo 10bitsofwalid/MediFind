@@ -3,6 +3,8 @@ import bcrypt from 'bcrypt';
 import { User, UserRole } from '../models/User';
 import { signToken } from '../utils/jwt';
 import { assertDatabaseAvailable } from '../config/database';
+import { normalizeNodeEnv } from '../config/env';
+import { assertUserCanAuthenticate, isDemoAccount } from '../utils/accountSecurity';
 
 export interface RegisterDTO {
   email: string;
@@ -33,9 +35,28 @@ export class AuthService {
     assertDatabaseAvailable();
     const emailNormalized = data.email.trim().toLowerCase();
 
-    // Prevent public admin creation
-    if (data.role === 'admin') {
+    // Prevent public admin creation regardless of case or alias
+    const rawRole = typeof data.role === 'string'
+      ? data.role.trim().toUpperCase().replace(/[\s-]+/g, '_')
+      : '';
+    if (
+      rawRole === 'ADMIN' ||
+      rawRole === 'ADMINISTRATOR' ||
+      rawRole === 'SUPER_ADMIN' ||
+      rawRole === 'SUPERADMIN'
+    ) {
       const err = new Error('Public registration for admin role is prohibited.');
+      (err as unknown as { status: number }).status = 403;
+      throw err;
+    }
+
+    let safeRole: UserRole = 'customer';
+    if (!rawRole || rawRole === 'CUSTOMER' || rawRole === 'PATIENT') {
+      safeRole = rawRole === 'CUSTOMER' ? 'CUSTOMER' : 'customer';
+    } else if (rawRole === 'PHARMACY' || rawRole === 'PHARMACY_OWNER' || rawRole === 'OWNER') {
+      safeRole = rawRole === 'PHARMACY' ? 'PHARMACY' : 'pharmacy_owner';
+    } else {
+      const err = new Error('Public registration for this role is prohibited.');
       (err as unknown as { status: number }).status = 403;
       throw err;
     }
@@ -61,8 +82,10 @@ export class AuthService {
       passwordHash,
       name: data.name.trim(),
       phone: data.phone?.trim(),
-      role: data.role || 'customer',
+      role: safeRole,
       status: 'active',
+      isDemoData: false,
+      tokenVersion: 0,
     });
 
     await user.save();
@@ -71,6 +94,8 @@ export class AuthService {
       userId: user._id.toString(),
       email: user.email,
       role: user.role,
+      isDemo: false,
+      tokenVersion: 0,
     });
 
     return {
@@ -96,12 +121,6 @@ export class AuthService {
       throw err;
     }
 
-    if (user.status === 'blocked') {
-      const err = new Error('Your account has been suspended. Please contact support.');
-      (err as unknown as { status: number }).status = 403;
-      throw err;
-    }
-
     const passwordHash = user.passwordHash || user.password || '';
     const isMatch = await bcrypt.compare(data.password, passwordHash);
     if (!isMatch) {
@@ -110,10 +129,14 @@ export class AuthService {
       throw err;
     }
 
+    assertUserCanAuthenticate(user, normalizeNodeEnv(process.env.NODE_ENV));
+
     const token = signToken({
       userId: user._id.toString(),
       email: user.email,
       role: user.role,
+      isDemo: isDemoAccount(user),
+      tokenVersion: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
     });
 
     return {

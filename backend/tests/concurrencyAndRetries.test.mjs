@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import server from '../dist/server.js';
+import { getJwtSecret } from '../dist/config/env.js';
 import { createTestClient } from './testClient.mjs';
 import {
   clearInMemoryPharmacyStore,
@@ -25,7 +26,7 @@ const clearIdempotencyCache = idempotency.clearIdempotencyCache || idempotency.c
 const app = server.default || server;
 const request = createTestClient(app);
 
-const JWT_SECRET = process.env.JWT_SECRET || 'medifind_jwt_secret_dev_key_2026';
+const JWT_SECRET = getJwtSecret();
 
 function validToken(userId = 'owner_usr_concurrency_01', role = 'PHARMACY') {
   return jwt.sign(

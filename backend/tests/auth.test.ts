@@ -2,7 +2,6 @@
 import request from 'supertest';
 import { app } from '../src/app';
 import { User } from '../src/models/User';
-import { authService } from '../src/services/authService';
 import bcrypt from 'bcrypt';
 
 describe('Phase 3: Customer Authentication & Session Lifecycle', () => {
@@ -10,19 +9,21 @@ describe('Phase 3: Customer Authentication & Session Lifecycle', () => {
     jest.restoreAllMocks();
   });
 
-  it('rejects public registration for admin role with 403', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'admin@medifind.com',
-        password: 'Password123!',
-        name: 'Hacker Admin',
-        role: 'admin',
-      });
+  it('rejects public registration for admin role across case and alias variants with 403', async () => {
+    for (const roleVariant of ['admin', 'ADMIN', 'Administrator', 'SUPER_ADMIN']) {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email: `admin.${roleVariant.toLowerCase()}@medifind.com`,
+          password: 'Password123!',
+          name: 'Hacker Admin',
+          role: roleVariant,
+        });
 
-    expect(res.status).toBe(403);
-    expect(res.body.success).toBe(false);
-    expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    }
   });
 
   it('rejects registration with short password with 400', async () => {
