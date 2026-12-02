@@ -36,6 +36,11 @@ const RULES = [
     allowInTestsAndExamples: true,
   },
   {
+    id: 'MONGODB_ATLAS_CREDENTIALED_URI',
+    message: 'Credentialed *.mongodb.net Atlas URI detected (use *.example.net in tests or <placeholders> in examples).',
+    regex: /mongodb(?:\+srv)?:\/\/[^/\s'"<>]+:[^@\s'"<>]+@[^\s'"<>]*\.mongodb\.net\b/i,
+  },
+  {
     id: 'PRIVATE_KEY_MATERIAL',
     message: 'Private key header detected.',
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,

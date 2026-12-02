@@ -19,7 +19,7 @@ describe('Seed & Demo Reset Safeguards (Unit)', () => {
     ).toBe('medifind_demo_test');
     expect(
       parseMongoDatabaseName(
-        'mongodb+srv://demo:pass%40word@cluster0.example.mongodb.net/medifind_staging_demo?retryWrites=true'
+        'mongodb+srv://demo:pass%40word@cluster0.example.net/medifind_staging_demo?retryWrites=true'
       )
     ).toBe('medifind_staging_demo');
 
@@ -103,10 +103,10 @@ describe('Seed & Demo Reset Safeguards (Unit)', () => {
 
   test('sanitizeConnectionError redacts MongoDB URIs and credentials', () => {
     const sanitized = sanitizeConnectionError(
-      new Error('connect ECONNREFUSED mongodb+srv://admin:SuperSecret@cluster0.mongodb.net/medifind')
+      new Error('connect ECONNREFUSED mongodb+srv://demo_user:test_pass_99@cluster0.example.net/medifind')
     );
-    expect(sanitized).not.toContain('SuperSecret');
-    expect(sanitized).not.toContain('cluster0.mongodb.net');
+    expect(sanitized).not.toContain('test_pass_99');
+    expect(sanitized).not.toContain('cluster0.example.net');
     expect(sanitized).toContain('[REDACTED_MONGODB_URI]');
   });
 
