@@ -344,15 +344,20 @@ export async function searchNearbyAvailability(
   const queryTrimmed = (params.query || '').trim();
   const medicineIdParam = (params.medicineId || '').trim();
 
-  // 1. Resolve medicine from catalogue
+  // 1. Resolve medicine(s) from catalogue
   let medicine: MedicineType | null = null;
+  let matchingMedicineIds: string[] = [];
   if (medicineIdParam) {
     medicine = await findMedicineById(medicineIdParam);
+    if (medicine) {
+      matchingMedicineIds = [String(medicine.id || (medicine as any)._id)];
+    }
   }
   if (!medicine && queryTrimmed) {
-    const candidates = await searchCatalogue(queryTrimmed, undefined, 5);
+    const candidates = await searchCatalogue(queryTrimmed, undefined, 20);
     if (candidates.length > 0) {
       medicine = candidates[0];
+      matchingMedicineIds = candidates.map((c) => String(c.id || (c as any)._id));
     }
   }
 
@@ -374,19 +379,22 @@ export async function searchNearbyAvailability(
   let allStocks: any[] = [];
   if (isConnected()) {
     const stockQuery: Record<string, unknown> = {};
-    if (medicine) {
-      const medId = medicine.id || (medicine as any)._id;
-      stockQuery.$or = [
-        { medicineId: medId },
-        ...(Types.ObjectId.isValid(String(medId)) ? [{ medicineId: new Types.ObjectId(String(medId)) }] : []),
-      ];
+    if (matchingMedicineIds.length > 0) {
+      const orClauses: Record<string, unknown>[] = [];
+      for (const medId of matchingMedicineIds) {
+        orClauses.push({ medicineId: medId });
+        if (Types.ObjectId.isValid(medId)) {
+          orClauses.push({ medicineId: new Types.ObjectId(medId) });
+        }
+      }
+      stockQuery.$or = orClauses;
     }
     allStocks = await Stock.find(stockQuery).lean();
   } else {
     allStocks = getAllInMemoryStocks();
-    if (medicine) {
-      const medId = String(medicine.id || (medicine as any)._id);
-      allStocks = allStocks.filter((s: any) => String(s.medicineId) === medId);
+    if (matchingMedicineIds.length > 0) {
+      const medIdSet = new Set(matchingMedicineIds);
+      allStocks = allStocks.filter((s: any) => medIdSet.has(String(s.medicineId)));
     }
   }
 

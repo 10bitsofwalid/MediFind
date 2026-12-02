@@ -115,6 +115,7 @@ export const Navbar: React.FC = () => {
           { to: '/', label: 'Find Medicine', icon: Search },
           { to: '/search', label: 'Search Stock', icon: Search },
           { to: '/medicine', label: 'Medicine Details', icon: Pill },
+          { to: '/profile', label: 'My Profile', icon: UserCheck },
         ];
       }
       return [

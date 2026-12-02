@@ -7,6 +7,7 @@ import { findPharmacyByOwner } from './pharmacyService';
 import {
   syntheticMedicines,
   syntheticStockItems,
+  syntheticAdditionalStockItems,
   syntheticStockHistory,
 } from '../fixtures/syntheticFixtures';
 import {
@@ -112,7 +113,7 @@ function ensureSyntheticFixtures(): void {
   }
 
   // 2. Stock items
-  for (const item of syntheticStockItems) {
+  for (const item of [...syntheticStockItems, ...syntheticAdditionalStockItems]) {
     const stockId = String(item.stockId);
     if (!inMemoryStocks.has(stockId)) {
       inMemoryStocks.set(stockId, {

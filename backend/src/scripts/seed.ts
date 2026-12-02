@@ -12,6 +12,8 @@ import { StockHistory } from '../models/StockHistory';
 import { SystemSetting } from '../models/SystemSetting';
 import {
   SYNTHETIC_DATASET_MANIFEST,
+  syntheticAdditionalStockItems,
+  syntheticAdditionalVerifiedPharmacies,
   syntheticDemoAccountProfiles,
   syntheticMedicines,
   syntheticPendingPharmacyApplicationPayload,
@@ -591,6 +593,104 @@ async function seedDemoFixtures(
       } else {
         summary.stockHistoryExisting += 1;
       }
+    }
+  }
+
+  // 7b. Seed Additional Verified Dhaka Demo Pharmacies & their Stock Items
+  const extraPharmacyIdMap = new Map<string, Types.ObjectId | string>();
+  for (const extra of syntheticAdditionalVerifiedPharmacies) {
+    const extraLic = (extra.licenseNo || '').toUpperCase();
+    let extraDoc = await Pharmacy.findOne({ normalizedLicenseNo: extraLic });
+    if (!extraDoc) {
+      extraDoc = await Pharmacy.create({
+        ownerId: Types.ObjectId.isValid(String(extra.ownerId))
+          ? new Types.ObjectId(String(extra.ownerId))
+          : ownerUser?._id,
+        name: extra.name,
+        ownerName: extra.ownerName,
+        phone: extra.phone,
+        email: extra.email,
+        address: extra.address,
+        streetAddress: extra.streetAddress,
+        city: extra.city,
+        area: extra.area,
+        postalCode: extra.postalCode,
+        formattedAddress: extra.formattedAddress,
+        licenseNo: extra.licenseNo,
+        normalizedLicenseNo: extraLic,
+        issuingAuthority: extra.issuingAuthority,
+        licenseExpiryDate: extra.licenseExpiryDate,
+        licenseType: extra.licenseType,
+        location: extra.location,
+        latitude: extra.latitude,
+        longitude: extra.longitude,
+        openingHours: extra.openingHours,
+        structuredHours: extra.structuredHours,
+        status: 'verified',
+        verificationReason: extra.verificationReason,
+        decisionReason: extra.decisionReason,
+        isSynthetic: true,
+        isDemoData: true,
+        demoSeedBatchId: batchId,
+        seedVersion,
+        createdAt: now,
+        updatedAt: now,
+      });
+      summary.pharmaciesCreated += 1;
+    } else if (extraDoc.isDemoData === true || extraDoc.isSynthetic === true) {
+      await Pharmacy.updateOne(
+        { _id: extraDoc._id },
+        { $set: { isSynthetic: true, isDemoData: true, demoSeedBatchId: batchId, seedVersion } }
+      );
+    }
+    extraPharmacyIdMap.set(String(extra._id), extraDoc._id);
+  }
+
+  for (const item of syntheticAdditionalStockItems) {
+    const targetPharmacyId = extraPharmacyIdMap.get(String(item.pharmacyId));
+    if (!targetPharmacyId) continue;
+    const existingExtraStock = await Stock.findOne({
+      pharmacyId: targetPharmacyId,
+      medicineId: item.medicineId,
+    });
+    if (!existingExtraStock) {
+      await Stock.create({
+        stockId: item.stockId,
+        pharmacyId: targetPharmacyId,
+        medicineId: item.medicineId,
+        status: item.status,
+        stockStatus: item.status,
+        quantity: item.quantity,
+        price: item.price,
+        notes: item.notes,
+        updatedBy: ownerUser?._id ?? null,
+        updatedByName: ownerProfile.name,
+        updatedAt: new Date(item.updatedAt),
+        isSynthetic: true,
+        isDemoData: true,
+        demoSeedBatchId: batchId,
+        seedVersion,
+      });
+      summary.stockUpserted += 1;
+    } else if (existingExtraStock.isDemoData === true || existingExtraStock.isSynthetic === true) {
+      await Stock.updateOne(
+        { _id: existingExtraStock._id },
+        {
+          $set: {
+            status: item.status,
+            stockStatus: item.status,
+            quantity: item.quantity,
+            price: item.price,
+            notes: item.notes,
+            updatedAt: new Date(item.updatedAt),
+            isSynthetic: true,
+            isDemoData: true,
+            demoSeedBatchId: batchId,
+            seedVersion,
+          },
+        }
+      );
+      summary.stockUpserted += 1;
     }
   }
 

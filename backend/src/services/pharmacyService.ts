@@ -4,6 +4,7 @@ import { Pharmacy } from '../models/Pharmacy';
 import { findApplicationByOwner } from './pharmacyApplicationService';
 import {
   syntheticVerifiedPharmacy,
+  syntheticAdditionalVerifiedPharmacies,
   syntheticSuspendedPharmacy,
 } from '../fixtures/syntheticFixtures';
 import {
@@ -54,6 +55,15 @@ function ensureSyntheticFixtures(): void {
     inMemoryPharmacies.set(verifiedId, {
       ...JSON.parse(JSON.stringify(syntheticVerifiedPharmacy)),
     });
+  }
+
+  for (const extraPharmacy of syntheticAdditionalVerifiedPharmacies) {
+    const extraId = String(extraPharmacy._id);
+    if (!inMemoryPharmacies.has(extraId)) {
+      inMemoryPharmacies.set(extraId, {
+        ...JSON.parse(JSON.stringify(extraPharmacy)),
+      });
+    }
   }
 
   const suspendedId = String(syntheticSuspendedPharmacy._id);
