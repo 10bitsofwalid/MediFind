@@ -3,6 +3,7 @@ import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import type { StockStatus } from '../types/pharmacy';
 
 export interface IStockHistory extends Document {
+  historyId?: string | null;
   stockId?: Types.ObjectId | string | null;
   pharmacyId: Types.ObjectId | string;
   medicineId: Types.ObjectId | string;
@@ -12,11 +13,20 @@ export interface IStockHistory extends Document {
   newQuantity?: number | null;
   changedBy?: Types.ObjectId | string | null;
   changedByName?: string | null;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   changedAt: Date;
 }
 
 export const StockHistorySchema = new Schema<IStockHistory>(
   {
+    historyId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     stockId: {
       type: Schema.Types.Mixed,
       ref: 'Stock',
@@ -64,6 +74,24 @@ export const StockHistorySchema = new Schema<IStockHistory>(
       type: Date,
       default: Date.now,
       required: true,
+    },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
+      type: String,
+      trim: true,
+      default: null,
     },
   },
   {

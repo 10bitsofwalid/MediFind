@@ -1,6 +1,6 @@
 // frontend/src/features/customer/components/CustomerSearchBar.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, Navigation, ArrowRight, X } from 'lucide-react';
+import { Search, MapPin, Navigation, ArrowRight, X, ShieldCheck } from 'lucide-react';
 import { MedicineSuggestions } from './MedicineSuggestions';
 import { medicineCatalogueService, type MedicineCatalogueItem } from '../services/medicineCatalogueService';
 
@@ -43,10 +43,12 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
   const [suggestions, setSuggestions] = useState<MedicineCatalogueItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearchingSuggestions, setIsSearchingSuggestions] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const suggestionReqSeqRef = useRef<number>(0);
 
-  // Debounced suggestion fetching without synchronous setState inside effect
+  // Debounced suggestion fetching with stale-response guard
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
@@ -54,20 +56,27 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
     }
 
     let active = true;
+    const reqSeq = ++suggestionReqSeqRef.current;
     const timer = setTimeout(async () => {
       setIsSearchingSuggestions(true);
       try {
         const matches = await medicineCatalogueService.searchSuggestions(trimmed);
-        if (active) {
+        if (active && reqSeq === suggestionReqSeqRef.current) {
           setSuggestions(matches);
+          setHighlightedIndex(-1);
           setShowSuggestions(matches.length > 0);
         }
       } catch {
-        if (active) setSuggestions([]);
+        if (active && reqSeq === suggestionReqSeqRef.current) {
+          setSuggestions([]);
+          setHighlightedIndex(-1);
+        }
       } finally {
-        if (active) setIsSearchingSuggestions(false);
+        if (active && reqSeq === suggestionReqSeqRef.current) {
+          setIsSearchingSuggestions(false);
+        }
       }
-    }, 200);
+    }, 180);
 
     return () => {
       active = false;
@@ -112,31 +121,42 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
     setArea('Current Location (GPS)');
   };
 
+  const isDropdownOpen = showSuggestions && query.trim().length >= 2;
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!isDropdownOpen || suggestions.length === 0) {
+      if (e.key === 'Escape') {
+        setShowSuggestions(false);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === 'Enter' && highlightedIndex >= 0 && suggestions[highlightedIndex]) {
+      e.preventDefault();
+      handleSelectSuggestion(suggestions[highlightedIndex]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setShowSuggestions(false);
+      setHighlightedIndex(-1);
+    }
+  };
+
   return (
     <form
       onSubmit={handleSubmit}
       role="search"
       aria-label="Search medicine and pharmacy availability"
-      style={{
-        backgroundColor: 'var(--color-surface-panel)',
-        borderRadius: 'var(--radius-xl)',
-        border: '1px solid var(--color-border-default)',
-        padding: compact ? '12px' : '20px',
-        boxShadow: 'var(--shadow-md)',
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
+      className={`search-bar-form${compact ? ' search-bar-form--compact' : ''}`}
     >
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(220px, 1fr)) minmax(130px, auto)',
-          gap: '12px',
-          alignItems: 'end',
-        }}
-      >
+      <div className={`search-bar-grid${compact ? ' search-bar-grid--compact' : ''}`}>
         {/* Medicine Name / Generic Input with Suggestions Dropdown */}
-        <div ref={containerRef} style={{ position: 'relative' }}>
+        <div ref={containerRef} style={{ position: 'relative', minWidth: 0 }}>
           <label
             htmlFor="medicine-search-input"
             style={{
@@ -170,8 +190,10 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
+                setHighlightedIndex(-1);
                 if (validationError) setValidationError(null);
               }}
+              onKeyDown={handleInputKeyDown}
               onFocus={() => {
                 if (suggestions.length > 0 && query.trim().length >= 2) {
                   setShowSuggestions(true);
@@ -182,16 +204,16 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               aria-invalid={!!validationError}
               aria-describedby={validationError ? 'search-validation-error' : undefined}
               aria-autocomplete="list"
-              aria-expanded={showSuggestions && query.trim().length >= 2}
+              aria-expanded={isDropdownOpen}
+              aria-activedescendant={
+                isDropdownOpen && highlightedIndex >= 0 && suggestions[highlightedIndex]
+                  ? `med-suggestion-${suggestions[highlightedIndex].id}`
+                  : undefined
+              }
+              className={`medifind-input${validationError ? ' is-invalid' : ''}`}
               style={{
-                width: '100%',
-                padding: '12px 34px 12px 38px',
-                borderRadius: 'var(--radius-md)',
-                border: validationError ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                fontSize: '14px',
-                color: 'var(--color-text-primary)',
+                padding: '10px 40px 10px 38px',
                 backgroundColor: 'var(--color-surface-canvas)',
-                boxSizing: 'border-box',
               }}
             />
             {query.length > 0 && (
@@ -200,18 +222,24 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
                 onClick={() => {
                   setQuery('');
                   setSuggestions([]);
+                  setHighlightedIndex(-1);
                   setShowSuggestions(false);
                 }}
                 style={{
                   position: 'absolute',
-                  right: '10px',
+                  right: '4px',
                   top: '50%',
                   transform: 'translateY(-50%)',
                   background: 'none',
                   border: 'none',
                   color: 'var(--color-text-secondary)',
                   cursor: 'pointer',
-                  padding: '2px',
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: 'var(--radius-full)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
                 aria-label="Clear medicine search input"
               >
@@ -221,18 +249,20 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
           </div>
 
           {/* Autocomplete Suggestions dropdown */}
-          {showSuggestions && query.trim().length >= 2 && (
+          {isDropdownOpen && (
             <MedicineSuggestions
               suggestions={suggestions}
               onSelect={handleSelectSuggestion}
               isLoading={isSearchingSuggestions}
+              highlightedIndex={highlightedIndex}
+              onHighlightChange={setHighlightedIndex}
             />
           )}
         </div>
 
         {/* Area / Location Fallback Input */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
             <label
               htmlFor="area-search-input"
               style={{
@@ -249,21 +279,22 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               type="button"
               onClick={handleUseCurrentLocation}
               style={{
-                background: 'none',
-                border: 'none',
+                backgroundColor: useLocation ? 'var(--color-action-subtle)' : 'transparent',
+                border: useLocation ? '1px solid rgba(23, 107, 135, 0.3)' : '1px solid transparent',
+                borderRadius: 'var(--radius-full)',
                 color: 'var(--color-action-primary)',
-                fontSize: '11px',
+                fontSize: '12px',
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px',
                 cursor: 'pointer',
-                padding: 0,
+                padding: '3px 9px',
               }}
               aria-label="Use current location via browser GPS"
             >
               <Navigation size={12} aria-hidden="true" />
-              <span>Use current location</span>
+              <span>{useLocation ? 'Using GPS location' : 'Use current location'}</span>
             </button>
           </div>
           <div style={{ position: 'relative' }}>
@@ -288,15 +319,10 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
                 setUseLocation(false);
               }}
               placeholder="e.g. Dhanmondi, Dhaka"
+              className="medifind-input"
               style={{
-                width: '100%',
-                padding: '12px 14px 12px 38px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border-default)',
-                fontSize: '14px',
-                color: 'var(--color-text-primary)',
+                padding: '10px 14px 10px 38px',
                 backgroundColor: 'var(--color-surface-canvas)',
-                boxSizing: 'border-box',
               }}
             />
           </div>
@@ -311,7 +337,7 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
             style={{
               width: '100%',
               minHeight: '44px',
-              padding: '12px 20px',
+              padding: '10px 20px',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -324,6 +350,9 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
             }}
             aria-label="Search nearby pharmacies reporting this medicine"
           >
+            {isLoading ? (
+              <span className="spinner-small" aria-hidden="true" />
+            ) : null}
             <span>{isLoading ? 'Searching...' : 'Search nearby'}</span>
             {!isLoading && <ArrowRight size={16} aria-hidden="true" />}
           </button>
@@ -350,7 +379,7 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
         style={{
           marginTop: '12px',
           paddingTop: '10px',
-          borderTop: '1px solid var(--color-border-default)',
+          borderTop: '1px solid #e7edf2',
           fontSize: '12px',
           color: 'var(--color-text-secondary)',
           display: 'flex',
@@ -360,11 +389,9 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
           gap: '8px',
         }}
       >
-        <span>
-          Browsing is available without an account. Sign in is only required to reserve or set an alert.
-        </span>
-        <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-          Mobile-first &bull; 360px optimized
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <ShieldCheck size={14} color="var(--color-action-primary)" aria-hidden="true" />
+          <span>Browsing is open to everyone without an account. Sign in only when reserving or setting a restock alert.</span>
         </span>
       </div>
     </form>

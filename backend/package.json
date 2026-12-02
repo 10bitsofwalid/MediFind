@@ -7,9 +7,20 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/server.js",
-    "dev": "tsc && node dist/server.js",
-    "test": "node --test tests/*.test.mjs",
-    "lint": "tsc --noEmit"
+    "dev": "nodemon --watch src --exec ts-node src/server.ts",
+    "dev:tsc": "tsc && node dist/server.js",
+    "test": "jest --runInBand",
+    "test:mjs": "node --test tests/*.test.mjs",
+    "lint": "tsc --noEmit",
+    "seed": "tsc && node dist/scripts/seed.js",
+    "seed:dry-run": "tsc && node dist/scripts/seed.js --reset --dry-run",
+    "seed:reset": "tsc && node dist/scripts/seed.js --reset",
+    "demo:status": "tsc && node dist/scripts/demoAccounts.js --status",
+    "demo:expire": "tsc && node dist/scripts/demoAccounts.js --expire",
+    "demo:disable": "tsc && node dist/scripts/demoAccounts.js --disable",
+    "demo:rotate": "tsc && node dist/scripts/demoAccounts.js --rotate",
+    "admin:provision": "tsc && node dist/scripts/provisionAdmin.js",
+    "walkthrough": "tsc && node dist/scripts/walkthrough.js"
   },
   "keywords": [],
   "author": "",
@@ -38,9 +49,11 @@
     "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.2.1",
     "jest": "^30.5.2",
+    "mongodb-memory-server": "^11.4.0",
     "nodemon": "^3.1.14",
     "supertest": "^7.3.1",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
-    "typescript": "^7.0.2"
+    "typescript": "^5.9.3"
   }
 }

@@ -10,7 +10,11 @@
     "lint": "npm run lint --prefix frontend && npm run lint --prefix backend",
     "test": "npm test --prefix frontend && npm test --prefix backend",
     "test:frontend": "npm test --prefix frontend",
-    "test:backend": "npm test --prefix backend"
+    "test:backend": "npm test --prefix backend",
+    "secret:scan": "node scripts/secret-scan.mjs",
+    "secret:scan:staged": "node scripts/secret-scan.mjs --staged",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || true"
   }
 }
 

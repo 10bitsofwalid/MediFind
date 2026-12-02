@@ -6,35 +6,21 @@ import { authService, AuthServiceError } from '../services/authService';
 import { SESSION_EXPIRED_EVENT } from '../services/api';
 import { isMockApiEnabled } from '../services/pharmacyService';
 import { AuthContext } from './AuthContext';
-
-const USER_TYPE_STORAGE_KEY = 'medifind_selected_user_type';
-
-function getStoredUserType(currentUser: User | null): Role | null {
-  if (currentUser?.role) {
-    sessionStorage.setItem(USER_TYPE_STORAGE_KEY, currentUser.role);
-    return currentUser.role;
-  }
-  try {
-    const saved = sessionStorage.getItem(USER_TYPE_STORAGE_KEY);
-    if (saved === 'CUSTOMER' || saved === 'PHARMACY' || saved === 'ADMIN') {
-      return saved;
-    }
-  } catch {
-    // sessionStorage unavailable
-  }
-  return null;
-}
+import {
+  USER_TYPE_STORAGE_KEY,
+  resolveInitialAuthState,
+} from './authSession';
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => authService.getCurrentUser());
-  const [token, setToken] = useState<string | null>(() => authService.getToken());
-  const [selectedUserType, setSelectedUserType] = useState<Role | null>(() =>
-    getStoredUserType(authService.getCurrentUser())
+  const initialState = resolveInitialAuthState(
+    typeof window !== 'undefined' ? window.location.pathname : '/'
   );
-  const [isWelcomeOpen, setIsWelcomeOpen] = useState<boolean>(() => {
-    const current = authService.getCurrentUser();
-    return !current && !getStoredUserType(current);
-  });
+  const [user, setUser] = useState<User | null>(initialState.user);
+  const [token, setToken] = useState<string | null>(initialState.token);
+  const [selectedUserType, setSelectedUserType] = useState<Role | null>(
+    initialState.selectedUserType
+  );
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState<boolean>(initialState.isWelcomeOpen);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Immediately clear React auth state whenever the API client detects an expired session (401)
@@ -67,12 +53,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           return;
         }
         setUser(serverUser);
-        setSelectedUserType(serverUser.role);
-        try {
-          sessionStorage.setItem(USER_TYPE_STORAGE_KEY, serverUser.role);
-        } catch {
-          // ignore storage failure
-        }
+        setSelectedUserType((prev) => {
+          if (!prev) return null;
+          try {
+            sessionStorage.setItem(USER_TYPE_STORAGE_KEY, serverUser.role);
+          } catch {
+            // ignore storage failure
+          }
+          return serverUser.role;
+        });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -109,7 +98,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const closeWelcomeModal = () => {
-    if (selectedUserType || user) {
+    if (selectedUserType) {
       setIsWelcomeOpen(false);
     }
   };

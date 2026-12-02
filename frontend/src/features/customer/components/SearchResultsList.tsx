@@ -2,7 +2,7 @@
 import React from 'react';
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
-import { ChevronRight, Phone, PhoneOff, Navigation, CheckCircle2, AlertTriangle, RefreshCw, SearchX, Bell } from 'lucide-react';
+import { ChevronRight, Phone, PhoneOff, Navigation, CheckCircle2, AlertTriangle, RefreshCw, SearchX, Bell, MapPin, Clock } from 'lucide-react';
 import { getDirectionsRoute, sanitizePhoneNumber } from '../utils/routingUtils';
 import type { NearbyPharmacyResult } from '../types';
 
@@ -14,6 +14,7 @@ interface SearchResultsListProps {
   onRetry: () => void;
   onSelectPharmacy?: (pharmacyId: string) => void;
   onCallPharmacy?: (phone: string) => void;
+  onDirections?: (pharmacy: NearbyPharmacyResult) => void;
   onSelectAlternative?: (altQuery: string) => void;
   onReportDiscrepancy?: (pharmacy: NearbyPharmacyResult) => void;
   onSubscribeAlert?: (medicineQuery: string) => void;
@@ -27,6 +28,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
   onRetry,
   onSelectPharmacy,
   onCallPharmacy,
+  onDirections,
   onSelectAlternative,
   onReportDiscrepancy,
   onSubscribeAlert,
@@ -287,46 +289,15 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
       {results.map((pharmacy) => (
         <article
           key={pharmacy.id}
-          className="card"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '16px 18px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
-            boxShadow: 'var(--shadow-sm)',
-            position: 'relative',
-          }}
+          className="card customer-result-card"
         >
-          {pharmacy.isDemoData && (
-            <span
-              style={{
-                position: 'absolute',
-                top: '12px',
-                right: '14px',
-                fontSize: '10px',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                color: 'var(--color-text-muted)',
-                backgroundColor: 'var(--color-surface-canvas)',
-                padding: '2px 8px',
-                borderRadius: 'var(--radius-full)',
-                border: '1px solid var(--color-border-default)',
-              }}
-            >
-              Demo Data
-            </span>
-          )}
-
           {/* Pharmacy Name, Verification Status, Distance & Hours */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
-            <div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 0, flex: '1 1 240px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <h3
                   style={{
-                    fontSize: '16px',
+                    fontSize: '16.5px',
                     fontWeight: 700,
                     color: 'var(--color-text-primary)',
                     margin: 0,
@@ -337,17 +308,7 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
 
                 {pharmacy.isVerified ? (
                   <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: 'var(--color-trust-primary, #0B6BCB)',
-                      backgroundColor: 'var(--color-trust-subtle, #EBF5FF)',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-full)',
-                    }}
+                    className="customer-trust-badge"
                     title="Verified licensed pharmacy"
                   >
                     <CheckCircle2 size={12} aria-hidden="true" />
@@ -355,17 +316,8 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                   </span>
                 ) : (
                   <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: 'var(--color-status-neutral, #475467)',
-                      backgroundColor: 'var(--color-status-neutral-bg, #F2F4F7)',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-full)',
-                    }}
+                    className="pharmacy-status-pill pharmacy-status-pill--neutral"
+                    style={{ padding: '2px 8px', fontSize: '11px' }}
                     title="Community submitted or unverified listing"
                   >
                     <span>Unverified</span>
@@ -373,45 +325,52 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 )}
               </div>
 
-              <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-                {pharmacy.address}
+              <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '5px', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                <MapPin size={13} color="var(--color-action-primary)" aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>{pharmacy.address}</span>
               </div>
 
               <div
                 style={{
-                  fontSize: '12px',
+                  fontSize: '12.5px',
                   color: 'var(--color-text-secondary)',
-                  marginTop: '4px',
+                  marginTop: '8px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
                   flexWrap: 'wrap',
                 }}
               >
-                <strong>{pharmacy.distanceKm} km away</strong>
-                <span>&bull;</span>
-                <span style={{ color: pharmacy.isOpen ? 'var(--color-status-available)' : 'var(--color-status-problem)' }}>
-                  {pharmacy.isOpen ? 'Open Now' : 'Closed'}
-                  {pharmacy.openingHoursText ? ` (${pharmacy.openingHoursText})` : ''}
+                <span className="customer-distance-pill">
+                  <span>{pharmacy.distanceKm} km away</span>
+                </span>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontWeight: 600,
+                    color: pharmacy.isOpen ? 'var(--color-status-available)' : 'var(--color-status-problem)',
+                  }}
+                >
+                  <Clock size={12} aria-hidden="true" />
+                  <span>
+                    {pharmacy.isOpen ? 'Open Now' : 'Closed'}
+                    {pharmacy.openingHoursText ? ` (${pharmacy.openingHoursText})` : ''}
+                  </span>
                 </span>
               </div>
             </div>
+
+            {pharmacy.isDemoData && (
+              <span className="pharmacy-pill-tag" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
+                Demo Data
+              </span>
+            )}
           </div>
 
           {/* Availability Status & Freshness Badge */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px',
-              padding: '8px 12px',
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border-default)',
-            }}
-          >
+          <div className="customer-status-strip">
             <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="md" />
             <FreshnessBadge updatedAt={pharmacy.updatedAt} isStale={pharmacy.isStale} />
           </div>
@@ -422,8 +381,8 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              paddingTop: '8px',
-              borderTop: '1px solid var(--color-border-default)',
+              paddingTop: '10px',
+              borderTop: '1px solid #e7edf2',
               flexWrap: 'wrap',
               gap: '8px',
             }}
@@ -433,18 +392,20 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 <button
                   type="button"
                   onClick={() => onCallPharmacy?.(sanitizePhoneNumber(pharmacy.phone)!)}
+                  className="btn-secondary touch-target-btn"
                   style={{
-                    backgroundColor: 'transparent',
+                    backgroundColor: 'var(--color-surface-panel)',
                     border: '1px solid var(--color-border-default)',
                     borderRadius: 'var(--radius-md)',
                     color: 'var(--color-action-primary)',
-                    fontSize: '12px',
+                    fontSize: '12.5px',
                     fontWeight: 600,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
                     cursor: 'pointer',
-                    padding: '6px 10px',
+                    padding: '8px 13px',
+                    minHeight: '40px',
                   }}
                   aria-label={`Call ${pharmacy.pharmacyName} at ${pharmacy.phone}`}
                 >
@@ -457,11 +418,11 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
-                    fontSize: '11px',
-                    color: 'var(--color-text-muted)',
-                    padding: '4px 8px',
+                    fontSize: '11.5px',
+                    color: 'var(--color-text-secondary)',
+                    padding: '6px 10px',
                     borderRadius: 'var(--radius-sm)',
-                    backgroundColor: 'var(--color-surface-canvas)',
+                    backgroundColor: '#f8fafc',
                     border: '1px dashed var(--color-border-default)',
                   }}
                   title="No direct phone number reported"
@@ -471,56 +432,66 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 </span>
               )}
 
-              {/* Get Directions link */}
-              <a
-                href={
-                  getDirectionsRoute({
-                    latitude: pharmacy.latitude,
-                    longitude: pharmacy.longitude,
-                    address: pharmacy.address,
-                    pharmacyName: pharmacy.pharmacyName,
-                  }).url
-                }
-                target="_blank"
-                rel="noopener noreferrer"
+              {/* Get Directions button: opens interactive map right here */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDirections) {
+                    onDirections(pharmacy);
+                  } else {
+                    const route = getDirectionsRoute({
+                      latitude: pharmacy.latitude,
+                      longitude: pharmacy.longitude,
+                      address: pharmacy.address,
+                      pharmacyName: pharmacy.pharmacyName,
+                    });
+                    window.open(route.url, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+                className="btn-secondary touch-target-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '12px',
+                  gap: '5px',
+                  fontSize: '12.5px',
                   fontWeight: 600,
                   color: 'var(--color-text-secondary)',
-                  textDecoration: 'none',
-                  padding: '6px 10px',
+                  padding: '8px 13px',
+                  minHeight: '40px',
                   borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
+                  backgroundColor: 'var(--color-surface-panel)',
+                  cursor: 'pointer',
                 }}
                 aria-label={`Get directions to ${pharmacy.pharmacyName}`}
               >
                 <Navigation size={13} aria-hidden="true" />
                 <span>Directions</span>
-              </a>
+              </button>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => onSelectPharmacy?.(pharmacy.pharmacyId)}
-                className="btn-secondary"
+                className="btn-secondary touch-target-btn"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  padding: '6px 12px',
+                  gap: '5px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  padding: '8px 14px',
+                  minHeight: '40px',
                   borderRadius: 'var(--radius-md)',
+                  border: '1px solid rgba(23, 107, 135, 0.3)',
+                  backgroundColor: 'var(--color-action-subtle)',
+                  color: 'var(--color-action-primary)',
                   cursor: 'pointer',
                 }}
-                aria-label={`View pharmacy and medicine details for ${pharmacy.pharmacyName}`}
+                aria-label={`Reserve for pickup at ${pharmacy.pharmacyName}`}
               >
-                <span>View details</span>
+                <span>Reserve for pickup</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </button>
 
@@ -532,11 +503,11 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
-                    fontSize: '11px',
-                    color: 'var(--color-text-muted)',
+                    fontSize: '12px',
+                    color: 'var(--color-text-secondary)',
                     background: 'none',
                     border: 'none',
-                    padding: '4px 6px',
+                    padding: '6px 8px',
                     cursor: 'pointer',
                     textDecoration: 'underline',
                   }}

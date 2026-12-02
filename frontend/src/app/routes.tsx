@@ -1,6 +1,6 @@
 // src/app/routes.tsx
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useAuth } from './useAuth';
@@ -77,14 +77,19 @@ const RouteLoading: React.FC = () => (
 );
 
 const RootEntry: React.FC = () => {
-  const { user, selectedUserType } = useAuth();
-  const effectiveRole = user?.role ?? selectedUserType;
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+
+  if (isWelcomeOpen || !selectedUserType) {
+    return <div style={{ minHeight: '60vh' }} aria-hidden="true" />;
+  }
+
+  const effectiveRole = isAuthenticated && user ? user.role : selectedUserType;
 
   if (effectiveRole === 'PHARMACY') {
-    return <Navigate to={user ? '/pharmacy/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/pharmacy/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'ADMIN') {
-    return <Navigate to={user ? '/admin/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/admin/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'CUSTOMER') {
     return (
@@ -99,22 +104,28 @@ const RootEntry: React.FC = () => {
 };
 
 const CatchAllRedirect: React.FC = () => {
-  const { user, selectedUserType } = useAuth();
-  const effectiveRole = user?.role ?? selectedUserType;
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+  if (isWelcomeOpen || !selectedUserType) {
+    return <Navigate to="/" replace />;
+  }
+
+  const effectiveRole = isAuthenticated && user ? user.role : selectedUserType;
 
   if (effectiveRole === 'PHARMACY') {
-    return <Navigate to={user ? '/pharmacy/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/pharmacy/dashboard' : '/login'} replace />;
   }
   if (effectiveRole === 'ADMIN') {
-    return <Navigate to={user ? '/admin/dashboard' : '/login'} replace />;
+    return <Navigate to={isAuthenticated && user ? '/admin/dashboard' : '/login'} replace />;
   }
   return <Navigate to="/" replace />;
 };
 
 export const AppRoutes: React.FC = () => {
+  const location = useLocation();
   return (
     <Suspense fallback={<RouteLoading />}>
-      <Routes>
+      <div key={location.pathname} className="animate-page-in">
+        <Routes>
         {/* Role-aware Entry Route */}
         <Route path="/" element={<RootEntry />} />
 
@@ -287,9 +298,10 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Catch-all route */}
-        <Route path="*" element={<CatchAllRedirect />} />
-      </Routes>
+          {/* Catch-all route */}
+          <Route path="*" element={<CatchAllRedirect />} />
+        </Routes>
+      </div>
     </Suspense>
   );
 };

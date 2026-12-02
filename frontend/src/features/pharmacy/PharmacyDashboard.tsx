@@ -16,9 +16,11 @@ import {
   formatExactTimestamp,
   isStockRecordStale,
   mergeServerStockRecord,
+  summarizeInventory,
 } from './inventoryUtils';
 import { AvailabilityStatus } from '../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../components/FreshnessBadge';
+import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
 import {
   Building2,
   Clock3,
@@ -42,6 +44,8 @@ import {
   Check,
   Trash2,
   X,
+  Pill,
+  User,
 } from 'lucide-react';
 import { OneTapStockControl } from './OneTapStockControl';
 import { StockReminderSettings } from './StockReminderSettings';
@@ -264,6 +268,11 @@ export const PharmacyDashboard: React.FC = () => {
         return (Number.isNaN(timeA) ? 0 : timeA) - (Number.isNaN(timeB) ? 0 : timeB);
       });
   }, [trackedInventory]);
+
+  const inventorySummary = useMemo(
+    () => (trackedInventory ? summarizeInventory(trackedInventory) : null),
+    [trackedInventory]
+  );
 
   const handleAttentionReconfirm = useCallback(
     async (
@@ -497,32 +506,20 @@ export const PharmacyDashboard: React.FC = () => {
   const nextStep = application?.nextStep || pharmacy?.nextStep;
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px 16px 80px' }}>
+    <div className="pharmacy-page-shell">
       {/* Dev Verification State Simulator Bar */}
       {isMockApiEnabled() && (
         <aside
           aria-label="Development review state simulator"
-          style={{
-            marginBottom: '20px',
-            padding: '10px 16px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px dashed var(--color-action-primary)',
-            borderRadius: 'var(--radius-md)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '10px',
-            fontSize: '13px',
-          }}
+          className="pharmacy-dev-bar"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sliders size={16} color="var(--color-action-primary)" aria-hidden="true" />
-            <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-              Reviewer Simulator:
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <Sliders size={15} color="var(--color-action-primary)" aria-hidden="true" />
+            <span style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              Reviewer Simulator
             </span>
             <span style={{ color: 'var(--color-text-secondary)' }}>
-              Switch verification state to test all 4 flows:
+              Test all 4 verification states:
             </span>
           </div>
 
@@ -543,7 +540,7 @@ export const PharmacyDashboard: React.FC = () => {
                     border: isActive
                       ? '1px solid var(--color-action-primary)'
                       : '1px solid var(--color-border-default)',
-                    backgroundColor: isActive ? 'var(--color-action-primary)' : 'var(--color-surface-canvas)',
+                    backgroundColor: isActive ? 'var(--color-action-primary)' : 'var(--color-surface-panel)',
                     color: isActive ? '#ffffff' : 'var(--color-text-primary)',
                     cursor: 'pointer',
                     textTransform: 'capitalize',
@@ -565,14 +562,14 @@ export const PharmacyDashboard: React.FC = () => {
           style={{
             padding: '12px 16px',
             backgroundColor: 'var(--color-status-problem-bg)',
-            border: '1px solid rgba(180, 35, 47, 0.3)',
+            border: '1px solid var(--color-status-problem-border)',
             borderRadius: 'var(--radius-md)',
             color: 'var(--color-status-problem)',
-            marginBottom: '16px',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
             fontSize: '14px',
+            fontWeight: 500,
           }}
         >
           <AlertTriangle size={18} aria-hidden="true" />
@@ -580,109 +577,50 @@ export const PharmacyDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Workspace Header Bar */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '16px',
-          marginBottom: '24px',
-          paddingBottom: '20px',
-          borderBottom: '1px solid var(--color-border-default)',
-        }}
-      >
-        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '6px' }}>
-            <h1 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, wordBreak: 'break-word' }}>
-              {pharmacyName}
-            </h1>
-            {currentStatus === 'verified' && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-status-available-bg)',
-                  color: 'var(--color-status-available)',
-                  border: '1px solid rgba(24, 115, 75, 0.3)',
-                }}
-              >
-                <CheckCircle2 size={13} aria-hidden="true" />
-                <span>Verified &amp; Publicly Listed</span>
-              </span>
-            )}
-          </div>
-
-          <div style={{ fontSize: '14px', color: 'var(--color-text-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
-            <span>License: <code>{licenseNumber}</code></span>
-            <span>•</span>
-            <span>{addressString}</span>
-          </div>
-        </div>
-
-        {/* Header Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => fetchStatus(true)}
-            disabled={isRefreshing}
-            className="btn-secondary"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px',
-              padding: '10px 14px',
-              minHeight: '44px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border-default)',
-              backgroundColor: 'var(--color-surface-panel)',
-              color: 'var(--color-text-secondary)',
-              cursor: isRefreshing ? 'not-allowed' : 'pointer',
-            }}
-            aria-label="Refresh verification status"
-          >
-            <RefreshCw
-              size={14}
-              aria-hidden="true"
+      {/* Elevated Pharmacy Identity Hero & Sub-Navigation */}
+      <PharmacyWorkspaceHeader
+        title={pharmacyName}
+        subtitle={`Managed by ${ownerName}`}
+        licenseNumber={licenseNumber}
+        address={addressString}
+        status={currentStatus}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => fetchStatus(true)}
+              disabled={isRefreshing}
+              className="btn-secondary btn-action btn-action--secondary"
               style={{
-                animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none',
+                color: 'var(--color-text-secondary)',
+                cursor: isRefreshing ? 'not-allowed' : 'pointer',
               }}
-            />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh Status'}</span>
-          </button>
+              aria-label="Refresh verification status"
+            >
+              <RefreshCw
+                size={14}
+                aria-hidden="true"
+                style={{
+                  animation: isRefreshing ? 'spin 0.8s linear infinite' : 'none',
+                }}
+              />
+              <span>{isRefreshing ? 'Refreshing...' : 'Refresh Status'}</span>
+            </button>
 
-          <Link
-            to="/pharmacy/profile"
-            className="btn-primary"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px',
-              padding: '10px 16px',
-              minHeight: '44px',
-              borderRadius: 'var(--radius-md)',
-              fontWeight: 600,
-              textDecoration: 'none',
-            }}
-          >
-            <Edit3 size={14} aria-hidden="true" />
-            <span>Pharmacy Profile</span>
-          </Link>
-        </div>
-      </div>
+            <Link
+              to="/pharmacy/profile"
+              className="btn-primary btn-action"
+            >
+              <Edit3 size={14} aria-hidden="true" />
+              <span>Store Profile</span>
+            </Link>
+          </>
+        }
+      />
 
       {/* ================================================================= */}
       {/* AUTHORITATIVE VERIFICATION STATUS BANNER                          */}
       {/* Explicitly supports: Pending, Verified, Rejected, Suspended       */}
-      {/* Uses text labels, icons, and supporting guidance (never color alone)*/}
       {/* ================================================================= */}
 
       {/* STATE 1: PENDING REVIEW */}
@@ -690,28 +628,15 @@ export const PharmacyDashboard: React.FC = () => {
         <section
           role="region"
           aria-label="Verification status: Pending Review"
-          className="pharmacy-status-banner"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid rgba(152, 88, 0, 0.35)',
-            borderLeft: '6px solid var(--color-status-caution)',
-            borderRadius: 'var(--radius-lg)',
-            boxShadow: 'var(--shadow-sm)',
-            marginBottom: '28px',
-          }}
+          className="pharmacy-status-banner pharmacy-status-banner--pending"
         >
           <div className="pharmacy-status-banner-inner">
             <div
+              className="pharmacy-status-medallion"
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '50%',
                 backgroundColor: 'var(--color-status-caution-bg)',
                 color: 'var(--color-status-caution)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                border: '1px solid var(--color-status-caution-border)',
               }}
               aria-hidden="true"
             >
@@ -720,46 +645,34 @@ export const PharmacyDashboard: React.FC = () => {
 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    padding: '3px 10px',
-                    borderRadius: 'var(--radius-full)',
-                    backgroundColor: 'var(--color-status-caution-bg)',
-                    color: 'var(--color-status-caution)',
-                    border: '1px solid rgba(152, 88, 0, 0.3)',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  VERIFICATION STATUS: PENDING ADMINISTRATOR REVIEW
+                <span className="pharmacy-status-pill pharmacy-status-pill--pending">
+                  PENDING ADMINISTRATOR REVIEW
                 </span>
 
                 {application?.applicationId && (
                   <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                    Ref: <code>{application.applicationId}</code>
+                    Ref: <code style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{application.applicationId}</code>
                   </span>
                 )}
               </div>
 
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '4px 0 8px' }}>
+              <h2 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '4px 0 8px' }}>
                 Application Awaiting Regulatory Verification
               </h2>
 
-              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: '0 0 14px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.55, margin: '0 0 14px' }}>
                 Your pharmacy application has been submitted and is currently awaiting administrative and regulatory
                 cross-checking against official drug authority registries. Per MediFind healthcare safety integrity rules,{' '}
                 <strong>your pharmacy is not yet publicly visible</strong> and medicine stock reporting remains locked
                 until verification is approved by an administrator.
               </p>
 
-              {/* Review turnaround & Next Step Guidance */}
               <div
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '8px',
-                  padding: '12px 16px',
+                  padding: '13px 16px',
                   backgroundColor: 'var(--color-status-caution-bg)',
                   borderRadius: 'var(--radius-md)',
                   border: '1px solid rgba(152, 88, 0, 0.2)',
@@ -767,34 +680,21 @@ export const PharmacyDashboard: React.FC = () => {
                   color: 'var(--color-status-caution)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
                   <Clock size={15} aria-hidden="true" />
                   <span>Expected Review Turnaround: 1–2 business days</span>
                 </div>
-                <div style={{ color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+                <div style={{ color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
                   <strong>Next step:</strong> No further action is required at this time. You can review and complete your
                   profile details (contact info, address, location pin, and operating hours) below so everything is ready
                   once your listing is verified.
                 </div>
               </div>
 
-              <div style={{ marginTop: '14px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ marginTop: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <Link
                   to="/pharmacy/register"
-                  className="btn-secondary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-canvas)',
-                    color: 'var(--color-text-primary)',
-                    textDecoration: 'none',
-                  }}
+                  className="btn-secondary btn-action btn-action--secondary"
                 >
                   <span>View Submitted Application</span>
                 </Link>
@@ -805,20 +705,7 @@ export const PharmacyDashboard: React.FC = () => {
                     setDeleteError(null);
                     setShowDeleteModal(true);
                   }}
-                  className="btn-secondary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(180, 35, 47, 0.35)',
-                    backgroundColor: 'var(--color-status-problem-bg)',
-                    color: 'var(--color-status-problem)',
-                    cursor: 'pointer',
-                  }}
+                  className="btn-secondary btn-action btn-action--danger"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                   <span>Delete Application</span>
@@ -834,33 +721,20 @@ export const PharmacyDashboard: React.FC = () => {
         <section
           role="region"
           aria-label="Verification status: Verified and Active"
-          className="pharmacy-status-banner"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid rgba(24, 115, 75, 0.35)',
-            borderLeft: '6px solid var(--color-status-available)',
-            borderRadius: 'var(--radius-lg)',
-            boxShadow: 'var(--shadow-sm)',
-            marginBottom: '28px',
-            position: 'relative',
-          }}
+          className="pharmacy-status-banner pharmacy-status-banner--verified"
+          style={{ position: 'relative' }}
         >
           <div className="pharmacy-status-banner-inner">
             <div
+              className="pharmacy-status-medallion"
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '50%',
                 backgroundColor: 'var(--color-status-available-bg)',
                 color: 'var(--color-status-available)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                border: '1px solid var(--color-status-available-border)',
               }}
               aria-hidden="true"
             >
-              <CheckCircle2 size={26} />
+              <CheckCircle2 size={25} />
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -875,19 +749,8 @@ export const PharmacyDashboard: React.FC = () => {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: 'var(--radius-full)',
-                      backgroundColor: 'var(--color-status-available-bg)',
-                      color: 'var(--color-status-available)',
-                      border: '1px solid rgba(24, 115, 75, 0.3)',
-                      letterSpacing: '0.04em',
-                    }}
-                  >
-                    VERIFICATION STATUS: VERIFIED &amp; OFFICIALLY ACTIVE
+                  <span className="pharmacy-status-pill pharmacy-status-pill--verified">
+                    VERIFIED &amp; OFFICIALLY ACTIVE
                   </span>
 
                   <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
@@ -901,8 +764,8 @@ export const PharmacyDashboard: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 600,
                       color: 'var(--color-text-secondary)',
-                      backgroundColor: 'var(--color-surface-canvas)',
-                      padding: '3px 8px',
+                      backgroundColor: 'var(--color-surface-panel)',
+                      padding: '4px 9px',
                       borderRadius: 'var(--radius-full)',
                       border: '1px solid var(--color-border-default)',
                     }}
@@ -922,7 +785,7 @@ export const PharmacyDashboard: React.FC = () => {
                       minHeight: '36px',
                       borderRadius: 'var(--radius-full)',
                       border: '1px solid var(--color-border-default)',
-                      backgroundColor: 'var(--color-surface-canvas)',
+                      backgroundColor: 'var(--color-surface-panel)',
                       color: 'var(--color-text-secondary)',
                       fontSize: '12px',
                       fontWeight: 600,
@@ -935,11 +798,11 @@ export const PharmacyDashboard: React.FC = () => {
                 </div>
               </div>
 
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '4px 0 8px' }}>
-                Pharmacy Verified & Publicly Listed
+              <h2 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '4px 0 8px' }}>
+                Pharmacy Verified &amp; Publicly Listed
               </h2>
 
-              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: '0 0 14px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.55, margin: '0 0 14px' }}>
                 Your pharmacy credentials have been confirmed by MediFind regulatory administrators. Your pharmacy is{' '}
                 <strong>officially published</strong> and visible to patients discovering medicines in your locality.
                 Inventory management and one-tap stock level reporting are active.
@@ -950,7 +813,7 @@ export const PharmacyDashboard: React.FC = () => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  padding: '10px 14px',
+                  padding: '11px 14px',
                   backgroundColor: 'var(--color-status-available-bg)',
                   borderRadius: 'var(--radius-md)',
                   border: '1px solid rgba(24, 115, 75, 0.2)',
@@ -958,7 +821,7 @@ export const PharmacyDashboard: React.FC = () => {
                   color: 'var(--color-status-available)',
                 }}
               >
-                <Sparkles size={15} aria-hidden="true" />
+                <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
                 <span>
                   <strong>Next step:</strong> Keep your medicine availability reports fresh and maintain updated operating
                   hours so nearby patients receive reliable guidance.
@@ -974,116 +837,79 @@ export const PharmacyDashboard: React.FC = () => {
         <section
           role="alert"
           aria-label="Verification status: Application Rejected"
-          className="pharmacy-status-banner"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid rgba(180, 35, 47, 0.35)',
-            borderLeft: '6px solid var(--color-status-problem)',
-            borderRadius: 'var(--radius-lg)',
-            boxShadow: 'var(--shadow-sm)',
-            marginBottom: '28px',
-          }}
+          className="pharmacy-status-banner pharmacy-status-banner--problem"
         >
           <div className="pharmacy-status-banner-inner">
             <div
+              className="pharmacy-status-medallion"
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '50%',
                 backgroundColor: 'var(--color-status-problem-bg)',
                 color: 'var(--color-status-problem)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                border: '1px solid var(--color-status-problem-border)',
               }}
               aria-hidden="true"
             >
-              <ShieldAlert size={26} />
+              <ShieldAlert size={25} />
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    padding: '3px 10px',
-                    borderRadius: 'var(--radius-full)',
-                    backgroundColor: 'var(--color-status-problem-bg)',
-                    color: 'var(--color-status-problem)',
-                    border: '1px solid rgba(180, 35, 47, 0.3)',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  VERIFICATION STATUS: APPLICATION NOT APPROVED
+                <span className="pharmacy-status-pill pharmacy-status-pill--problem">
+                  APPLICATION NOT APPROVED
                 </span>
               </div>
 
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-status-problem)', margin: '4px 0 8px' }}>
+              <h2 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--color-status-problem)', margin: '4px 0 8px' }}>
                 Application Rejected by Verification Authority
               </h2>
 
-              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: '0 0 14px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.55, margin: '0 0 14px' }}>
                 The verification review could not approve your pharmacy application. Per MediFind safety integrity rules,
                 this pharmacy is <strong>not publicly listed</strong> and stock updating operations are disabled.
               </p>
 
-              {/* Decision Reason (When supplied by API vs Gap handling) */}
-              <div
-                style={{
-                  padding: '12px 16px',
-                  backgroundColor: 'var(--color-status-problem-bg)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid rgba(180, 35, 47, 0.25)',
-                  marginBottom: '14px',
-                  fontSize: '13px',
-                }}
-              >
-                <strong style={{ color: 'var(--color-status-problem)', display: 'block', marginBottom: '4px' }}>
-                  Decision Reason:
-                </strong>
-                <span style={{ color: 'var(--color-text-primary)' }}>
-                  {decisionReason ||
-                    'No specific rejection reason was provided by the review authority. Please verify that your drug trade license number, business name, and issuing authority match official records.'}
-                </span>
+              <div className="pharmacy-grid-2" style={{ marginBottom: '16px' }}>
+                <div
+                  style={{
+                    padding: '12px 15px',
+                    backgroundColor: 'var(--color-status-problem-bg)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid rgba(180, 35, 47, 0.22)',
+                    fontSize: '13px',
+                  }}
+                >
+                  <strong style={{ color: 'var(--color-status-problem)', display: 'block', marginBottom: '4px' }}>
+                    Decision Reason
+                  </strong>
+                  <span style={{ color: 'var(--color-text-primary)', lineHeight: 1.45 }}>
+                    {decisionReason ||
+                      'No specific rejection reason was provided by the review authority. Please verify that your drug trade license number, business name, and issuing authority match official records.'}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    padding: '12px 15px',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border-default)',
+                    fontSize: '13px',
+                  }}
+                >
+                  <strong style={{ color: 'var(--color-text-primary)', display: 'block', marginBottom: '4px' }}>
+                    Required Next Step
+                  </strong>
+                  <span style={{ color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
+                    {nextStep ||
+                      'Review your drug license documents and trade name details, then resubmit your corrected application for expedited administrator review.'}
+                  </span>
+                </div>
               </div>
 
-              {/* Next Step Guidance (When supplied by API vs Gap handling) */}
-              <div
-                style={{
-                  padding: '12px 16px',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  marginBottom: '18px',
-                  fontSize: '13px',
-                }}
-              >
-                <strong style={{ color: 'var(--color-text-primary)', display: 'block', marginBottom: '4px' }}>
-                  Required Next Step:
-                </strong>
-                <span style={{ color: 'var(--color-text-secondary)' }}>
-                  {nextStep ||
-                    'Review your drug license documents and trade name details, then resubmit your corrected application for expedited administrator review.'}
-                </span>
-              </div>
-
-              {/* Correction & Delete Actions */}
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
                 <Link
                   to="/pharmacy/register"
-                  className="btn-primary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 20px',
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-md)',
-                    textDecoration: 'none',
-                  }}
+                  className="btn-primary btn-action"
                 >
                   <span>Correct and Resubmit Application</span>
                   <ChevronRight size={16} aria-hidden="true" />
@@ -1095,20 +921,7 @@ export const PharmacyDashboard: React.FC = () => {
                     setDeleteError(null);
                     setShowDeleteModal(true);
                   }}
-                  className="btn-secondary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '10px 16px',
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid rgba(180, 35, 47, 0.35)',
-                    backgroundColor: 'var(--color-status-problem-bg)',
-                    color: 'var(--color-status-problem)',
-                    cursor: 'pointer',
-                  }}
+                  className="btn-secondary btn-action btn-action--danger"
                 >
                   <Trash2 size={15} aria-hidden="true" />
                   <span>Delete Application</span>
@@ -1124,119 +937,80 @@ export const PharmacyDashboard: React.FC = () => {
         <section
           role="alert"
           aria-label="Verification status: Account Suspended"
-          className="pharmacy-status-banner"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid rgba(180, 35, 47, 0.35)',
-            borderLeft: '6px solid var(--color-status-problem)',
-            borderRadius: 'var(--radius-lg)',
-            boxShadow: 'var(--shadow-sm)',
-            marginBottom: '28px',
-          }}
+          className="pharmacy-status-banner pharmacy-status-banner--problem"
         >
           <div className="pharmacy-status-banner-inner">
             <div
+              className="pharmacy-status-medallion"
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '50%',
                 backgroundColor: 'var(--color-status-problem-bg)',
                 color: 'var(--color-status-problem)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                border: '1px solid var(--color-status-problem-border)',
               }}
               aria-hidden="true"
             >
-              <AlertOctagon size={26} />
+              <AlertOctagon size={25} />
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    padding: '3px 10px',
-                    borderRadius: 'var(--radius-full)',
-                    backgroundColor: 'var(--color-status-problem-bg)',
-                    color: 'var(--color-status-problem)',
-                    border: '1px solid rgba(180, 35, 47, 0.3)',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  VERIFICATION STATUS: PHARMACY ACCOUNT SUSPENDED
+                <span className="pharmacy-status-pill pharmacy-status-pill--problem">
+                  PHARMACY ACCOUNT SUSPENDED
                 </span>
               </div>
 
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-status-problem)', margin: '4px 0 8px' }}>
+              <h2 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--color-status-problem)', margin: '4px 0 8px' }}>
                 Pharmacy Operations Suspended
               </h2>
 
-              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: '0 0 14px' }}>
+              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.55, margin: '0 0 14px' }}>
                 This pharmacy’s operations and public listings have been paused by MediFind administration. To protect
                 patient safety and preserve catalog trust, your listings are hidden from customer discovery and stock
                 updates are temporarily locked.
               </p>
 
-              {/* Decision Reason */}
-              <div
-                style={{
-                  padding: '12px 16px',
-                  backgroundColor: 'var(--color-status-problem-bg)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid rgba(180, 35, 47, 0.25)',
-                  marginBottom: '14px',
-                  fontSize: '13px',
-                }}
-              >
-                <strong style={{ color: 'var(--color-status-problem)', display: 'block', marginBottom: '4px' }}>
-                  Suspension Reason:
-                </strong>
-                <span style={{ color: 'var(--color-text-primary)' }}>
-                  {decisionReason ||
-                    'No specific suspension reason was specified by the administrator.'}
-                </span>
-              </div>
+              <div className="pharmacy-grid-2" style={{ marginBottom: '16px' }}>
+                <div
+                  style={{
+                    padding: '12px 15px',
+                    backgroundColor: 'var(--color-status-problem-bg)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid rgba(180, 35, 47, 0.22)',
+                    fontSize: '13px',
+                  }}
+                >
+                  <strong style={{ color: 'var(--color-status-problem)', display: 'block', marginBottom: '4px' }}>
+                    Suspension Reason
+                  </strong>
+                  <span style={{ color: 'var(--color-text-primary)', lineHeight: 1.45 }}>
+                    {decisionReason ||
+                      'No specific suspension reason was specified by the administrator.'}
+                  </span>
+                </div>
 
-              {/* Next Step Guidance */}
-              <div
-                style={{
-                  padding: '12px 16px',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  marginBottom: '18px',
-                  fontSize: '13px',
-                }}
-              >
-                <strong style={{ color: 'var(--color-text-primary)', display: 'block', marginBottom: '4px' }}>
-                  Next Step:
-                </strong>
-                <span style={{ color: 'var(--color-text-secondary)' }}>
-                  {nextStep ||
-                    'Please contact MediFind Compliance at compliance@medifind.dev with your Drug License number to initiate a compliance review and request account reactivation.'}
-                </span>
+                <div
+                  style={{
+                    padding: '12px 15px',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border-default)',
+                    fontSize: '13px',
+                  }}
+                >
+                  <strong style={{ color: 'var(--color-text-primary)', display: 'block', marginBottom: '4px' }}>
+                    Next Step
+                  </strong>
+                  <span style={{ color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
+                    {nextStep ||
+                      'Please contact MediFind Compliance at compliance@medifind.dev with your Drug License number to initiate a compliance review and request account reactivation.'}
+                  </span>
+                </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <a
                   href="mailto:compliance@medifind.dev?subject=Pharmacy%20Suspension%20Review%20Request"
-                  className="btn-secondary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 18px',
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    textDecoration: 'none',
-                  }}
+                  className="btn-secondary btn-action btn-action--secondary"
                 >
                   <Mail size={16} aria-hidden="true" />
                   <span>Contact Compliance Desk</span>
@@ -1244,19 +1018,9 @@ export const PharmacyDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCopyEmail}
-                  className="btn-secondary"
+                  className="btn-secondary btn-action btn-action--secondary"
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '10px 14px',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
                     color: 'var(--color-text-secondary)',
-                    cursor: 'pointer',
                   }}
                   aria-label="Copy compliance email address to clipboard"
                 >
@@ -1270,9 +1034,96 @@ export const PharmacyDashboard: React.FC = () => {
       )}
 
       {/* ================================================================= */}
+      {/* KPI GLANCE STRIP (Verified Pharmacies with loaded inventory)      */}
+      {/* ================================================================= */}
+      {currentStatus === 'verified' && inventorySummary && (
+        <section className="pharmacy-kpi-grid" aria-label="Pharmacy operations overview metrics">
+          <div className="pharmacy-kpi-card">
+            <div
+              className="pharmacy-kpi-icon"
+              style={{ backgroundColor: 'var(--color-action-subtle)', color: 'var(--color-action-primary)' }}
+              aria-hidden="true"
+            >
+              <Pill size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="pharmacy-kpi-label">Total Tracked</div>
+              <div className="pharmacy-kpi-value">{inventorySummary.total}</div>
+              <div className="pharmacy-kpi-sub">Active medicines listed</div>
+            </div>
+          </div>
+
+          <div className="pharmacy-kpi-card">
+            <div
+              className="pharmacy-kpi-icon"
+              style={{ backgroundColor: 'var(--color-status-available-bg)', color: 'var(--color-status-available)' }}
+              aria-hidden="true"
+            >
+              <CheckCircle2 size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="pharmacy-kpi-label">Available Now</div>
+              <div className="pharmacy-kpi-value" style={{ color: 'var(--color-status-available)' }}>
+                {inventorySummary.available}
+              </div>
+              <div className="pharmacy-kpi-sub">{inventorySummary.low} low • {inventorySummary.out} out of stock</div>
+            </div>
+          </div>
+
+          <div className="pharmacy-kpi-card">
+            <div
+              className="pharmacy-kpi-icon"
+              style={{
+                backgroundColor: attentionItems.length > 0 ? 'var(--color-status-caution-bg)' : 'var(--color-status-available-bg)',
+                color: attentionItems.length > 0 ? 'var(--color-status-caution)' : 'var(--color-status-available)',
+              }}
+              aria-hidden="true"
+            >
+              {attentionItems.length > 0 ? <AlertTriangle size={20} /> : <ShieldCheck size={20} />}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="pharmacy-kpi-label">Attention Queue</div>
+              <div
+                className="pharmacy-kpi-value"
+                style={{
+                  color: attentionItems.length > 0 ? 'var(--color-status-caution)' : 'var(--color-status-available)',
+                }}
+              >
+                {attentionItems.length}
+              </div>
+              <div className="pharmacy-kpi-sub">
+                {attentionItems.length > 0 ? 'Stale or unverified reports' : 'All stock reports fresh'}
+              </div>
+            </div>
+          </div>
+
+          <Link
+            to="/pharmacy/inventory"
+            className="pharmacy-kpi-card"
+            style={{ textDecoration: 'none', color: 'inherit' }}
+          >
+            <div
+              className="pharmacy-kpi-icon"
+              style={{ backgroundColor: '#eef4f8', color: 'var(--color-action-primary)' }}
+              aria-hidden="true"
+            >
+              <ChevronRight size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="pharmacy-kpi-label">Dedicated Console</div>
+              <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--color-action-primary)', marginTop: '2px' }}>
+                Full Workbench
+              </div>
+              <div className="pharmacy-kpi-sub">Search, add &amp; view history</div>
+            </div>
+          </Link>
+        </section>
+      )}
+
+      {/* ================================================================= */}
       {/* WORKSPACE SECTIONS: ATTENTION ITEMS, INVENTORY & PROFILE          */}
       {/* ================================================================= */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
         {/* ATTENTION ITEMS & RECONFIRMATION PANEL (Verified Pharmacies) */}
         {currentStatus === 'verified' && resolvedPharmacyId && trackedInventory !== null && (
           <section
@@ -1286,68 +1137,50 @@ export const PharmacyDashboard: React.FC = () => {
             }}
           >
             <div
+              className="pharmacy-section-header"
               style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '10px',
-                marginBottom: attentionItems.length > 0 || attentionSuccess || attentionError ? '14px' : '0',
+                marginBottom: attentionItems.length > 0 || attentionSuccess || attentionError ? '16px' : '0',
+                paddingBottom: attentionItems.length > 0 || attentionSuccess || attentionError ? '14px' : '0',
+                borderBottom: attentionItems.length > 0 || attentionSuccess || attentionError ? '1px solid #e7edf2' : 'none',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h2
-                  id="attention-items-heading"
-                  style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
+              <div className="pharmacy-section-title-group">
+                <div
+                  className="pharmacy-section-icon"
+                  style={{
+                    backgroundColor:
+                      attentionItems.length > 0
+                        ? 'var(--color-status-caution-bg)'
+                        : 'var(--color-status-available-bg)',
+                    color:
+                      attentionItems.length > 0
+                        ? 'var(--color-status-caution)'
+                        : 'var(--color-status-available)',
+                  }}
+                  aria-hidden="true"
                 >
-                  Attention Items &amp; Reconfirmation
-                </h2>
-                {attentionItems.length > 0 ? (
-                  <span
-                    role="status"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: 'var(--radius-full)',
-                      backgroundColor: 'var(--color-status-caution-bg)',
-                      color: 'var(--color-status-caution)',
-                      border: '1px solid var(--color-status-caution-border)',
-                    }}
-                  >
-                    <AlertTriangle size={13} aria-hidden="true" />
-                    <span>
-                      {attentionItems.length} {attentionItems.length === 1 ? 'item needs' : 'items need'} check
-                    </span>
-                  </span>
-                ) : (
-                  <span
-                    role="status"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      padding: '3px 10px',
-                      borderRadius: 'var(--radius-full)',
-                      backgroundColor: 'var(--color-status-available-bg)',
-                      color: 'var(--color-status-available)',
-                      border: '1px solid var(--color-status-available-border)',
-                    }}
-                  >
-                    <CheckCircle2 size={13} aria-hidden="true" />
-                    <span>All stock reports fresh</span>
-                  </span>
-                )}
+                  {attentionItems.length > 0 ? <AlertTriangle size={19} /> : <CheckCircle2 size={19} />}
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <h2 id="attention-items-heading" className="pharmacy-section-title">
+                      Attention Items &amp; Reconfirmation
+                    </h2>
+                    {attentionItems.length > 0 ? (
+                      <span role="status" className="pharmacy-status-pill pharmacy-status-pill--pending">
+                        {attentionItems.length} {attentionItems.length === 1 ? 'item needs' : 'items need'} check
+                      </span>
+                    ) : (
+                      <span role="status" className="pharmacy-status-pill pharmacy-status-pill--verified">
+                        All stock reports fresh
+                      </span>
+                    )}
+                  </div>
+                  <p className="pharmacy-section-subtitle">
+                    Physically check shelf stock before reconfirming stale or unverified entries.
+                  </p>
+                </div>
               </div>
-
-              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                Physically check stock before reconfirming stale or unverified entries
-              </span>
             </div>
 
             {attentionSuccess && (
@@ -1382,8 +1215,8 @@ export const PharmacyDashboard: React.FC = () => {
                     border: 'none',
                     color: 'var(--color-status-available)',
                     cursor: 'pointer',
-                    minWidth: '32px',
-                    minHeight: '32px',
+                    minWidth: '36px',
+                    minHeight: '36px',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1425,8 +1258,8 @@ export const PharmacyDashboard: React.FC = () => {
                     border: 'none',
                     color: 'var(--color-status-problem)',
                     cursor: 'pointer',
-                    minWidth: '32px',
-                    minHeight: '32px',
+                    minWidth: '36px',
+                    minHeight: '36px',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1447,9 +1280,9 @@ export const PharmacyDashboard: React.FC = () => {
                     <div
                       key={item.stockId}
                       style={{
-                        padding: '12px 14px',
-                        borderRadius: 'var(--radius-md)',
-                        border: '1px solid var(--color-border-default)',
+                        padding: '13px 16px',
+                        borderRadius: 'var(--radius-lg)',
+                        border: '1px solid #e2eaf0',
                         backgroundColor: '#f8fafc',
                         display: 'flex',
                         justifyContent: 'space-between',
@@ -1459,10 +1292,12 @@ export const PharmacyDashboard: React.FC = () => {
                       }}
                     >
                       <div style={{ minWidth: '200px', flex: '1 1 240px' }}>
-                        <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>
-                          {item.medicineName}{' '}
-                          <span style={{ fontWeight: 500, color: 'var(--color-text-secondary)', fontSize: '12px' }}>
-                            ({item.strength} • {item.form})
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                          <strong style={{ fontSize: '14.5px', color: 'var(--color-text-primary)' }}>
+                            {item.medicineName}
+                          </strong>
+                          <span className="pharmacy-pill-tag">
+                            {item.strength} • {item.form}
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1504,14 +1339,9 @@ export const PharmacyDashboard: React.FC = () => {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleAttentionReconfirm(resolvedPharmacyId, item)}
-                            className="btn-primary"
+                            className="btn-primary btn-action"
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
                               padding: '8px 14px',
-                              minHeight: '42px',
-                              borderRadius: 'var(--radius-md)',
                               fontSize: '13px',
                               cursor: isBusy ? 'not-allowed' : 'pointer',
                               opacity: isBusy ? 0.7 : 1,
@@ -1535,7 +1365,7 @@ export const PharmacyDashboard: React.FC = () => {
                 })}
 
                 {attentionItems.length > 5 && (
-                  <div style={{ textAlign: 'right' }}>
+                  <div style={{ textAlign: 'right', paddingTop: '4px' }}>
                     <Link
                       to="/pharmacy/inventory"
                       style={{
@@ -1559,64 +1389,36 @@ export const PharmacyDashboard: React.FC = () => {
           className="card pharmacy-section-card"
           aria-labelledby="inventory-section-heading"
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '16px',
-              flexWrap: 'wrap',
-              gap: '10px',
-            }}
-          >
-            <div>
-              <h2
-                id="inventory-section-heading"
-                style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}
-              >
-                Medicine Inventory &amp; Availability Reports
-              </h2>
-              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                Report stock levels (Available, Low stock, Out of stock) to patients
-              </span>
+          <div className="pharmacy-section-header">
+            <div className="pharmacy-section-title-group">
+              <div className="pharmacy-section-icon" aria-hidden="true">
+                <Pill size={19} />
+              </div>
+              <div>
+                <h2 id="inventory-section-heading" className="pharmacy-section-title">
+                  Medicine Inventory &amp; Availability Reports
+                </h2>
+                <p className="pharmacy-section-subtitle">
+                  Report stock levels (Available, Low stock, Out of stock) to nearby patients.
+                </p>
+              </div>
             </div>
 
             {currentStatus === 'verified' ? (
               <Link
                 to="/pharmacy/inventory"
-                className="btn-secondary"
+                className="btn-secondary btn-action btn-action--secondary"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
+                  fontSize: '13px',
+                  padding: '8px 14px',
                   color: 'var(--color-action-primary)',
-                  textDecoration: 'none',
                 }}
               >
                 <span>Open Full Workbench</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--color-text-secondary)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '1px solid var(--color-border-default)',
-                }}
-              >
+              <span className="pharmacy-status-pill pharmacy-status-pill--neutral">
                 <Lock size={13} aria-hidden="true" />
                 <span>Locked until Verified</span>
               </span>
@@ -1626,18 +1428,28 @@ export const PharmacyDashboard: React.FC = () => {
           {currentStatus !== 'verified' ? (
             <div
               style={{
-                padding: '36px 20px',
+                padding: '38px 20px',
                 textAlign: 'center',
-                backgroundColor: 'var(--color-surface-canvas)',
+                backgroundColor: '#f8fafc',
                 borderRadius: 'var(--radius-lg)',
                 border: '1px dashed var(--color-border-default)',
               }}
             >
-              <Lock size={32} color="var(--color-text-secondary)" style={{ margin: '0 auto 12px' }} aria-hidden="true" />
+              <div
+                className="pharmacy-status-medallion"
+                style={{
+                  margin: '0 auto 12px',
+                  backgroundColor: '#eef3f7',
+                  color: 'var(--color-text-secondary)',
+                }}
+                aria-hidden="true"
+              >
+                <Lock size={22} />
+              </div>
               <strong style={{ fontSize: '15px', color: 'var(--color-text-primary)', display: 'block', marginBottom: '6px' }}>
                 Inventory Management is Locked
               </strong>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', maxWidth: '480px', margin: '0 auto', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', maxWidth: '480px', margin: '0 auto', lineHeight: 1.55 }}>
                 To maintain patient safety and prevent unverified medicine availability claims, stock updating unlocks
                 immediately upon regulatory approval of your drug license evidence.
               </p>
@@ -1647,10 +1459,10 @@ export const PharmacyDashboard: React.FC = () => {
               {showFirstApprovalNotice && (
                 <div
                   style={{
-                    padding: '16px 20px',
+                    padding: '14px 18px',
                     backgroundColor: 'var(--color-status-available-bg)',
                     borderRadius: 'var(--radius-lg)',
-                    border: '1px solid rgba(24, 115, 75, 0.2)',
+                    border: '1px solid var(--color-status-available-border)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'flex-start',
@@ -1659,7 +1471,7 @@ export const PharmacyDashboard: React.FC = () => {
                   }}
                 >
                   <div>
-                    <strong style={{ fontSize: '15px', color: 'var(--color-status-available)', display: 'block', marginBottom: '2px' }}>
+                    <strong style={{ fontSize: '14.5px', color: 'var(--color-status-available)', display: 'block', marginBottom: '2px' }}>
                       ✓ Inventory Operations Unlocked
                     </strong>
                     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0 }}>
@@ -1688,7 +1500,7 @@ export const PharmacyDashboard: React.FC = () => {
                         width: '36px',
                         height: '36px',
                         borderRadius: 'var(--radius-full)',
-                        border: '1px solid rgba(24, 115, 75, 0.3)',
+                        border: '1px solid var(--color-status-available-border)',
                         backgroundColor: 'var(--color-surface-panel)',
                         color: 'var(--color-status-available)',
                         cursor: 'pointer',
@@ -1726,114 +1538,103 @@ export const PharmacyDashboard: React.FC = () => {
           )}
         </section>
 
-        {/* SECTION 2: STOCK UPDATE REMINDER NOTIFICATIONS (Verified Pharmacies) */}
-        {currentStatus === 'verified' && <StockReminderSettings />}
-
-        {/* SECTION 2: PHARMACY PROFILE & SCHEDULE OVERVIEW */}
-        <section
-          className="card pharmacy-section-card"
-          aria-labelledby="profile-overview-heading"
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '18px',
-              flexWrap: 'wrap',
-              gap: '10px',
-            }}
+        {/* LOWER TWO-COLUMN SPLIT: PROFILE SUMMARY & REMINDER SETTINGS */}
+        <div className={currentStatus === 'verified' ? 'pharmacy-dashboard-split' : undefined}>
+          {/* PHARMACY PROFILE & SCHEDULE OVERVIEW */}
+          <section
+            className="card pharmacy-section-card"
+            aria-labelledby="profile-overview-heading"
           >
-            <div>
-              <h2
-                id="profile-overview-heading"
-                style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <Building2 size={19} />
+                </div>
+                <div>
+                  <h2 id="profile-overview-heading" className="pharmacy-section-title">
+                    Store Profile &amp; Schedule
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Public contact details, physical address, and operating hours.
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                to="/pharmacy/profile"
+                className="btn-primary btn-action"
+                style={{
+                  fontSize: '13px',
+                  padding: '8px 15px',
+                }}
               >
-                Pharmacy Profile & Operating Schedule
-              </h2>
-              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                Public contact details, physical address, and patient operating hours
-              </span>
+                <Edit3 size={14} aria-hidden="true" />
+                <span>View &amp; Edit Profile</span>
+              </Link>
             </div>
 
-            <Link
-              to="/pharmacy/profile"
-              className="btn-primary"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '13px',
-                fontWeight: 600,
-                padding: '8px 16px',
-                borderRadius: 'var(--radius-md)',
-                textDecoration: 'none',
-              }}
-            >
-              <Edit3 size={14} aria-hidden="true" />
-              <span>View & Edit Full Profile</span>
-            </Link>
-          </div>
+            <div className="pharmacy-grid-2">
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <User size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Representative / Owner</span>
+                  <span className="pharmacy-info-tile-value">{ownerName}</span>
+                </div>
+              </div>
 
-          <div className="pharmacy-grid-2">
-            {/* Contact Person */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
-              <Building2 size={18} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Representative / Owner
-                </span>
-                <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>{ownerName}</strong>
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <FileText size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Drug Trade License</span>
+                  <code className="pharmacy-info-tile-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                    {licenseNumber}
+                  </code>
+                </div>
+              </div>
+
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <Phone size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Contact Information</span>
+                  <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                    {phoneString || 'No phone'} {emailString ? `• ${emailString}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pharmacy-info-tile">
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <MapPin size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Physical Address</span>
+                  <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>{addressString}</span>
+                </div>
+              </div>
+
+              <div className="pharmacy-info-tile" style={{ gridColumn: '1 / -1' }}>
+                <div className="pharmacy-info-tile-icon" aria-hidden="true">
+                  <Clock size={15} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <span className="pharmacy-info-tile-label">Operating Hours Summary</span>
+                  <span className="pharmacy-info-tile-value" style={{ fontWeight: 500, fontSize: '13px' }}>
+                    {openingHoursString}
+                  </span>
+                </div>
               </div>
             </div>
+          </section>
 
-            {/* Drug License */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
-              <FileText size={18} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Drug Trade License
-                </span>
-                <strong style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>{licenseNumber}</strong>
-              </div>
-            </div>
-
-            {/* Phone & Email */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
-              <Phone size={18} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Contact Information
-                </span>
-                <span style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>
-                  {phoneString || 'No phone'} {emailString ? `• ${emailString}` : ''}
-                </span>
-              </div>
-            </div>
-
-            {/* Address */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
-              <MapPin size={18} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Physical Address
-                </span>
-                <span style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>{addressString}</span>
-              </div>
-            </div>
-
-            {/* Operating Hours */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', gridColumn: '1 / -1', minWidth: 0 }}>
-              <Clock size={18} color="var(--color-action-primary)" style={{ marginTop: '2px', flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>
-                  Operating Hours Summary
-                </span>
-                <span style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>{openingHoursString}</span>
-              </div>
-            </div>
-          </div>
-        </section>
+          {/* STOCK UPDATE REMINDER NOTIFICATIONS (Verified Pharmacies) */}
+          {currentStatus === 'verified' && <StockReminderSettings />}
+        </div>
       </div>
 
       <DeleteApplicationModal

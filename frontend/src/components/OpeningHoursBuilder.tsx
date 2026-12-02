@@ -117,13 +117,17 @@ export const OpeningHoursBuilder: React.FC<OpeningHoursBuilderProps> = ({
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '8px',
+          gap: '10px',
           alignItems: 'center',
           justifyContent: 'space-between',
+          padding: '12px 14px',
+          backgroundColor: '#f6f9fb',
+          border: '1px solid var(--color-border-default)',
+          borderRadius: 'var(--radius-lg)',
         }}
       >
-        <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontWeight: 500 }}>
-          Schedule Presets:
+        <span style={{ fontSize: '13px', color: 'var(--color-text-primary)', fontWeight: 600 }}>
+          Quick Schedule Presets
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           <button
@@ -135,10 +139,10 @@ export const OpeningHoursBuilder: React.FC<OpeningHoursBuilderProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              fontSize: '12px',
+              fontSize: '12.5px',
               fontWeight: 600,
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-md)',
+              padding: '8px 13px',
+              borderRadius: 'var(--radius-full)',
               border: '1px solid var(--color-border-default)',
               backgroundColor: 'var(--color-surface-panel)',
               color: 'var(--color-action-primary)',
@@ -159,10 +163,10 @@ export const OpeningHoursBuilder: React.FC<OpeningHoursBuilderProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              fontSize: '12px',
+              fontSize: '12.5px',
               fontWeight: 600,
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-md)',
+              padding: '8px 13px',
+              borderRadius: 'var(--radius-full)',
               border: '1px solid var(--color-border-default)',
               backgroundColor: 'var(--color-surface-panel)',
               color: 'var(--color-action-primary)',
@@ -180,10 +184,10 @@ export const OpeningHoursBuilder: React.FC<OpeningHoursBuilderProps> = ({
             disabled={disabled}
             className="btn-secondary"
             style={{
-              fontSize: '12px',
+              fontSize: '12.5px',
               fontWeight: 600,
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-md)',
+              padding: '8px 13px',
+              borderRadius: 'var(--radius-full)',
               border: '1px solid var(--color-border-default)',
               backgroundColor: 'var(--color-surface-panel)',
               color: 'var(--color-text-secondary)',

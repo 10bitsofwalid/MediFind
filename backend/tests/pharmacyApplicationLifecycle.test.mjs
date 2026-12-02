@@ -1,7 +1,9 @@
 // backend/tests/pharmacyApplicationLifecycle.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import server from '../dist/server.js';
+import { getJwtSecret } from '../dist/config/env.js';
 import { createTestClient } from './testClient.mjs';
 import {
   clearInMemoryStore,
@@ -14,9 +16,13 @@ const request = createTestClient(app);
 
 // Helper to generate a Bearer authorization token header for a given user ID and role
 function authHeader(userId = 'owner_usr_001', role = 'PHARMACY') {
+  const token = jwt.sign(
+    { userId, id: userId, role, email: `${userId}@medifind.example`, name: 'Test User' },
+    getJwtSecret(),
+    { expiresIn: '2h' }
+  );
   return {
-    Authorization: `Bearer local_session_${userId}`,
-    'x-test-role': role,
+    Authorization: `Bearer ${token}`,
   };
 }
 

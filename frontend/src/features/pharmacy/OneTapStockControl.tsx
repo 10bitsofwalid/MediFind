@@ -320,9 +320,14 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
     }
 
     try {
-      const serverUpdate = await stockService.updateInventoryItem(pharmacyId, item.stockId, {
-        quantity: validation.value === undefined ? null : validation.value,
-      });
+      const serverUpdate = await stockService.updateInventoryItem(
+        pharmacyId,
+        item.stockId,
+        {
+          quantity: validation.value === undefined ? null : validation.value,
+        },
+        { expectedUpdatedAt: item.updatedAt }
+      );
       const merged = mergeServerStockRecord(item, serverUpdate);
       setInventory((prev) => prev.map((i) => (i.stockId === merged.stockId ? merged : i)));
       handleResetQuantityDraft(item.stockId);
@@ -387,10 +392,15 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
     }
 
     try {
-      const serverUpdate = await stockService.reconfirmStockItem(pharmacyId, item.stockId, {
-        status: targetStatus,
-        quantity: item.quantity,
-      });
+      const serverUpdate = await stockService.reconfirmStockItem(
+        pharmacyId,
+        item.stockId,
+        {
+          status: targetStatus,
+          quantity: item.quantity,
+        },
+        { expectedUpdatedAt: item.updatedAt }
+      );
       const merged = mergeServerStockRecord(item, serverUpdate);
       setInventory((prev) => prev.map((i) => (i.stockId === merged.stockId ? merged : i)));
 
@@ -467,15 +477,21 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
       const shouldUseReconfirm =
         item.status === 'unverified' || (stale && item.status === newStatus && !qtyDirty);
       const serverUpdate = shouldUseReconfirm
-        ? await stockService.reconfirmStockItem(pharmacyId, item.stockId, {
-            status: newStatus,
-            quantity: quantityToSubmit,
-          })
+        ? await stockService.reconfirmStockItem(
+            pharmacyId,
+            item.stockId,
+            {
+              status: newStatus,
+              quantity: quantityToSubmit,
+            },
+            { expectedUpdatedAt: item.updatedAt }
+          )
         : await stockService.updateStockStatus(
             pharmacyId,
             item.stockId,
             newStatus,
-            quantityToSubmit
+            quantityToSubmit,
+            { expectedUpdatedAt: item.updatedAt }
           );
       const merged = mergeServerStockRecord(item, serverUpdate);
       setInventory((prev) => prev.map((i) => (i.stockId === merged.stockId ? merged : i)));
@@ -551,7 +567,12 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
     setSuccessMessage(null);
     setActionErrorMessage(null);
     const existing = inventory.find((i) => i.stockId === stockId);
-    const serverUpdate = await stockService.updateInventoryItem(pharmacyId, stockId, payload);
+    const serverUpdate = await stockService.updateInventoryItem(
+      pharmacyId,
+      stockId,
+      payload,
+      { expectedUpdatedAt: existing?.updatedAt }
+    );
     const merged = existing
       ? mergeServerStockRecord(existing, serverUpdate)
       : (serverUpdate as StockInventoryRecord);
@@ -582,27 +603,25 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
     });
   };
 
-  const renderQuantityControl = (item: StockInventoryRecord, compact = false) => {
+  const renderQuantityControl = (item: StockInventoryRecord, _compact = false) => {
     const isUpdating = updatingStockId === item.stockId;
     const rawVal = getQuantityInputValue(item);
     const errorText = quantityErrors[item.stockId];
     const dirty = hasUnsavedQuantity(item);
-    const inputId = `qty-${compact ? 'card' : 'table'}-${item.stockId}`;
+    const inputId = `qty-${_compact ? 'card' : 'table'}-${item.stockId}`;
     const errorId = `${inputId}-err`;
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'nowrap' }}>
+          <div
+            className={`inventory-qty-group${
+              errorText ? ' is-invalid' : dirty ? ' is-dirty' : ''
+            }`}
+          >
             <label
               htmlFor={inputId}
-              style={{
-                position: 'absolute',
-                width: '1px',
-                height: '1px',
-                overflow: 'hidden',
-                clip: 'rect(0, 0, 0, 0)',
-              }}
+              className="sr-only"
             >
               Optional stock quantity for {item.medicineName}
             </label>
@@ -613,6 +632,7 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
               onClick={() => handleStepQuantity(item, -1)}
               disabled={isUpdating || rawVal === '0'}
               aria-label={`Decrease quantity for ${item.medicineName}`}
+              style={{ border: 'none', backgroundColor: 'transparent' }}
             >
               <Minus size={14} aria-hidden="true" />
             </button>
@@ -631,25 +651,11 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
                   handleSaveQuantityOnly(item);
                 }
               }}
-              placeholder="Optional"
+              placeholder="—"
               disabled={isUpdating}
               aria-invalid={Boolean(errorText)}
               aria-describedby={errorText ? errorId : undefined}
-              style={{
-                width: compact ? '84px' : '64px',
-                minHeight: '40px',
-                padding: '6px 6px',
-                borderRadius: 'var(--radius-md)',
-                border: errorText
-                  ? '1px solid var(--color-status-problem)'
-                  : dirty
-                  ? '1px solid var(--color-action-primary)'
-                  : '1px solid var(--color-border-default)',
-                backgroundColor: 'var(--color-surface-panel)',
-                color: 'var(--color-text-primary)',
-                fontSize: '13px',
-                textAlign: 'center',
-              }}
+              className="inventory-qty-input"
             />
 
             <button
@@ -658,6 +664,7 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
               onClick={() => handleStepQuantity(item, 1)}
               disabled={isUpdating}
               aria-label={`Increase quantity for ${item.medicineName}`}
+              style={{ border: 'none', backgroundColor: 'transparent' }}
             >
               <Plus size={14} aria-hidden="true" />
             </button>
@@ -1799,48 +1806,61 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
                   return (
                     <tr key={item.stockId}>
                       {/* Medicine Identity */}
-                      <td style={{ minWidth: '210px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
-                          <strong style={{ fontSize: '15px', color: 'var(--color-text-primary)' }}>
-                            {item.medicineName}
-                          </strong>
-                          <span
+                      <td style={{ minWidth: '220px' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                          <div
                             style={{
-                              fontSize: '12px',
-                              padding: '1px 7px',
-                              borderRadius: 'var(--radius-sm)',
-                              backgroundColor: '#f8fafc',
-                              color: 'var(--color-text-secondary)',
-                              border: '1px solid var(--color-border-default)',
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '9px',
+                              backgroundColor: 'var(--color-action-subtle)',
+                              color: 'var(--color-action-primary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              marginTop: '1px',
                             }}
+                            aria-hidden="true"
                           >
-                            {item.strength} • {item.form}
-                          </span>
-                          {item.prescriptionRequired && (
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                padding: '1px 7px',
-                                borderRadius: 'var(--radius-full)',
-                                backgroundColor: 'var(--color-status-caution-bg)',
-                                color: 'var(--color-status-caution)',
-                              }}
-                            >
-                              Rx Required
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                          Generic: {item.genericName}
-                          {item.manufacturer ? ` • ${item.manufacturer}` : ''}
-                          {item.price !== undefined ? ` • Price: ${item.price.toFixed(2)}` : ''}
-                        </div>
-                        {item.notes && (
-                          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '3px' }}>
-                            Note: {item.notes}
+                            <Pill size={15} />
                           </div>
-                        )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                              <strong style={{ fontSize: '15px', color: 'var(--color-text-primary)' }}>
+                                {item.medicineName}
+                              </strong>
+                              <span className="pharmacy-pill-tag">
+                                {item.strength} • {item.form}
+                              </span>
+                              {item.prescriptionRequired && (
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    borderRadius: 'var(--radius-full)',
+                                    backgroundColor: 'var(--color-status-caution-bg)',
+                                    color: 'var(--color-status-caution)',
+                                    border: '1px solid var(--color-status-caution-border)',
+                                  }}
+                                >
+                                  Rx Required
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                              Generic: {item.genericName}
+                              {item.manufacturer ? ` • ${item.manufacturer}` : ''}
+                              {item.price !== undefined ? ` • Price: ${item.price.toFixed(2)}` : ''}
+                            </div>
+                            {item.notes && (
+                              <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
+                                Note: {item.notes}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </td>
 
                       {/* Reported Status & Timestamp */}
@@ -1888,45 +1908,43 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
                 <article
                   key={item.stockId}
                   aria-label={`${item.medicineName} ${item.strength}`}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px',
-                    padding: '16px',
-                    borderRadius: 'var(--radius-lg)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    boxShadow: 'var(--shadow-sm)',
-                  }}
+                  className="inventory-card-item"
                 >
                   {/* Medicine Info */}
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
-                      <Pill size={16} color="var(--color-action-primary)" aria-hidden="true" />
-                      <strong style={{ fontSize: '15px', color: 'var(--color-text-primary)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                      <div
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '8px',
+                          backgroundColor: 'var(--color-action-subtle)',
+                          color: 'var(--color-action-primary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                        aria-hidden="true"
+                      >
+                        <Pill size={14} />
+                      </div>
+                      <strong style={{ fontSize: '15.5px', color: 'var(--color-text-primary)' }}>
                         {item.medicineName}
                       </strong>
-                      <span
-                        style={{
-                          fontSize: '12px',
-                          padding: '1px 7px',
-                          borderRadius: 'var(--radius-sm)',
-                          backgroundColor: '#f8fafc',
-                          color: 'var(--color-text-secondary)',
-                          border: '1px solid var(--color-border-default)',
-                        }}
-                      >
+                      <span className="pharmacy-pill-tag">
                         {item.strength} • {item.form}
                       </span>
                       {item.prescriptionRequired && (
                         <span
                           style={{
                             fontSize: '11px',
-                            fontWeight: 600,
-                            padding: '1px 7px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
                             borderRadius: 'var(--radius-full)',
                             backgroundColor: 'var(--color-status-caution-bg)',
                             color: 'var(--color-status-caution)',
+                            border: '1px solid var(--color-status-caution-border)',
                           }}
                         >
                           Rx Required
@@ -1934,7 +1952,7 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
                       )}
                     </div>
 
-                    <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '8px', fontVariantNumeric: 'tabular-nums' }}>
                       Generic: {item.genericName}
                       {item.manufacturer ? ` • ${item.manufacturer}` : ''}
                       {item.price !== undefined ? ` • Price: ${item.price.toFixed(2)}` : ''}

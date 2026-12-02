@@ -1,5 +1,6 @@
 // src/components/DeleteApplicationModal.tsx
 import React, { useEffect, useRef } from 'react';
+import { AlertTriangle } from 'lucide-react';
 
 interface DeleteApplicationModalProps {
   isOpen: boolean;
@@ -46,46 +47,50 @@ export const DeleteApplicationModal: React.FC<DeleteApplicationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isDeleting) {
           onCancel();
         }
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(23, 43, 58, 0.45)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         zIndex: 250,
-        padding: '16px',
       }}
     >
       <div
-        className="card"
+        className="card pharmacy-modal-panel animate-modal-panel"
         style={{
-          backgroundColor: 'var(--color-surface-panel)',
-          borderRadius: 'var(--radius-xl)',
           maxWidth: '460px',
-          width: '100%',
-          padding: '24px',
-          boxShadow: 'var(--shadow-lg)',
-          border: '1px solid var(--color-border-default)',
           textAlign: 'left',
         }}
       >
-        <h3
-          id={titleId}
-          style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 8px' }}
-        >
-          Delete Submitted Application?
-        </h3>
-        <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: '0 0 16px' }}>
-          This will permanently withdraw and delete your submitted application for <strong>{pharmacyName}</strong>. You
-          can submit a new application later if needed.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '12px' }}>
+          <div
+            className="pharmacy-status-medallion"
+            style={{
+              width: '42px',
+              height: '42px',
+              backgroundColor: 'var(--color-status-problem-bg)',
+              color: 'var(--color-status-problem)',
+              border: '1px solid var(--color-status-problem-border)',
+            }}
+            aria-hidden="true"
+          >
+            <AlertTriangle size={20} />
+          </div>
+          <div>
+            <h3
+              id={titleId}
+              style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 4px' }}
+            >
+              Delete Submitted Application?
+            </h3>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: 0 }}>
+              This will permanently withdraw and delete your submitted application for <strong>{pharmacyName}</strong>. You
+              can submit a new application later if needed.
+            </p>
+          </div>
+        </div>
 
         {error && (
           <div
@@ -93,7 +98,7 @@ export const DeleteApplicationModal: React.FC<DeleteApplicationModalProps> = ({
             style={{
               padding: '10px 12px',
               backgroundColor: 'var(--color-status-problem-bg)',
-              border: '1px solid rgba(180, 35, 47, 0.3)',
+              border: '1px solid var(--color-status-problem-border)',
               borderRadius: 'var(--radius-md)',
               color: 'var(--color-status-problem)',
               fontSize: '13px',
@@ -104,21 +109,14 @@ export const DeleteApplicationModal: React.FC<DeleteApplicationModalProps> = ({
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px', flexWrap: 'wrap' }}>
           <button
             ref={cancelBtnRef}
             type="button"
             disabled={isDeleting}
             onClick={onCancel}
-            className="btn-secondary"
+            className="btn-secondary btn-action btn-action--secondary"
             style={{
-              padding: '8px 16px',
-              minHeight: '44px',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '14px',
-              fontWeight: 600,
-              border: '1px solid var(--color-border-default)',
-              backgroundColor: '#dbeafe',
               cursor: isDeleting ? 'not-allowed' : 'pointer',
             }}
           >
@@ -128,15 +126,8 @@ export const DeleteApplicationModal: React.FC<DeleteApplicationModalProps> = ({
             type="button"
             disabled={isDeleting}
             onClick={onConfirm}
+            className="btn-action btn-action--danger-solid"
             style={{
-              padding: '8px 16px',
-              minHeight: '44px',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '14px',
-              fontWeight: 600,
-              backgroundColor: 'var(--color-status-problem)',
-              color: '#ffffff',
-              border: 'none',
               cursor: isDeleting ? 'not-allowed' : 'pointer',
               opacity: isDeleting ? 0.75 : 1,
             }}

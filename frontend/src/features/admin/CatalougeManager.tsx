@@ -159,7 +159,7 @@ export const CatalougeManager: React.FC = () => {
               <Search
                 size={15}
                 color="var(--color-text-secondary)"
-                style={{ position: 'absolute', left: '12px', top: '11px', pointerEvents: 'none' }}
+                style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
                 aria-hidden="true"
               />
               <input

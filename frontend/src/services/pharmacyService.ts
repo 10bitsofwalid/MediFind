@@ -167,7 +167,7 @@ function mapAxiosPharmacyError(err: unknown, fallbackMessage: string): PharmacyS
  * Normalizes canonical pharmacy verification status values across casing variants
  * (e.g. "PENDING", "Pending", "pending"). Returns null for unrecognized values.
  */
-export function normalizeVerificationStatus(raw: unknown): VerificationStatus | null {
+function normalizeVerificationStatus(raw: unknown): VerificationStatus | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().toLowerCase();
   if (
@@ -519,20 +519,24 @@ export function normalizePharmacyRecord(
 
 /**
  * Checks if the development mock adapter should be used.
- * Defaults to true in standalone development mode so reviewers can view and test
- * the onboarding flow immediately without a backend server, while supporting live API toggling.
+ * Strictly disabled in production builds and whenever VITE_USE_MOCK_API=false is configured.
  */
 export function isMockApiEnabled(): boolean {
+  if (import.meta.env?.PROD || import.meta.env?.VITE_USE_MOCK_API === 'false') {
+    return false;
+  }
   if (typeof localStorage !== 'undefined') {
     const userPreference = localStorage.getItem('medifind_dev_mock_api');
     if (userPreference === 'false') return false;
     if (userPreference === 'true') return true;
   }
-  if (import.meta.env?.VITE_USE_MOCK_API === 'false') return false;
   return true;
 }
 
 export function setMockApiEnabled(enabled: boolean): void {
+  if (import.meta.env?.PROD || import.meta.env?.VITE_USE_MOCK_API === 'false') {
+    return;
+  }
   localStorage.setItem('medifind_dev_mock_api', enabled ? 'true' : 'false');
 }
 
@@ -663,7 +667,8 @@ export function validateWeeklyHours(hours: WeeklyHours | undefined | null): stri
  *   with an authoritative 'pending' status, never 'verified'.
  */
 export async function submitPharmacyApplication(
-  payload: PharmacyApplicationPayload
+  payload: PharmacyApplicationPayload,
+  options?: { idempotencyKey?: string }
 ): Promise<PharmacyApplicationResponse> {
   if (isMockApiEnabled()) {
     // Development Mock Adapter - simulates server-authoritative persistence
@@ -696,7 +701,18 @@ export async function submitPharmacyApplication(
 
   // Real backend API invocation
   try {
-    const response = await api.post('/owner/pharmacy-applications', payload);
+    const headers: Record<string, string> = {};
+    if (options?.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey;
+    }
+    const response = await api.post(
+      '/owner/pharmacy-applications',
+      {
+        ...payload,
+        ...(options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+      },
+      { headers }
+    );
     const normalized = normalizeApplicationResponse(response.data, payload);
     if (!normalized) {
       throw new PharmacyServiceError(
@@ -927,6 +943,11 @@ export async function getPharmacyProfile(): Promise<Pharmacy | null> {
   }
 }
 
+export interface PharmacyUpdateOptions {
+  idempotencyKey?: string;
+  expectedUpdatedAt?: string;
+}
+
 /**
  * Updates the owner's pharmacy profile fields.
  * Endpoints: PATCH /owner/pharmacy and (when structuredHours is supplied) PUT /owner/pharmacy/opening-hours
@@ -936,7 +957,8 @@ export async function getPharmacyProfile(): Promise<Pharmacy | null> {
  */
 export async function updatePharmacyProfile(
   payload: PharmacyProfileUpdatePayload,
-  existingProfile?: Pharmacy | null
+  existingProfile?: Pharmacy | null,
+  options?: PharmacyUpdateOptions
 ): Promise<Pharmacy> {
   // Client-side field validation before submission
   const fieldErrors: Record<string, string> = {};
@@ -1110,7 +1132,24 @@ export async function updatePharmacyProfile(
 
   // Real backend API invocation
   try {
-    const response = await api.patch('/owner/pharmacy', payload);
+    const headers: Record<string, string> = {};
+    const expectedUpdatedAt = options?.expectedUpdatedAt || existingProfile?.updatedAt;
+    if (expectedUpdatedAt) {
+      headers['If-Match'] = expectedUpdatedAt;
+    }
+    if (options?.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey;
+    }
+
+    const response = await api.patch(
+      '/owner/pharmacy',
+      {
+        ...payload,
+        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+        ...(options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+      },
+      { headers }
+    );
     const updated = normalizePharmacyRecord(response.data, existingProfile);
     if (!updated) {
       throw new PharmacyServiceError('Server returned invalid profile update response.', 'INVALID_RESPONSE', 502);

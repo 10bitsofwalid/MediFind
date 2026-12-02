@@ -72,8 +72,8 @@ test('Parity: Frontend normalizeApplicationResponse processes both flat object a
   assert.ok(normalizedFromEnvelope, 'Normalizer must process { data: ... } envelope');
   assert.equal(normalizedFromEnvelope.applicationId, syntheticPendingApplication.applicationId);
   assert.equal(normalizedFromEnvelope.status, 'pending');
-  assert.equal(normalizedFromEnvelope.data.name, 'Green Life Model Pharmacy');
-  assert.equal(normalizedFromEnvelope.data.licenseNo, 'DGDA/DA-2024-8901');
+  assert.equal(normalizedFromEnvelope.data.name, 'Beacon Sandbox Apothecary [SYNTHETIC DEMO]');
+  assert.equal(normalizedFromEnvelope.data.licenseNo, 'SYNTH-DEMO-LIC-0001');
   assert.equal(normalizedFromEnvelope.data.location.type, 'Point');
   assert.equal(normalizedFromEnvelope.data.latitude, 23.7465);
 
@@ -85,7 +85,7 @@ test('Parity: Frontend normalizeApplicationResponse processes both flat object a
   assert.ok(normalizedFromFlat, 'Normalizer must process flat object');
   assert.equal(normalizedFromFlat.applicationId, syntheticPendingApplication.applicationId);
   assert.equal(normalizedFromFlat.status, 'pending');
-  assert.equal(normalizedFromFlat.data.name, 'Green Life Model Pharmacy');
+  assert.equal(normalizedFromFlat.data.name, 'Beacon Sandbox Apothecary [SYNTHETIC DEMO]');
 });
 
 test('Parity: Frontend normalizePharmacyRecord processes both flat object and { data: ... } envelope', () => {
@@ -96,7 +96,7 @@ test('Parity: Frontend normalizePharmacyRecord processes both flat object and { 
   const normalizedFromEnvelope = normalizePharmacyRecord(wrappedEnvelope);
   assert.ok(normalizedFromEnvelope, 'Normalizer must process { data: ... } envelope');
   assert.equal(normalizedFromEnvelope._id, syntheticVerifiedPharmacy._id);
-  assert.equal(normalizedFromEnvelope.name, 'Green Life Model Pharmacy');
+  assert.equal(normalizedFromEnvelope.name, 'Beacon Sandbox Apothecary [SYNTHETIC DEMO]');
   assert.equal(normalizedFromEnvelope.status, 'verified');
   assert.equal(normalizedFromEnvelope.location.type, 'Point');
   assert.equal(normalizedFromEnvelope.latitude, 23.7465);
@@ -107,7 +107,7 @@ test('Parity: Frontend normalizePharmacyRecord processes both flat object and { 
   const normalizedFromFlat = normalizePharmacyRecord(flatObject);
   assert.ok(normalizedFromFlat, 'Normalizer must process flat object');
   assert.equal(normalizedFromFlat._id, syntheticVerifiedPharmacy._id);
-  assert.equal(normalizedFromFlat.name, 'Green Life Model Pharmacy');
+  assert.equal(normalizedFromFlat.name, 'Beacon Sandbox Apothecary [SYNTHETIC DEMO]');
   assert.equal(normalizedFromFlat.status, 'verified');
 });
 

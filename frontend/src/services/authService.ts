@@ -33,7 +33,7 @@ export class AuthServiceError extends Error {
   }
 }
 
-export function normalizeUserRole(raw: unknown): Role | null {
+function normalizeUserRole(raw: unknown): Role | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (cleaned === 'PHARMACY' || cleaned === 'PHARMACY_OWNER' || cleaned === 'OWNER') {
@@ -56,7 +56,7 @@ function normalizeAccountStatus(raw: unknown): User['status'] {
   return 'active';
 }
 
-export function normalizeServerUser(raw: unknown): User | null {
+function normalizeServerUser(raw: unknown): User | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   const id =
@@ -355,24 +355,6 @@ export const authService = {
 
     if (isMockApiEnabled()) {
       await new Promise((resolve) => setTimeout(resolve, 300));
-
-      if (credentials.expectedRole === 'ADMIN') {
-        if (!normalizedEmail || !credentials.password) {
-          throw new AuthServiceError('Please enter both email and password.', 'VALIDATION_ERROR', 422);
-        }
-        const adminName = normalizedEmail.split('@')[0] || 'Administrator';
-        const adminUser: User = {
-          id: `usr_admin_${Date.now()}`,
-          name: adminName,
-          email: normalizedEmail,
-          role: 'ADMIN',
-          status: 'active',
-        };
-        const token = `local_session_${adminUser.id}`;
-        localStorage.setItem(TOKEN_KEY, token);
-        localStorage.setItem(USER_KEY, JSON.stringify(adminUser));
-        return { user: adminUser, token };
-      }
 
       const users = getStoredMockUsers();
       const matched = users.find(

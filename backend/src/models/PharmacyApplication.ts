@@ -2,7 +2,6 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import type {
   LocationGeoJSON,
-  PharmacyApplicationPayload,
   VerificationStatus,
   WeeklyHours,
 } from '../types/pharmacy';
@@ -43,6 +42,10 @@ export interface IPharmacyApplication extends Document {
   nextStep?: string;
   reviewedBy?: Types.ObjectId | string | null;
   reviewedAt?: Date | null;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+  demoSeedBatchId?: string | null;
+  seedVersion?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -139,6 +142,24 @@ export const PharmacyApplicationSchema = new Schema<IPharmacyApplication>(
     },
     reviewedAt: {
       type: Date,
+      default: null,
+    },
+    isSynthetic: {
+      type: Boolean,
+      default: false,
+    },
+    isDemoData: {
+      type: Boolean,
+      default: false,
+    },
+    demoSeedBatchId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    seedVersion: {
+      type: String,
+      trim: true,
       default: null,
     },
   },

@@ -1,11 +1,18 @@
 // frontend/src/features/customer/components/CustomerMapView.tsx
-import React, { useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import React, { useMemo, useState, useEffect } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
-import { MapPin, Phone, ExternalLink, Clock, ShieldCheck } from 'lucide-react';
+import { MapPin, Phone, ExternalLink, Clock, ShieldCheck, Navigation, X, Car, Footprints } from 'lucide-react';
 import type { NearbyPharmacyResult } from '../types';
+
+export interface RouteInfo {
+  distanceKm: number;
+  durationMins: number;
+  coordinates: [number, number][]; // [lat, lng] tuples for Leaflet Polyline
+  source: 'osrm' | 'straight-line';
+}
 
 interface CustomerMapViewProps {
   results: NearbyPharmacyResult[];
@@ -15,16 +22,19 @@ interface CustomerMapViewProps {
   centerLatitude?: number;
   centerLongitude?: number;
   height?: string;
+  userLocation?: { lat: number; lng: number } | null;
+  activeRouteDestination?: NearbyPharmacyResult | null;
+  onClearRoute?: () => void;
 }
 
 const getPinColor = (status: string): string => {
   switch (status) {
     case 'available':
-      return '#0A7E51'; // var(--color-status-available)
+      return '#0A7E51';
     case 'low':
-      return '#C28400'; // var(--color-status-caution)
+      return '#C28400';
     case 'out':
-      return '#D9383A'; // var(--color-status-problem)
+      return '#D9383A';
     default:
       return '#6C757D';
   }
@@ -76,6 +86,121 @@ const createColoredPinIcon = (status: string, index: number, isSelected: boolean
   }
 };
 
+// Custom User / Start location pulsing pin icon (like Uber rider pin)
+const createUserLocationPin = () => {
+  try {
+    const Leaflet = (L as unknown as { default?: typeof L }).default || L;
+    if (!Leaflet || typeof Leaflet.divIcon !== 'function') return undefined;
+
+    return Leaflet.divIcon({
+      className: 'medifind-user-pin',
+      html: `
+        <div style="
+          position: relative;
+          width: 24px;
+          height: 24px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        ">
+          <div style="
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background-color: rgba(11, 107, 203, 0.25);
+            animation: medifind-pulse 2s infinite;
+          "></div>
+          <div style="
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: #0B6BCB;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+          "></div>
+        </div>
+      `,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    });
+  } catch {
+    return undefined;
+  }
+};
+
+// Auto-fitter component to fit map bounds to the route
+const MapBoundsFitter: React.FC<{ coordinates: [number, number][] }> = ({ coordinates }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (coordinates.length >= 2 && map) {
+      try {
+        const bounds = L.latLngBounds(coordinates);
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
+      } catch {
+        // ignore bounds errors in non-browser or detached map environments
+      }
+    }
+  }, [coordinates, map]);
+
+  return null;
+};
+
+// Smoothly pan map when center changes and keep Leaflet layout synced on container resize
+const MapViewController: React.FC<{ lat: number; lng: number; skipPan: boolean }> = ({
+  lat,
+  lng,
+  skipPan,
+}) => {
+  const map = useMap();
+  const isFirstMountRef = React.useRef(true);
+
+  useEffect(() => {
+    if (!map) return;
+    const container = map.getContainer();
+    const timer = window.setTimeout(() => {
+      try {
+        map.invalidateSize({ animate: false });
+      } catch {
+        // ignore
+      }
+    }, 60);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && container) {
+      observer = new ResizeObserver(() => {
+        try {
+          map.invalidateSize({ animate: false });
+        } catch {
+          // ignore
+        }
+      });
+      observer.observe(container);
+    }
+
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (!map || skipPan) return;
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    try {
+      map.panTo([lat, lng], { animate: true, duration: 0.4 });
+    } catch {
+      // ignore pan errors
+    }
+  }, [lat, lng, skipPan, map]);
+
+  return null;
+};
+
 export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
   results,
   selectedPharmacyId,
@@ -83,10 +208,27 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
   onCallPharmacy,
   centerLatitude = 23.7461,
   centerLongitude = 90.3742,
-  height = '460px',
+  height,
+  userLocation,
+  activeRouteDestination,
+  onClearRoute,
 }) => {
-  // Center coordinates: fallback order -> selectedPharmacy, first result, or provided center coords
+  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
+  const [isRoutingLoading, setIsRoutingLoading] = useState(false);
+
+  // Resolved user origin: passed userLocation or fallback default center coordinates (e.g. Dhanmondi centroid)
+  const originLocation = useMemo<{ lat: number; lng: number }>(() => {
+    if (userLocation && userLocation.lat && userLocation.lng) {
+      return userLocation;
+    }
+    return { lat: centerLatitude, lng: centerLongitude };
+  }, [userLocation, centerLatitude, centerLongitude]);
+
+  // Center coordinates fallback order: active route, selected pharmacy, first result, or default center
   const centerCoords = useMemo(() => {
+    if (activeRouteDestination) {
+      return { lat: activeRouteDestination.latitude, lng: activeRouteDestination.longitude };
+    }
     if (selectedPharmacyId) {
       const match = results.find((r) => r.pharmacyId === selectedPharmacyId);
       if (match) return { lat: match.latitude, lng: match.longitude };
@@ -95,12 +237,104 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
       return { lat: results[0].latitude, lng: results[0].longitude };
     }
     return { lat: centerLatitude, lng: centerLongitude };
-  }, [results, selectedPharmacyId, centerLatitude, centerLongitude]);
+  }, [results, selectedPharmacyId, centerLatitude, centerLongitude, activeRouteDestination]);
 
   const selectedPharmacy = useMemo(
     () => results.find((r) => r.pharmacyId === selectedPharmacyId),
     [results, selectedPharmacyId]
   );
+
+  // Fetch or calculate route polyline when activeRouteDestination is present
+  useEffect(() => {
+    if (!activeRouteDestination) {
+      return;
+    }
+
+    const startLat = originLocation.lat;
+    const startLng = originLocation.lng;
+    const endLat = activeRouteDestination.latitude;
+    const endLng = activeRouteDestination.longitude;
+
+    let isMounted = true;
+    const timer = setTimeout(() => {
+      if (isMounted) setIsRoutingLoading(true);
+    }, 0);
+
+    const controller = new AbortController();
+
+    // Call open public OSRM driving service
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson`;
+
+    fetch(osrmUrl, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('OSRM routing request failed');
+        return res.json();
+      })
+      .then((data) => {
+        if (!isMounted) return;
+        if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+          const route = data.routes[0];
+          // GeoJSON coords are [lng, lat] -> Leaflet requires [lat, lng]
+          const coords: [number, number][] = route.geometry.coordinates.map(
+            (c: [number, number]) => [c[1], c[0]]
+          );
+          const distKm = Math.round((route.distance / 1000) * 10) / 10;
+          const durMins = Math.max(1, Math.round(route.duration / 60));
+
+          setRouteInfo({
+            distanceKm: distKm,
+            durationMins: durMins,
+            coordinates: coords,
+            source: 'osrm',
+          });
+        } else {
+          throw new Error('No OSRM route found');
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        // Fallback straight-line / midpoint waypoints for resilient display
+        const midLat = (startLat + endLat) / 2 + 0.001;
+        const midLng = (startLng + endLng) / 2 - 0.001;
+        const straightDistKm = activeRouteDestination.distanceKm || 1.2;
+        const estimatedMins = Math.max(2, Math.round(straightDistKm * 3.5));
+
+        setRouteInfo({
+          distanceKm: straightDistKm,
+          durationMins: estimatedMins,
+          coordinates: [
+            [startLat, startLng],
+            [midLat, midLng],
+            [endLat, endLng],
+          ],
+          source: 'straight-line',
+        });
+      })
+      .finally(() => {
+        if (isMounted) setIsRoutingLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeRouteDestination, originLocation]);
+
+  const userPinIcon = useMemo(() => createUserLocationPin(), []);
+
+  const markerIcons = useMemo(
+    () =>
+      results.map((pharmacy, index) => {
+        const isSelected =
+          pharmacy.pharmacyId === selectedPharmacyId ||
+          pharmacy.pharmacyId === activeRouteDestination?.pharmacyId;
+        return createColoredPinIcon(pharmacy.stockStatus, index, isSelected);
+      }),
+    [results, selectedPharmacyId, activeRouteDestination?.pharmacyId]
+  );
+
+  const visibleRouteInfo = activeRouteDestination ? routeInfo : null;
 
   return (
     <div
@@ -117,6 +351,25 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
           <MapPin size={15} color="var(--color-action-primary)" aria-hidden="true" />
           <span>Interactive Map ({results.length} pharmacies found)</span>
+          {activeRouteDestination && (
+            <span
+              style={{
+                marginLeft: '8px',
+                padding: '2px 8px',
+                backgroundColor: '#0B6BCB15',
+                color: '#0B6BCB',
+                fontSize: '11px',
+                fontWeight: 700,
+                borderRadius: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Navigation size={11} aria-hidden="true" />
+              Route active
+            </span>
+          )}
         </div>
         <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
           Numbered pins match search rankings • OpenStreetMap tiles
@@ -128,8 +381,9 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         <div
           role="region"
           aria-label="Interactive leaflet map displaying pharmacy pins"
+          className={!height ? 'responsive-map-frame' : undefined}
           style={{
-            height,
+            ...(height ? { height } : {}),
             width: '100%',
             borderRadius: 'var(--radius-lg)',
             overflow: 'hidden',
@@ -137,9 +391,121 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             position: 'relative',
           }}
         >
+          {/* Uber-style Navigation Overlay Panel inside the map */}
+          {activeRouteDestination && (
+            <div className="map-route-overlay animate-drawer-in">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div
+                    style={{
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '50%',
+                      backgroundColor: '#0B6BCB',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Navigation size={18} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0B6BCB' }}>
+                      {isRoutingLoading ? 'Calculating quickest route...' : 'Directions to Pharmacy'}
+                    </div>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#172B3A', lineHeight: 1.2 }}>
+                      {activeRouteDestination.pharmacyName}
+                    </div>
+                  </div>
+                </div>
+
+                {onClearRoute && (
+                  <button
+                    type="button"
+                    onClick={onClearRoute}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      borderRadius: '6px',
+                      color: '#6C757D',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    title="Exit Navigation"
+                    aria-label="Exit Navigation"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
+              </div>
+
+              {/* Uber-like travel metrics: Driving & Walking ETA */}
+              {visibleRouteInfo && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    backgroundColor: '#F4F7F9',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <Car size={16} color="#0B6BCB" />
+                    <span style={{ fontWeight: 700, color: '#172B3A' }}>
+                      {visibleRouteInfo.durationMins} min
+                    </span>
+                    <span style={{ color: '#6C757D' }}>({visibleRouteInfo.distanceKm} km via road)</span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#6C757D', fontSize: '12px' }}>
+                    <Footprints size={14} />
+                    <span>~{Math.round(visibleRouteInfo.distanceKm * 14)} min walk</span>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginTop: '2px' }}>
+                <span style={{ fontSize: '11px', color: '#5A6E7C' }}>
+                  {activeRouteDestination.address}
+                </span>
+
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${activeRouteDestination.latitude},${activeRouteDestination.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: '#0B6BCB',
+                    textDecoration: 'none',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    backgroundColor: '#0B6BCB10',
+                  }}
+                >
+                  <span>Google Maps app</span>
+                  <ExternalLink size={11} />
+                </a>
+              </div>
+            </div>
+          )}
+
           <MapContainer
             center={[centerCoords.lat, centerCoords.lng]}
-            zoom={13}
+            zoom={14}
             scrollWheelZoom={true}
             style={{ height: '100%', width: '100%' }}
           >
@@ -149,9 +515,59 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
               maxZoom={19}
             />
 
+            <MapViewController
+              lat={centerCoords.lat}
+              lng={centerCoords.lng}
+              skipPan={Boolean(visibleRouteInfo && visibleRouteInfo.coordinates.length > 0)}
+            />
+
+            {/* Auto-fit map to route bounds */}
+            {visibleRouteInfo && visibleRouteInfo.coordinates.length > 0 && (
+              <MapBoundsFitter coordinates={visibleRouteInfo.coordinates} />
+            )}
+
+            {/* User starting location marker if route is active or user coords exist */}
+            {(activeRouteDestination || (userLocation && userLocation.lat)) && (
+              <Marker
+                position={[originLocation.lat, originLocation.lng]}
+                icon={userPinIcon}
+              >
+                <Popup>
+                  <div style={{ fontSize: '12px', fontWeight: 600, padding: '2px' }}>
+                    📍 Your Starting Location
+                  </div>
+                </Popup>
+              </Marker>
+            )}
+
+            {/* Uber-like Road Route Polyline: Outer shadow line + inner cyan road line */}
+            {visibleRouteInfo && visibleRouteInfo.coordinates.length > 0 && (
+              <>
+                <Polyline
+                  positions={visibleRouteInfo.coordinates}
+                  pathOptions={{
+                    color: '#074882',
+                    weight: 8,
+                    opacity: 0.5,
+                    lineCap: 'round',
+                    lineJoin: 'round',
+                  }}
+                />
+                <Polyline
+                  positions={visibleRouteInfo.coordinates}
+                  pathOptions={{
+                    color: '#0B6BCB',
+                    weight: 5,
+                    opacity: 0.95,
+                    lineCap: 'round',
+                    lineJoin: 'round',
+                  }}
+                />
+              </>
+            )}
+
             {results.map((pharmacy, index) => {
-              const isSelected = pharmacy.pharmacyId === selectedPharmacyId;
-              const pinIcon = createColoredPinIcon(pharmacy.stockStatus, index, isSelected);
+              const pinIcon = markerIcons[index];
 
               return (
                 <Marker

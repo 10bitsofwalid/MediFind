@@ -103,51 +103,29 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="reservation-modal-title"
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleCloseAndReset();
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
         zIndex: 9999,
       }}
     >
       <div
+        className="pharmacy-modal-panel animate-modal-panel"
         style={{
-          backgroundColor: 'var(--color-surface-panel)',
-          borderRadius: 'var(--radius-xl)',
-          border: '1px solid var(--color-border-default)',
-          boxShadow: 'var(--shadow-xl, 0 20px 25px -5px rgba(0,0,0,0.1))',
-          width: '100%',
           maxWidth: '460px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          padding: '24px',
-          boxSizing: 'border-box',
-          position: 'relative',
         }}
       >
         <button
           type="button"
           onClick={handleCloseAndReset}
           aria-label="Close reservation dialog"
+          className="medifind-modal-close-btn"
           style={{
             position: 'absolute',
-            top: '16px',
-            right: '16px',
-            background: 'none',
-            border: 'none',
-            color: 'var(--color-text-muted)',
-            cursor: 'pointer',
-            padding: '4px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            top: '14px',
+            right: '14px',
           }}
         >
           <X size={18} aria-hidden="true" />
@@ -232,53 +210,30 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(23, 107, 135, 0.1)',
-                  color: 'var(--color-action-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <Clock size={16} aria-hidden="true" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingRight: '40px' }}>
+              <div className="pharmacy-section-icon" aria-hidden="true">
+                <Clock size={18} />
               </div>
               <div>
                 <h3
                   id="reservation-modal-title"
-                  style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}
+                  style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}
                 >
                   Reserve Medicine for Pickup
                 </h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
                   Request a temporary hold (up to 2 hours)
                 </span>
               </div>
             </div>
 
             {/* Pharmacy & Medicine summary badge */}
-            <div
-              style={{
-                padding: '12px',
-                borderRadius: 'var(--radius-md)',
-                backgroundColor: 'var(--color-surface-canvas)',
-                border: '1px solid var(--color-border-default)',
-                fontSize: '12px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '4px',
-              }}
-            >
-              <div style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            <div className="pharmacy-info-tile" style={{ flexDirection: 'column', gap: '4px' }}>
+              <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--color-text-primary)' }}>
                 {medicineName} {strength ? `(${strength})` : ''}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--color-text-secondary)' }}>
-                <MapPin size={12} aria-hidden="true" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
+                <MapPin size={13} color="var(--color-action-primary)" aria-hidden="true" />
                 <span>{pharmacy.pharmacyName} • {pharmacy.address}</span>
               </div>
             </div>
@@ -328,9 +283,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             <div>
               <label
                 htmlFor="reservation-qty-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Hold Quantity:
+                Hold Quantity
               </label>
               <input
                 id="reservation-qty-input"
@@ -340,16 +295,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))}
                 disabled={isOutOfStock}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
               />
             </div>
 
@@ -357,9 +303,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             <div>
               <label
                 htmlFor="reservation-name-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Full Name for Pickup:
+                Full Name for Pickup
               </label>
               <input
                 id="reservation-name-input"
@@ -368,16 +314,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Enter your name"
                 required
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
               />
             </div>
 
@@ -385,9 +322,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             <div>
               <label
                 htmlFor="reservation-phone-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Contact Number (optional, for SMS hold updates):
+                Contact Number (optional, for SMS hold updates)
               </label>
               <input
                 id="reservation-phone-input"
@@ -395,16 +332,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="01XXXXXXXXX"
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '13px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
               />
             </div>
 
@@ -412,9 +340,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             <div>
               <label
                 htmlFor="reservation-notes-input"
-                style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}
               >
-                Notes for Pharmacist (optional):
+                Notes for Pharmacist (optional)
               </label>
               <input
                 id="reservation-notes-input"
@@ -422,33 +350,19 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="E.g. Will pick up in 45 minutes on my way home"
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  fontSize: '12px',
-                  color: 'var(--color-text-primary)',
-                  boxSizing: 'border-box',
-                }}
+                className="medifind-input"
               />
             </div>
 
             {/* Dialog Footer Actions */}
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', paddingTop: '4px' }}>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '6px' }}>
               <button
                 type="button"
                 onClick={handleCloseAndReset}
                 disabled={isSubmitting}
+                className="btn-secondary btn-action btn-action--secondary"
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border-default)',
-                  backgroundColor: 'transparent',
                   color: 'var(--color-text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -457,15 +371,8 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || isOutOfStock}
-                className="btn-primary"
+                className="btn-primary btn-action"
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 18px',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: '13px',
-                  fontWeight: 600,
                   cursor: isSubmitting || isOutOfStock ? 'not-allowed' : 'pointer',
                 }}
               >

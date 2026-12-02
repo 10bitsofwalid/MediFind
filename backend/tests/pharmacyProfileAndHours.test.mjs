@@ -1,7 +1,9 @@
 // backend/tests/pharmacyProfileAndHours.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import server from '../dist/server.js';
+import { getJwtSecret } from '../dist/config/env.js';
 import { createTestClient } from './testClient.mjs';
 import {
   clearInMemoryPharmacyStore,
@@ -27,9 +29,13 @@ const app = server.default || server;
 const request = createTestClient(app);
 
 function authHeader(userId = 'owner_usr_001', role = 'PHARMACY') {
+  const token = jwt.sign(
+    { userId, id: userId, role, email: `${userId}@medifind.example`, name: 'Test User' },
+    getJwtSecret(),
+    { expiresIn: '2h' }
+  );
   return {
-    Authorization: `Bearer local_session_${userId}`,
-    'x-test-role': role,
+    Authorization: `Bearer ${token}`,
   };
 }
 

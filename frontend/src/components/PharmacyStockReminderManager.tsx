@@ -142,7 +142,7 @@ const ActiveStockReminderManager: React.FC<{ userId: string }> = ({ userId }) =>
             key={item.id}
             role="region"
             aria-label={item.title}
-            className="card"
+            className="card animate-toast-in"
             style={{
               backgroundColor: 'var(--color-surface-panel)',
               border: '1px solid var(--color-action-primary)',
@@ -268,8 +268,8 @@ const ActiveStockReminderManager: React.FC<{ userId: string }> = ({ userId }) =>
 };
 
 export const PharmacyStockReminderManager: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
-  if (!isAuthenticated || !user || user.role !== 'PHARMACY') {
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen } = useAuth();
+  if (isWelcomeOpen || selectedUserType !== 'PHARMACY' || !isAuthenticated || !user || user.role !== 'PHARMACY') {
     return null;
   }
   return <ActiveStockReminderManager key={user.id} userId={user.id} />;

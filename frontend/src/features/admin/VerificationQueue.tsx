@@ -221,11 +221,11 @@ export const VerificationQueue: React.FC = () => {
             })}
           </div>
 
-          <div style={{ position: 'relative', minWidth: '240px', flex: '1 1 260px', maxWidth: '360px' }}>
+          <div style={{ position: 'relative', minWidth: 'min(240px, 100%)', flex: '1 1 240px', maxWidth: '360px' }}>
             <Search
               size={15}
               color="var(--color-text-secondary)"
-              style={{ position: 'absolute', left: '12px', top: '11px', pointerEvents: 'none' }}
+              style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
               aria-hidden="true"
             />
             <input
@@ -417,7 +417,7 @@ export const VerificationQueue: React.FC = () => {
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '14px', marginBottom: '18px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(230px, 100%), 1fr))', gap: '14px', marginBottom: '18px' }}>
               <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', backgroundColor: '#F7FAFC', border: '1px solid #E2EBF1' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', marginBottom: '6px' }}>
                   <User size={13} aria-hidden="true" />

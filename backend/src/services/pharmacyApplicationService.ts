@@ -1,18 +1,22 @@
 // backend/src/services/pharmacyApplicationService.ts
-import mongoose, { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import {
   PharmacyApplication,
   IPharmacyApplication,
 } from '../models/PharmacyApplication';
-import { Pharmacy, IPharmacy } from '../models/Pharmacy';
-import type {
-  PharmacyApplicationPayload,
-  VerificationStatus,
-} from '../types/pharmacy';
+import { Pharmacy } from '../models/Pharmacy';
+import { User } from '../models/User';
+import type { VerificationStatus } from '../types/pharmacy';
 import { normalizeLicenseNo } from '../validation/commonValidators';
 import { validatePharmacyApplicationPayload } from '../validation/pharmacyValidators';
 import { sanitizeClientPayload } from '../auth/ownership';
 import { ApplicationError } from '../utils/errors';
+import {
+  getIdempotentResponse,
+  recordIdempotentResponse,
+} from '../utils/idempotency';
+import { formatApplicationResponse } from '../utils/responseEnvelope';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 
 // In-memory store for development fallback when MongoDB is not connected
 const inMemoryApplications = new Map<string, IPharmacyApplication>();
@@ -21,7 +25,7 @@ const inMemoryApplications = new Map<string, IPharmacyApplication>();
  * Checks if MongoDB is currently connected.
  */
 function isConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+  return isDatabaseConnected();
 }
 
 /**
@@ -40,6 +44,7 @@ function matchOwnerId(storedOwnerId: unknown, targetOwnerId: string): boolean {
 export async function findApplicationByOwner(
   ownerId: string
 ): Promise<IPharmacyApplication | null> {
+  assertDatabaseAvailable();
   const normalizedOwner = String(ownerId).trim();
 
   if (isConnected()) {
@@ -54,6 +59,7 @@ export async function findApplicationByOwner(
     return app;
   }
 
+  assertDatabaseAvailable();
   for (const app of inMemoryApplications.values()) {
     if (matchOwnerId(app.ownerId, normalizedOwner)) {
       return app;
@@ -68,6 +74,7 @@ export async function findApplicationByOwner(
 export async function findApplicationById(
   applicationId: string
 ): Promise<IPharmacyApplication | null> {
+  assertDatabaseAvailable();
   const trimmedId = String(applicationId).trim();
 
   if (isConnected()) {
@@ -79,6 +86,7 @@ export async function findApplicationById(
     return app;
   }
 
+  assertDatabaseAvailable();
   for (const app of inMemoryApplications.values()) {
     if (String(app._id) === trimmedId) {
       return app;
@@ -95,6 +103,7 @@ export async function findDuplicateLicense(
   licenseNo: string,
   excludeAppId?: string
 ): Promise<{ ownerId: unknown; licenseNo: string } | null> {
+  assertDatabaseAvailable();
   const normalized = normalizeLicenseNo(licenseNo);
   const excludeStr = excludeAppId ? String(excludeAppId).trim() : null;
 
@@ -143,8 +152,18 @@ export async function findDuplicateLicense(
  */
 export async function submitApplication(
   ownerId: string,
-  rawPayload: unknown
+  rawPayload: unknown,
+  options?: { idempotencyKey?: string }
 ): Promise<IPharmacyApplication> {
+  assertDatabaseAvailable();
+  const idempotencyKey = options?.idempotencyKey;
+  if (idempotencyKey) {
+    const cached = getIdempotentResponse(ownerId, idempotencyKey);
+    if (cached) {
+      return cached.body?.data || cached.body;
+    }
+  }
+
   // 1. Sanitize: Strip untrusted client identity & status fields
   const sanitized = sanitizeClientPayload((rawPayload || {}) as Record<string, unknown>);
 
@@ -183,6 +202,14 @@ export async function submitApplication(
     }
 
     if (existingApp.status === 'pending') {
+      // If this is an idempotent re-submission of the same application (e.g. timeout retry)
+      if (idempotencyKey || existingApp.normalizedLicenseNo === normalizedLicense) {
+        if (idempotencyKey) {
+          recordIdempotentResponse(ownerId, idempotencyKey, 200, formatApplicationResponse(existingApp, true));
+        }
+        return existingApp;
+      }
+
       throw new ApplicationError(
         'You already have a pharmacy application pending administrator review. You can withdraw or update your pending application.',
         'ACTIVE_APPLICATION_EXISTS',
@@ -208,7 +235,31 @@ export async function submitApplication(
       } else {
         inMemoryApplications.set(String(existingApp._id), existingApp);
       }
+
+      if (idempotencyKey) {
+        recordIdempotentResponse(ownerId, idempotencyKey, 200, formatApplicationResponse(existingApp, true));
+      }
       return existingApp;
+    }
+  }
+
+  let syntheticMarkers: {
+    isSynthetic?: boolean;
+    isDemoData?: boolean;
+    demoSeedBatchId?: string | null;
+    seedVersion?: string | null;
+  } = {};
+  if (isConnected() && Types.ObjectId.isValid(String(ownerId).trim())) {
+    const ownerUser = await User.findById(String(ownerId).trim())
+      .select('isSynthetic isDemoData demoSeedBatchId seedVersion')
+      .lean();
+    if (ownerUser && (ownerUser.isSynthetic || ownerUser.isDemoData)) {
+      syntheticMarkers = {
+        isSynthetic: true,
+        isDemoData: true,
+        demoSeedBatchId: ownerUser.demoSeedBatchId ?? null,
+        seedVersion: ownerUser.seedVersion ?? null,
+      };
     }
   }
 
@@ -220,6 +271,7 @@ export async function submitApplication(
     message: 'Pharmacy application submitted successfully and is pending administrator review.',
     data: validated,
     normalizedLicenseNo: normalizedLicense,
+    ...syntheticMarkers,
   });
 
   await newApp.validate();
@@ -227,6 +279,10 @@ export async function submitApplication(
     await newApp.save();
   } else {
     inMemoryApplications.set(String(newApp._id), newApp);
+  }
+
+  if (idempotencyKey) {
+    recordIdempotentResponse(ownerId, idempotencyKey, 201, formatApplicationResponse(newApp, true));
   }
 
   return newApp;
@@ -240,6 +296,7 @@ export async function updateApplication(
   ownerId: string,
   rawPayload: unknown
 ): Promise<IPharmacyApplication> {
+  assertDatabaseAvailable();
   const existingApp = await findApplicationByOwner(ownerId);
   if (!existingApp) {
     throw new ApplicationError(
@@ -322,6 +379,7 @@ export async function deleteApplication(
   ownerId: string,
   applicationId?: string
 ): Promise<{ message: string }> {
+  assertDatabaseAvailable();
   let app: IPharmacyApplication | null = null;
 
   if (applicationId) {
@@ -390,6 +448,7 @@ export async function adminSetApplicationStatus(
   decisionReason?: string,
   nextStep?: string
 ): Promise<IPharmacyApplication> {
+  assertDatabaseAvailable();
   const app = await findApplicationById(applicationId);
   if (!app) {
     throw new ApplicationError('Pharmacy application not found.', 'NOT_FOUND', 404);
@@ -412,6 +471,20 @@ export async function adminSetApplicationStatus(
   }
 
   return app;
+}
+
+/**
+ * Reads all pharmacy applications for administrator review.
+ */
+export async function findAllApplications(): Promise<any[]> {
+  assertDatabaseAvailable();
+  if (isConnected()) {
+    return await PharmacyApplication.find().sort({ submittedAt: -1 }).lean();
+  }
+  assertDatabaseAvailable();
+  return Array.from(inMemoryApplications.values()).sort(
+    (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  );
 }
 
 /**

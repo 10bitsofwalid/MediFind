@@ -639,26 +639,28 @@ export const PharmacyRegisterPage: React.FC = () => {
     const isApproved = appStatus === 'verified';
 
     return (
-      <div className="onboarding-confirmation-page" style={{ maxWidth: '780px', margin: '0 auto', padding: '32px 16px' }}>
+      <div className="onboarding-confirmation-page pharmacy-page-shell pharmacy-page-shell--narrow">
         {/* Authoritative Application Status Header Card */}
         <div
-          className="card"
+          className={`card pharmacy-status-banner ${
+            isApproved
+              ? 'pharmacy-status-banner--verified'
+              : appStatus === 'pending'
+              ? 'pharmacy-status-banner--pending'
+              : 'pharmacy-status-banner--problem'
+          }`}
           style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '36px 28px',
-            boxShadow: 'var(--shadow-md)',
-            marginBottom: '28px',
+            padding: '32px 26px',
             textAlign: 'center',
           }}
         >
           {/* Status Icon Badge */}
           <div
+            className="pharmacy-status-medallion"
             style={{
               width: '64px',
               height: '64px',
-              borderRadius: '50%',
+              borderRadius: '20px',
               backgroundColor: isApproved
                 ? 'var(--color-status-available-bg)'
                 : appStatus === 'pending'
@@ -670,53 +672,32 @@ export const PharmacyRegisterPage: React.FC = () => {
                 ? 'var(--color-status-caution)'
                 : 'var(--color-status-problem)',
               border: isApproved
-                ? '1px solid rgba(24, 115, 75, 0.25)'
+                ? '1px solid var(--color-status-available-border)'
                 : appStatus === 'pending'
-                ? '1px solid rgba(152, 88, 0, 0.25)'
-                : '1px solid rgba(180, 35, 47, 0.25)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+                ? '1px solid var(--color-status-caution-border)'
+                : '1px solid var(--color-status-problem-border)',
               margin: '0 auto 16px',
             }}
             aria-hidden="true"
           >
             {isApproved ? (
-              <CheckCircle2 size={36} />
+              <CheckCircle2 size={32} />
             ) : appStatus === 'pending' ? (
-              <Clock3 size={36} />
+              <Clock3 size={32} />
             ) : (
-              <ShieldAlert size={36} />
+              <ShieldAlert size={32} />
             )}
           </div>
 
           <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 14px',
-              borderRadius: 'var(--radius-full)',
-              backgroundColor: isApproved
-                ? 'var(--color-status-available-bg)'
+            className={`pharmacy-status-pill ${
+              isApproved
+                ? 'pharmacy-status-pill--verified'
                 : appStatus === 'pending'
-                ? 'var(--color-status-caution-bg)'
-                : 'var(--color-status-problem-bg)',
-              border: isApproved
-                ? '1px solid rgba(24, 115, 75, 0.25)'
-                : appStatus === 'pending'
-                ? '1px solid rgba(152, 88, 0, 0.25)'
-                : '1px solid rgba(180, 35, 47, 0.25)',
-              color: isApproved
-                ? 'var(--color-status-available)'
-                : appStatus === 'pending'
-                ? 'var(--color-status-caution)'
-                : 'var(--color-status-problem)',
-              fontSize: '13px',
-              fontWeight: 600,
-              letterSpacing: '0.02em',
-              marginBottom: '12px',
-            }}
+                ? 'pharmacy-status-pill--pending'
+                : 'pharmacy-status-pill--problem'
+            }`}
+            style={{ marginBottom: '12px' }}
           >
             {isApproved ? (
               <CheckCircle2 size={14} aria-hidden="true" />
@@ -971,43 +952,28 @@ export const PharmacyRegisterPage: React.FC = () => {
         )}
 
         {/* Application Summary Record Card */}
-        <div
-          className="card"
-          style={{
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '24px 28px',
-            boxShadow: 'var(--shadow-sm)',
-            marginBottom: '32px',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '16px',
-            }}
-          >
-            <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-              Submitted Application Record
-            </h2>
+        <div className="card pharmacy-section-card">
+          <div className="pharmacy-section-header">
+            <div className="pharmacy-section-title-group">
+              <div className="pharmacy-section-icon" aria-hidden="true">
+                <FileCheck2 size={19} />
+              </div>
+              <div>
+                <h2 className="pharmacy-section-title">Submitted Application Record</h2>
+                <p className="pharmacy-section-subtitle">
+                  Official details queued for regulatory verification.
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-secondary"
+              className="btn-secondary btn-action btn-action--secondary"
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
                 fontSize: '13px',
-                padding: '6px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border-default)',
-                backgroundColor: 'var(--color-surface-panel)',
+                padding: '8px 14px',
                 color: 'var(--color-text-secondary)',
-                cursor: 'pointer',
               }}
             >
               <Printer size={14} aria-hidden="true" />
@@ -1015,82 +981,82 @@ export const PharmacyRegisterPage: React.FC = () => {
             </button>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
-              gap: '16px',
-              fontSize: '14px',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Pharmacy Name
-              </span>
-              <strong style={{ color: 'var(--color-text-primary)' }}>{appData.name}</strong>
+          <div className="pharmacy-grid-2">
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Pharmacy Name</span>
+                <strong className="pharmacy-info-tile-value">{appData.name}</strong>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Applicant / Owner Name
-              </span>
-              <strong style={{ color: 'var(--color-text-primary)' }}>{appData.ownerName}</strong>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Applicant / Owner Name</span>
+                <strong className="pharmacy-info-tile-value">{appData.ownerName}</strong>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Contact Phone & Email
-              </span>
-              <span style={{ color: 'var(--color-text-primary)' }}>
-                {appData.phone} • {appData.email}
-              </span>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Contact Phone &amp; Email</span>
+                <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                  {appData.phone} • {appData.email}
+                </span>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Drug License Number
-              </span>
-              <code style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{appData.licenseNo}</code>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Drug License Number</span>
+                <code className="pharmacy-info-tile-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                  {appData.licenseNo}
+                </code>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Regulatory Authority
-              </span>
-              <span style={{ color: 'var(--color-text-primary)' }}>{appData.issuingAuthority}</span>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Regulatory Authority</span>
+                <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                  {appData.issuingAuthority}
+                </span>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Pharmacy Category
-              </span>
-              <span style={{ color: 'var(--color-text-primary)' }}>{appData.licenseType || 'Retail Pharmacy'}</span>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Pharmacy Category</span>
+                <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                  {appData.licenseType || 'Retail Pharmacy'}
+                </span>
+              </div>
             </div>
 
-            <div style={{ gridColumn: '1 / -1' }}>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Physical Address
-              </span>
-              <span style={{ color: 'var(--color-text-primary)' }}>{appData.formattedAddress}</span>
+            <div className="pharmacy-info-tile" style={{ gridColumn: '1 / -1' }}>
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Physical Address</span>
+                <span className="pharmacy-info-tile-value" style={{ fontWeight: 500 }}>
+                  {appData.formattedAddress}
+                </span>
+              </div>
             </div>
 
-            <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Coordinates (Lat, Lng)
-              </span>
-              <span style={{ color: 'var(--color-text-primary)', fontFamily: 'var(--font-mono)', fontSize: '13px' }}>
-                {appData.latitude.toFixed(6)}, {appData.longitude.toFixed(6)}
-              </span>
+            <div className="pharmacy-info-tile">
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Coordinates (Lat, Lng)</span>
+                <code className="pharmacy-info-tile-value" style={{ fontFamily: 'var(--font-mono)', fontSize: '13px' }}>
+                  {appData.latitude.toFixed(6)}, {appData.longitude.toFixed(6)}
+                </code>
+              </div>
             </div>
 
-            <div style={{ gridColumn: '1 / -1' }}>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', display: 'block' }}>
-                Weekly Operating Hours
-              </span>
-              <span style={{ color: 'var(--color-text-primary)', fontSize: '13px' }}>
-                {appData.openingHours}
-              </span>
+            <div className="pharmacy-info-tile" style={{ gridColumn: '1 / -1' }}>
+              <div style={{ minWidth: 0 }}>
+                <span className="pharmacy-info-tile-label">Weekly Operating Hours</span>
+                <span className="pharmacy-info-tile-value" style={{ fontWeight: 500, fontSize: '13px' }}>
+                  {appData.openingHours}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -1107,19 +1073,10 @@ export const PharmacyRegisterPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/pharmacy/dashboard')}
-            className="btn-primary"
+            className="btn-primary btn-action"
             style={{
               padding: '12px 28px',
               fontSize: '15px',
-              fontWeight: 600,
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: 'var(--color-action-primary)',
-              color: '#ffffff',
-              border: 'none',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
               minHeight: '48px',
             }}
           >
@@ -1134,19 +1091,10 @@ export const PharmacyRegisterPage: React.FC = () => {
                 setDeleteError(null);
                 setShowDeleteModal(true);
               }}
-              className="btn-secondary"
+              className="btn-secondary btn-action btn-action--danger"
               style={{
                 padding: '12px 22px',
                 fontSize: '14px',
-                fontWeight: 600,
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid rgba(180, 35, 47, 0.35)',
-                backgroundColor: 'var(--color-status-problem-bg)',
-                color: 'var(--color-status-problem)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
                 minHeight: '48px',
               }}
             >
@@ -1163,16 +1111,12 @@ export const PharmacyRegisterPage: React.FC = () => {
                 setSubmittedApplication(null);
                 setCurrentStep('business');
               }}
-              className="btn-secondary"
+              className="btn-secondary btn-action btn-action--secondary"
               style={{
                 padding: '12px 24px',
                 fontSize: '14px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border-default)',
-                backgroundColor: 'var(--color-surface-panel)',
-                color: 'var(--color-text-secondary)',
-                cursor: 'pointer',
                 minHeight: '48px',
+                color: 'var(--color-text-secondary)',
               }}
             >
               Edit &amp; Resubmit
@@ -1197,22 +1141,15 @@ export const PharmacyRegisterPage: React.FC = () => {
   // RENDER: APPLICATION FORM (Step-by-Step Flow)
   // -------------------------------------------------------------
   const stepConfig = [
-    { id: 'business', label: '1. Business Info', icon: Building2 },
-    { id: 'address', label: '2. Address & Location', icon: MapPin },
-    { id: 'license', label: '3. License Details', icon: FileCheck2 },
-    { id: 'hours', label: '4. Opening Hours', icon: Clock },
-    { id: 'review', label: '5. Review & Submit', icon: ShieldCheck },
+    { id: 'business', short: 'Business', label: 'Business Info', icon: Building2 },
+    { id: 'address', short: 'Location', label: 'Address & Map', icon: MapPin },
+    { id: 'license', short: 'License', label: 'License Details', icon: FileCheck2 },
+    { id: 'hours', short: 'Hours', label: 'Opening Hours', icon: Clock },
+    { id: 'review', short: 'Review', label: 'Review & Submit', icon: ShieldCheck },
   ];
 
   return (
-    <div
-      className="pharmacy-onboarding-container"
-      style={{
-        maxWidth: '840px',
-        margin: '0 auto',
-        padding: '24px 16px 64px',
-      }}
-    >
+    <div className="pharmacy-onboarding-container pharmacy-page-shell pharmacy-page-shell--narrow">
       {/* Sign-In Notice in Live API Mode when Unauthenticated */}
       {!useDevAdapter && !isAuthenticated && (
         <div
@@ -1229,7 +1166,6 @@ export const PharmacyRegisterPage: React.FC = () => {
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '10px',
-            marginBottom: '18px',
           }}
         >
           <span>
@@ -1237,12 +1173,11 @@ export const PharmacyRegisterPage: React.FC = () => {
           </span>
           <Link
             to="/login?returnTo=%2Fpharmacy%2Fregister"
-            className="btn-primary"
+            className="btn-primary btn-action"
             style={{
               padding: '7px 14px',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '12px',
-              textDecoration: 'none',
+              minHeight: '38px',
+              fontSize: '12.5px',
             }}
           >
             Sign In to Submit
@@ -1266,7 +1201,6 @@ export const PharmacyRegisterPage: React.FC = () => {
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '10px',
-            marginBottom: '18px',
           }}
         >
           <span>{existingLoadError}</span>
@@ -1290,98 +1224,65 @@ export const PharmacyRegisterPage: React.FC = () => {
         </div>
       )}
 
-      {/* Top Banner / Header */}
-      <div style={{ marginBottom: '28px', textAlign: 'center' }}>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '4px 12px',
-            borderRadius: 'var(--radius-full)',
-            backgroundColor: 'var(--color-action-subtle)',
-            color: 'var(--color-action-primary)',
-            fontSize: '12px',
-            fontWeight: 600,
-            marginBottom: '10px',
-          }}
-        >
-          <Building2 size={14} aria-hidden="true" />
-          <span>PHARMACY OWNER ONBOARDING</span>
+      {/* Elevated Onboarding Hero Header */}
+      <header className="pharmacy-hero-card">
+        <div className="pharmacy-hero-top">
+          <div className="pharmacy-hero-identity">
+            <div className="pharmacy-hero-avatar" aria-hidden="true">
+              <Building2 size={24} />
+            </div>
+
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="pharmacy-hero-title-row">
+                <h1 className="pharmacy-hero-title">Register Your Pharmacy</h1>
+                <span className="pharmacy-status-pill pharmacy-status-pill--neutral" style={{ color: 'var(--color-action-primary)', backgroundColor: 'var(--color-action-subtle)', borderColor: 'rgba(23, 107, 135, 0.25)' }}>
+                  PHARMACY OWNER ONBOARDING
+                </span>
+              </div>
+              <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5, maxWidth: '620px' }}>
+                Submit your official pharmacy identity, licensing details, and entrance coordinates to join the MediFind healthcare discovery network.
+              </p>
+            </div>
+          </div>
+
+          {/* Development Environment Mock API Toggle (disabled in staging/production builds or when VITE_USE_MOCK_API=false) */}
+          {!import.meta.env?.PROD && import.meta.env?.VITE_USE_MOCK_API !== 'false' && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '8px 14px',
+                backgroundColor: 'var(--color-surface-panel)',
+                border: '1px solid var(--color-border-default)',
+                borderRadius: 'var(--radius-full)',
+                fontSize: '12px',
+                color: 'var(--color-text-secondary)',
+              }}
+            >
+              <span>API Mode:</span>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: 'var(--color-text-primary)' }}>
+                <input
+                  type="checkbox"
+                  checked={useDevAdapter}
+                  onChange={(e) => handleDevAdapterToggle(e.target.checked)}
+                  style={{ accentColor: 'var(--color-action-primary)' }}
+                />
+                <span style={{ fontWeight: 600 }}>
+                  {useDevAdapter ? 'Mock Adapter' : 'Live API (/api)'}
+                </span>
+              </label>
+            </div>
+          )}
         </div>
+      </header>
 
-        <h1
-          style={{
-            fontSize: '32px',
-            fontWeight: 700,
-            color: 'var(--color-text-primary)',
-            letterSpacing: '-0.02em',
-            margin: '0 0 10px',
-          }}
-        >
-          Register Your Pharmacy
-        </h1>
-
-        <p
-          style={{
-            fontSize: '15px',
-            color: 'var(--color-text-secondary)',
-            maxWidth: '560px',
-            margin: '0 auto',
-            lineHeight: 1.5,
-          }}
-        >
-          Submit your official pharmacy identity, licensing details, and location to join the MediFind healthcare
-          discovery network.
-        </p>
-
-        {/* Development Environment Mock API Toggle */}
-        <div
-          style={{
-            marginTop: '16px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '6px 14px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-full)',
-            fontSize: '12px',
-            color: 'var(--color-text-secondary)',
-          }}
-        >
-          <span>API Connection:</span>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={useDevAdapter}
-              onChange={(e) => handleDevAdapterToggle(e.target.checked)}
-              style={{ accentColor: 'var(--color-action-primary)' }}
-            />
-            <span style={{ fontWeight: 500 }}>
-              {useDevAdapter ? 'Development Adapter (Mock)' : 'Live API (/api)'}
-            </span>
-          </label>
-        </div>
-      </div>
-
-      {/* Step Navigation Bar (Responsive & Accessible) */}
-      <nav
-        aria-label="Application Progress"
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '8px',
-          marginBottom: '28px',
-        }}
-      >
+      {/* Connected Stepper Navigation Bar */}
+      <nav aria-label="Application Progress" className="onboarding-stepper">
         {stepConfig.map((s, idx) => {
           const isActive = currentStep === s.id;
           const isUnlocked = idx <= maxStepReached;
           const isCompleted = idx < maxStepReached;
-          const Icon = s.icon;
 
           return (
             <button
@@ -1389,48 +1290,21 @@ export const PharmacyRegisterPage: React.FC = () => {
               type="button"
               disabled={!isUnlocked}
               onClick={() => {
-                // Allow clicking any step previously reached or current
                 if (isUnlocked) {
                   setCurrentStep(s.id as FormStep);
                   window.scrollTo({ top: 120, behavior: 'smooth' });
                 }
               }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: isActive
-                  ? '1px solid var(--color-action-primary)'
-                  : isCompleted
-                  ? '1px solid var(--color-status-available)'
-                  : '1px solid var(--color-border-default)',
-                backgroundColor: isActive
-                  ? 'var(--color-action-primary)'
-                  : isCompleted
-                  ? 'var(--color-status-available-bg)'
-                  : 'var(--color-surface-panel)',
-                color: isActive
-                  ? '#ffffff'
-                  : isCompleted
-                  ? 'var(--color-status-available)'
-                  : 'var(--color-text-secondary)',
-                fontSize: '12.5px',
-                fontWeight: isActive ? 600 : 500,
-                cursor: isUnlocked ? 'pointer' : 'not-allowed',
-                opacity: isUnlocked ? 1 : 0.65,
-                whiteSpace: 'nowrap',
-                minHeight: '44px',
-              }}
+              className={`onboarding-step-btn${isActive ? ' is-active' : isCompleted ? ' is-completed' : ''}`}
               aria-current={isActive ? 'step' : undefined}
             >
-              {isCompleted ? (
-                <CheckCircle2 size={16} aria-hidden="true" />
-              ) : (
-                <Icon size={16} aria-hidden="true" />
-              )}
-              <span>{s.label}</span>
+              <span className="onboarding-step-badge" aria-hidden="true">
+                {isCompleted ? <CheckCircle2 size={15} /> : idx + 1}
+              </span>
+              <span className="onboarding-step-text">
+                <span className="onboarding-step-kicker">Step {idx + 1}</span>
+                <span className="onboarding-step-label">{s.label}</span>
+              </span>
             </button>
           );
         })}
@@ -1535,18 +1409,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                   placeholder="e.g. HealthFirst Pharmacy & Diagnostic"
                   aria-invalid={!!errors.name}
                   aria-describedby={errors.name ? 'name-error' : 'name-hint'}
-                  className="form-input"
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    fontSize: '15px',
-                    borderRadius: 'var(--radius-md)',
-                    border: errors.name ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                    minHeight: '44px',
-                  }}
+                  className={`medifind-input${errors.name ? ' is-invalid' : ''}`}
                 />
                 {errors.name ? (
                   <span id="name-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1580,18 +1443,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                   placeholder="e.g. Dr. Mohammad Aminul Islam"
                   aria-invalid={!!errors.ownerName}
                   aria-describedby={errors.ownerName ? 'owner-error' : undefined}
-                  className="form-input"
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    fontSize: '15px',
-                    borderRadius: 'var(--radius-md)',
-                    border: errors.ownerName ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                    minHeight: '44px',
-                  }}
+                  className={`medifind-input${errors.ownerName ? ' is-invalid' : ''}`}
                 />
                 {errors.ownerName && (
                   <span id="owner-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1622,18 +1474,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                     placeholder="e.g. +8801712345678"
                     aria-invalid={!!errors.phone}
                     aria-describedby={errors.phone ? 'phone-error' : 'phone-hint'}
-                    className="form-input"
-                    style={{
-                      width: '100%',
-                      padding: '12px 14px',
-                      fontSize: '15px',
-                      borderRadius: 'var(--radius-md)',
-                      border: errors.phone ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                      backgroundColor: 'var(--color-surface-panel)',
-                      color: 'var(--color-text-primary)',
-                      boxSizing: 'border-box',
-                      minHeight: '44px',
-                    }}
+                    className={`medifind-input${errors.phone ? ' is-invalid' : ''}`}
                   />
                   {errors.phone ? (
                     <span id="phone-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1666,18 +1507,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                     placeholder="e.g. pharmacy@healthfirst.bd"
                     aria-invalid={!!errors.email}
                     aria-describedby={errors.email ? 'email-error' : 'email-hint'}
-                    className="form-input"
-                    style={{
-                      width: '100%',
-                      padding: '12px 14px',
-                      fontSize: '15px',
-                      borderRadius: 'var(--radius-md)',
-                      border: errors.email ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                      backgroundColor: 'var(--color-surface-panel)',
-                      color: 'var(--color-text-primary)',
-                      boxSizing: 'border-box',
-                      minHeight: '44px',
-                    }}
+                    className={`medifind-input${errors.email ? ' is-invalid' : ''}`}
                   />
                   {errors.email ? (
                     <span id="email-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1731,18 +1561,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                   placeholder="e.g. House 42, Road 7, Sector 3"
                   aria-invalid={!!errors.streetAddress}
                   aria-describedby={errors.streetAddress ? 'street-error' : undefined}
-                  className="form-input"
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    fontSize: '15px',
-                    borderRadius: 'var(--radius-md)',
-                    border: errors.streetAddress ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                    minHeight: '44px',
-                  }}
+                  className={`medifind-input${errors.streetAddress ? ' is-invalid' : ''}`}
                 />
                 {errors.streetAddress && (
                   <span id="street-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1900,19 +1719,8 @@ export const PharmacyRegisterPage: React.FC = () => {
                   placeholder="e.g. DL-DHK-2024-98412"
                   aria-invalid={!!errors.licenseNo}
                   aria-describedby={errors.licenseNo ? 'license-error' : 'license-hint'}
-                  className="form-input"
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    fontSize: '15px',
-                    borderRadius: 'var(--radius-md)',
-                    border: errors.licenseNo ? '1px solid var(--color-status-problem)' : '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                    minHeight: '44px',
-                    fontFamily: 'var(--font-mono)',
-                  }}
+                  className={`medifind-input${errors.licenseNo ? ' is-invalid' : ''}`}
+                  style={{ fontFamily: 'var(--font-mono)' }}
                 />
                 {errors.licenseNo ? (
                   <span id="license-error" role="alert" style={{ fontSize: '12px', color: 'var(--color-status-problem)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -2203,17 +2011,7 @@ export const PharmacyRegisterPage: React.FC = () => {
                   value={additionalNotes}
                   onChange={(e) => setAdditionalNotes(e.target.value)}
                   placeholder="e.g. Located on ground floor opposite the general hospital emergency gate."
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    fontSize: '14px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border-default)',
-                    backgroundColor: 'var(--color-surface-panel)',
-                    color: 'var(--color-text-primary)',
-                    boxSizing: 'border-box',
-                    resize: 'vertical',
-                  }}
+                  className="medifind-textarea"
                 />
               </div>
 

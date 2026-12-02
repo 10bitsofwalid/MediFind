@@ -11,13 +11,9 @@ import {
   getPharmacyProfile,
 } from '../../services/pharmacyService';
 import { OneTapStockControl } from './OneTapStockControl';
+import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
 import {
-  ChevronLeft,
   Building2,
-  CheckCircle2,
-  Clock3,
-  ShieldAlert,
-  AlertOctagon,
   Lock,
   RefreshCw,
   AlertTriangle,
@@ -267,103 +263,17 @@ export const PharmacyInventoryPage: React.FC = () => {
   const nextStep = application?.nextStep || pharmacy?.nextStep;
 
   return (
-    <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '24px 16px 80px' }}>
-      <div style={{ marginBottom: '16px' }}>
-        <Link
-          to="/pharmacy/dashboard"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '14px',
-            color: 'var(--color-action-primary)',
-            textDecoration: 'none',
-            fontWeight: 500,
-          }}
-        >
-          <ChevronLeft size={16} aria-hidden="true" />
-          <span>Back to Owner Workspace</span>
-        </Link>
-      </div>
-
-      {/* Pharmacy Identity & Context Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '14px',
-          marginBottom: '22px',
-          paddingBottom: '18px',
-          borderBottom: '1px solid var(--color-border-default)',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '6px' }}>
-            <h1 style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>
-              Inventory Workbench
-            </h1>
-            {currentStatus === 'verified' ? (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-status-available-bg)',
-                  color: 'var(--color-status-available)',
-                  border: '1px solid rgba(24, 115, 75, 0.3)',
-                }}
-              >
-                <CheckCircle2 size={13} aria-hidden="true" />
-                <span>Verified Pharmacy</span>
-              </span>
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor:
-                    currentStatus === 'pending'
-                      ? 'var(--color-status-caution-bg)'
-                      : 'var(--color-status-problem-bg)',
-                  color:
-                    currentStatus === 'pending'
-                      ? 'var(--color-status-caution)'
-                      : 'var(--color-status-problem)',
-                  border: '1px solid var(--color-border-default)',
-                  textTransform: 'capitalize',
-                }}
-              >
-                {currentStatus === 'pending' ? (
-                  <Clock3 size={13} aria-hidden="true" />
-                ) : currentStatus === 'suspended' ? (
-                  <AlertOctagon size={13} aria-hidden="true" />
-                ) : (
-                  <ShieldAlert size={13} aria-hidden="true" />
-                )}
-                <span>Status: {currentStatus}</span>
-              </span>
-            )}
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--color-text-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
-            <strong style={{ color: 'var(--color-text-primary)' }}>{pharmacyName}</strong>
-            <span>•</span>
-            <span>License: <code>{licenseNumber}</code></span>
-            <span>•</span>
-            <span>{addressString}</span>
-          </div>
-        </div>
-      </div>
+    <div className="pharmacy-page-shell">
+      {/* Pharmacy Identity Hero & Sub-Navigation */}
+      <PharmacyWorkspaceHeader
+        title="Inventory Workbench"
+        subtitle="Manage medicine listings, stock status, optional unit counts, and audit history."
+        pharmacyName={pharmacyName}
+        licenseNumber={licenseNumber}
+        address={addressString}
+        status={currentStatus}
+        badgeText={currentStatus === 'verified' ? 'Verified Pharmacy' : `Status: ${currentStatus}`}
+      />
 
       {/* Main Content */}
       <section
@@ -375,18 +285,28 @@ export const PharmacyInventoryPage: React.FC = () => {
             role="region"
             aria-label="Inventory locked until verified"
             style={{
-              padding: '32px 20px',
+              padding: '40px 20px',
               textAlign: 'center',
               backgroundColor: '#f8fafc',
               borderRadius: 'var(--radius-lg)',
               border: '1px dashed var(--color-border-default)',
             }}
           >
-            <Lock size={32} color="var(--color-text-secondary)" style={{ margin: '0 auto 12px' }} aria-hidden="true" />
+            <div
+              className="pharmacy-status-medallion"
+              style={{
+                margin: '0 auto 14px',
+                backgroundColor: '#eef3f7',
+                color: 'var(--color-text-secondary)',
+              }}
+              aria-hidden="true"
+            >
+              <Lock size={22} />
+            </div>
             <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 8px' }}>
               Inventory Management Locked ({currentStatus.charAt(0).toUpperCase() + currentStatus.slice(1)})
             </h2>
-            <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', maxWidth: '520px', margin: '0 auto 12px', lineHeight: 1.5 }}>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', maxWidth: '520px', margin: '0 auto 12px', lineHeight: 1.55 }}>
               Only verified pharmacies can publish or update medicine availability. Stock reporting unlocks once administrator verification is approved.
             </p>
             {decisionReason && (
@@ -401,16 +321,7 @@ export const PharmacyInventoryPage: React.FC = () => {
             )}
             <Link
               to="/pharmacy/dashboard"
-              className="btn-primary"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '10px 18px',
-                borderRadius: 'var(--radius-md)',
-                fontSize: '14px',
-                textDecoration: 'none',
-              }}
+              className="btn-primary btn-action"
             >
               <span>Review Verification Status</span>
               <ChevronRight size={16} aria-hidden="true" />

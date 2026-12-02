@@ -4,3 +4,7 @@ agent_contents_pharmacy_operations
 agent_updates
 dist
 backend/dist
+.env
+.env.*
+!.env.example
+docs

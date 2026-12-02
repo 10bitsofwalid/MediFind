@@ -192,20 +192,9 @@ export const MedicineDetailPage: React.FC = () => {
   }
 
   return (
-    <div
-      style={{
-        maxWidth: '1100px',
-        margin: '0 auto',
-        padding: '16px',
-        minHeight: 'calc(100vh - 64px)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '20px',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div className="page-container">
       {/* Breadcrumb Navigation (per UI Design Page 5) */}
-      <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+      <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', flexWrap: 'wrap' }}>
         <Link
           to="/search"
           style={{
@@ -254,42 +243,20 @@ export const MedicineDetailPage: React.FC = () => {
         </div>
       )}
 
-      {/* Main Medicine Details Card (per UI Design Page 5) */}
+      {/* Main Medicine Details Card */}
       <section
         aria-label="Catalogue medicine reference"
-        className="card"
-        style={{
-          backgroundColor: 'var(--color-surface-panel)',
-          border: '1px solid var(--color-border-default)',
-          borderRadius: 'var(--radius-xl)',
-          padding: '24px',
-          boxShadow: 'var(--shadow-sm)',
-        }}
+        className="card customer-detail-hero"
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
-          <div
-            style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'var(--color-action-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--color-action-primary)',
-              fontWeight: 800,
-              fontSize: '20px',
-              flexShrink: 0,
-            }}
-            aria-hidden="true"
-          >
+          <div className="customer-rx-emblem" aria-hidden="true">
             Rx
           </div>
 
-          <div style={{ flex: 1, minWidth: '260px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <span
               style={{
-                fontSize: '11px',
+                fontSize: '11.5px',
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
@@ -301,34 +268,24 @@ export const MedicineDetailPage: React.FC = () => {
               {medicine.strength}
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 'clamp(20px, 3vw, 26px)', fontWeight: 800, color: 'var(--color-text-primary)', margin: 0 }}>
+              <h1 style={{ fontSize: 'clamp(21px, 3vw, 27px)', fontWeight: 800, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
                 {medicine.name}
               </h1>
               {medicine.isCatalogueVerified && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    color: 'var(--color-trust-primary, #0B6BCB)',
-                    backgroundColor: 'var(--color-trust-subtle, #EBF5FF)',
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-full)',
-                  }}
-                >
+                <span className="customer-trust-badge">
                   <CheckCircle2 size={12} aria-hidden="true" />
                   <span>Catalogue Verified</span>
                 </span>
               )}
             </div>
 
-            <div style={{ fontSize: '14px', color: 'var(--color-text-secondary)', marginTop: '6px', lineHeight: 1.5 }}>
-              <strong>Generic name:</strong> {medicine.genericName} &bull; <strong>Form:</strong> {medicine.form} &bull;{' '}
-              <strong>Strength:</strong> {medicine.strength}
-              {medicine.manufacturer && <span> &bull; <strong>Manufacturer:</strong> {medicine.manufacturer}</span>}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+              <span className="pharmacy-pill-tag">Generic: {medicine.genericName}</span>
+              <span className="pharmacy-pill-tag">Form: {medicine.form}</span>
+              <span className="pharmacy-pill-tag">Strength: {medicine.strength}</span>
+              {medicine.manufacturer && (
+                <span className="pharmacy-pill-tag">Mfg: {medicine.manufacturer}</span>
+              )}
             </div>
           </div>
         </div>
@@ -338,11 +295,11 @@ export const MedicineDetailPage: React.FC = () => {
           role="note"
           style={{
             marginTop: '16px',
-            padding: '10px 14px',
+            padding: '11px 14px',
             backgroundColor: 'var(--color-status-caution-bg)',
-            border: '1px solid rgba(152, 88, 0, 0.25)',
+            border: '1px solid var(--color-status-caution-border)',
             borderRadius: 'var(--radius-md)',
-            fontSize: '12px',
+            fontSize: '12.5px',
             color: 'var(--color-status-caution)',
             display: 'flex',
             alignItems: 'center',
@@ -357,33 +314,24 @@ export const MedicineDetailPage: React.FC = () => {
       </section>
 
       {/* Two Column Layout: Pharmacy Availability List (Left) + Selected Pharmacy Action Panel (Right) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '24px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="detail-columns-layout">
         {/* Left Column: Nearby Pharmacy List */}
-        <section aria-label="Nearby pharmacy stock availability">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+        <section aria-label="Nearby pharmacy stock availability" style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '6px' }}>
+            <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
               Nearby pharmacy availability
             </h2>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-              Sorted by distance &bull; within 15 km
+            <span className="pharmacy-pill-tag" style={{ borderRadius: 'var(--radius-full)' }}>
+              Sorted by distance • within 15 km
             </span>
           </div>
 
           {pharmacies.length === 0 ? (
             <div
+              className="customer-panel-card"
               style={{
-                padding: '32px 16px',
+                padding: '36px 16px',
                 textAlign: 'center',
-                backgroundColor: 'var(--color-surface-panel)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid var(--color-border-default)',
               }}
             >
               <Building2 size={32} color="var(--color-text-secondary)" style={{ margin: '0 auto 8px auto' }} />
@@ -398,38 +346,31 @@ export const MedicineDetailPage: React.FC = () => {
                 return (
                   <article
                     key={pharmacy.id}
-                    className="card"
+                    className={`card customer-result-card${isSelected ? ' is-selected' : ''}`}
                     style={{
-                      backgroundColor: 'var(--color-surface-panel)',
-                      border: isSelected
-                        ? '2px solid var(--color-action-primary)'
-                        : '1px solid var(--color-border-default)',
-                      borderRadius: 'var(--radius-lg)',
-                      padding: '14px 16px',
-                      display: 'flex',
+                      padding: '15px 17px',
+                      flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       flexWrap: 'wrap',
-                      gap: '12px',
-                      transition: 'border-color 0.15s ease',
                     }}
                   >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <strong style={{ fontSize: '15px', color: 'var(--color-text-primary)' }}>
+                    <div style={{ minWidth: '200px', flex: '1 1 240px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '15.5px', color: 'var(--color-text-primary)' }}>
                           {pharmacy.pharmacyName}
                         </strong>
                         {pharmacy.isVerified && (
-                          <CheckCircle2 size={13} color="var(--color-trust-primary, #0B6BCB)" aria-label="Verified pharmacy" />
+                          <span className="customer-trust-badge">
+                            <CheckCircle2 size={11} aria-hidden="true" />
+                            <span>Verified</span>
+                          </span>
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
                         <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="sm" />
-                        <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                          {pharmacy.distanceKm} km
-                        </span>
-                        <span>&bull;</span>
+                        <span className="customer-distance-pill">{pharmacy.distanceKm} km</span>
                         <FreshnessBadge updatedAt={pharmacy.updatedAt} isStale={pharmacy.isStale} />
                       </div>
                     </div>
@@ -440,9 +381,13 @@ export const MedicineDetailPage: React.FC = () => {
                         onClick={() => setSelectedPharmacy(pharmacy)}
                         className={isSelected ? 'btn-primary' : 'btn-secondary'}
                         style={{
-                          padding: '6px 14px',
+                          padding: '8px 14px',
+                          minHeight: '40px',
                           borderRadius: 'var(--radius-md)',
-                          fontSize: '12px',
+                          border: isSelected ? 'none' : '1px solid var(--color-border-default)',
+                          backgroundColor: isSelected ? 'var(--color-action-primary)' : 'var(--color-surface-panel)',
+                          color: isSelected ? '#ffffff' : 'var(--color-text-primary)',
+                          fontSize: '12.5px',
                           fontWeight: 600,
                           cursor: 'pointer',
                         }}
@@ -457,11 +402,11 @@ export const MedicineDetailPage: React.FC = () => {
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: 'var(--color-text-muted)',
-                          fontSize: '11px',
+                          color: 'var(--color-text-secondary)',
+                          fontSize: '12px',
                           textDecoration: 'underline',
                           cursor: 'pointer',
-                          padding: '4px',
+                          padding: '6px',
                         }}
                         aria-label={`Report incorrect stock for ${pharmacy.pharmacyName}`}
                       >
@@ -478,6 +423,7 @@ export const MedicineDetailPage: React.FC = () => {
         {/* Right Column: Selected Pharmacy Action Panel */}
         {selectedPharmacy && (
           <SelectedPharmacyPanel
+            key={selectedPharmacy.pharmacyId}
             pharmacy={selectedPharmacy}
             onCall={handleCall}
             onGetDirections={handleGetDirections}
@@ -492,29 +438,21 @@ export const MedicineDetailPage: React.FC = () => {
           <h2 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 12px 0', color: 'var(--color-text-primary)' }}>
             Same-generic alternatives
           </h2>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '12px',
-            }}
-          >
+          <div className="customer-alt-grid">
             {medicine.sameGenericAlternatives.map((alt) => (
               <div
                 key={alt}
-                className="card"
+                className="card card-interactive customer-panel-card"
                 style={{
-                  backgroundColor: 'var(--color-surface-panel)',
-                  border: '1px solid var(--color-border-default)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '14px 16px',
+                  padding: '15px 17px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: '12px',
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                  <div style={{ fontSize: '14.5px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
                     {alt}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
@@ -525,16 +463,21 @@ export const MedicineDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigate(`/search?q=${encodeURIComponent(alt)}`)}
+                  className="btn-secondary"
                   style={{
-                    background: 'none',
-                    border: 'none',
+                    padding: '7px 13px',
+                    minHeight: '38px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid rgba(23, 107, 135, 0.28)',
+                    backgroundColor: 'var(--color-action-subtle)',
                     color: 'var(--color-action-primary)',
-                    fontSize: '13px',
+                    fontSize: '12.5px',
                     fontWeight: 600,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
+                    whiteSpace: 'nowrap',
                   }}
                   aria-label={`Compare availability for alternative medicine ${alt}`}
                 >

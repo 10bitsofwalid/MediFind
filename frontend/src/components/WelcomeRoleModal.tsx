@@ -48,13 +48,16 @@ const ROLE_OPTIONS: RoleOption[] = [
 
 export const WelcomeRoleModal: React.FC = () => {
   const navigate = useNavigate();
-  const { user, selectedUserType, isWelcomeOpen, selectUserType, closeWelcomeModal } = useAuth();
+  const { user, isAuthenticated, selectedUserType, isWelcomeOpen, selectUserType, closeWelcomeModal } = useAuth();
 
-  const canDismiss = Boolean(selectedUserType || user);
+  const canDismiss = Boolean(selectedUserType);
   const firstRoleBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!isWelcomeOpen) return;
+    if (!selectedUserType) {
+      document.title = 'MediFind - Select User Type';
+    }
     const previouslyFocused = document.activeElement as HTMLElement | null;
     firstRoleBtnRef.current?.focus();
 
@@ -68,12 +71,12 @@ export const WelcomeRoleModal: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [isWelcomeOpen, canDismiss, closeWelcomeModal]);
+  }, [isWelcomeOpen, selectedUserType, canDismiss, closeWelcomeModal]);
 
   if (!isWelcomeOpen) return null;
 
   const handleSelectRole = (role: Role) => {
-    const isAlreadyAuthenticatedAsRole = Boolean(user && user.role === role);
+    const isAlreadyAuthenticatedAsRole = Boolean(isAuthenticated && user && user.role === role);
     selectUserType(role);
 
     if (role === 'CUSTOMER') {
@@ -91,26 +94,18 @@ export const WelcomeRoleModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="welcome-role-modal-title"
       aria-describedby="welcome-role-modal-desc"
+      className="medifind-modal-backdrop animate-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && canDismiss) {
           closeWelcomeModal();
         }
       }}
       style={{
-        position: 'fixed',
-        inset: 0,
         zIndex: 300,
-        backgroundColor: 'rgba(23, 43, 58, 0.55)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        overflowY: 'auto',
       }}
     >
       <div
-        className="card pharmacy-modal-panel"
+        className="card pharmacy-modal-panel animate-modal-panel"
         style={{
           maxWidth: '880px',
         }}
@@ -170,7 +165,7 @@ export const WelcomeRoleModal: React.FC = () => {
         </div>
 
         {/* Notice if user is currently signed in and switching */}
-        {user && (
+        {isAuthenticated && user && (
           <div
             role="note"
             style={{
@@ -210,6 +205,7 @@ export const WelcomeRoleModal: React.FC = () => {
                 ref={idx === 0 ? firstRoleBtnRef : undefined}
                 type="button"
                 onClick={() => handleSelectRole(option.role)}
+                className="card-interactive"
                 style={{
                   textAlign: 'left',
                   padding: '20px',

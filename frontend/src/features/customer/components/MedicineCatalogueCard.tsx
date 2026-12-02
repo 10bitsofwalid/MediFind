@@ -15,35 +15,24 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
   return (
     <section
       aria-label={`Medicine reference details for ${medicine.name}`}
+      className="customer-detail-hero"
       style={{
-        backgroundColor: 'var(--color-surface-panel)',
-        border: '1px solid var(--color-border-default)',
-        borderRadius: 'var(--radius-xl)',
-        padding: '18px 20px',
         display: 'flex',
         flexDirection: 'column',
         gap: '14px',
-        boxShadow: 'var(--shadow-sm)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', minWidth: 0, flex: '1 1 260px' }}>
           <div
-            style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'var(--color-action-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
+            className="pharmacy-hero-avatar"
+            style={{ width: '46px', height: '46px', borderRadius: '13px' }}
+            aria-hidden="true"
           >
-            <Pill size={22} color="var(--color-action-primary)" aria-hidden="true" />
+            <Pill size={22} />
           </div>
 
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <h2
                 style={{
@@ -59,19 +48,7 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
 
               {medicine.isCatalogueVerified && (
                 <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                    color: 'var(--color-trust-primary, #0B6BCB)',
-                    backgroundColor: 'var(--color-trust-subtle, #EBF5FF)',
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-full)',
-                  }}
+                  className="customer-trust-badge"
                   title="Verified in official DGDA / MediFind medicine catalogue"
                 >
                   <CheckCircle2 size={12} aria-hidden="true" />
@@ -80,18 +57,12 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
               )}
             </div>
 
-            <div
-              style={{
-                fontSize: '13px',
-                color: 'var(--color-text-secondary)',
-                marginTop: '4px',
-                lineHeight: 1.4,
-              }}
-            >
-              <strong>Generic:</strong> {medicine.genericName} &bull; <strong>Form:</strong> {medicine.form} &bull;{' '}
-              <strong>Strength:</strong> {medicine.strength}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+              <span className="pharmacy-pill-tag">Generic: {medicine.genericName}</span>
+              <span className="pharmacy-pill-tag">{medicine.form}</span>
+              <span className="pharmacy-pill-tag">{medicine.strength}</span>
               {medicine.manufacturer && (
-                <span> &bull; <strong>Mfg:</strong> {medicine.manufacturer}</span>
+                <span className="pharmacy-pill-tag">{medicine.manufacturer}</span>
               )}
             </div>
           </div>
@@ -99,16 +70,8 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
 
         {medicine.prescriptionRequired && (
           <span
-            style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              color: 'var(--color-status-caution)',
-              backgroundColor: 'var(--color-status-caution-bg)',
-              padding: '3px 8px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid rgba(152, 88, 0, 0.25)',
-              alignSelf: 'flex-start',
-            }}
+            className="pharmacy-status-pill pharmacy-status-pill--pending"
+            style={{ alignSelf: 'flex-start' }}
           >
             Prescription Required (Rx)
           </span>
@@ -123,8 +86,8 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
             alignItems: 'center',
             gap: '8px',
             flexWrap: 'wrap',
-            paddingTop: '10px',
-            borderTop: '1px solid var(--color-border-default)',
+            paddingTop: '12px',
+            borderTop: '1px solid rgba(207, 224, 232, 0.8)',
             fontSize: '12px',
           }}
         >
@@ -137,17 +100,8 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
                 key={alt}
                 type="button"
                 onClick={() => onSelectAlternative?.(alt)}
-                style={{
-                  backgroundColor: 'var(--color-surface-canvas)',
-                  border: '1px solid var(--color-border-default)',
-                  borderRadius: 'var(--radius-full)',
-                  padding: '2px 10px',
-                  fontSize: '12px',
-                  color: 'var(--color-action-primary)',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  transition: 'background-color 0.15s ease',
-                }}
+                className="customer-quick-chip"
+                style={{ minHeight: '32px', padding: '4px 11px', fontSize: '12px' }}
                 aria-label={`Search alternative brand: ${alt}`}
               >
                 {alt}
@@ -165,16 +119,16 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: '8px',
-          padding: '8px 12px',
-          backgroundColor: 'var(--color-surface-canvas)',
-          border: '1px solid var(--color-border-default)',
+          padding: '10px 13px',
+          backgroundColor: 'rgba(255, 255, 255, 0.8)',
+          border: '1px solid #d5e2ea',
           borderRadius: 'var(--radius-md)',
           fontSize: '12px',
           color: 'var(--color-text-secondary)',
-          lineHeight: 1.4,
+          lineHeight: 1.45,
         }}
       >
-        <AlertCircle size={15} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} aria-hidden="true" />
+        <AlertCircle size={15} color="var(--color-action-primary)" style={{ flexShrink: 0 }} aria-hidden="true" />
         <span>
           <strong>Reference information only:</strong> MediFind does not provide medical or dosage advice. Follow a clinician’s prescription or official product label guidance.
         </span>
