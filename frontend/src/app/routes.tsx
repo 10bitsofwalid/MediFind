@@ -27,6 +27,21 @@ const VerificationQueue = lazy(() =>
 const CatalougeManager = lazy(() =>
   import('../features/admin/CatalougeManager').then((m) => ({ default: m.CatalougeManager }))
 );
+const AvailabilityReportsPage = lazy(() =>
+  import('../features/admin/AvailabilityReportsPage').then((m) => ({ default: m.AvailabilityReportsPage }))
+);
+const AuditLogPage = lazy(() =>
+  import('../features/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage }))
+);
+const ThresholdsPage = lazy(() =>
+  import('../features/admin/ThresholdsPage').then((m) => ({ default: m.ThresholdsPage }))
+);
+const ExportsPage = lazy(() =>
+  import('../features/admin/ExportsPage').then((m) => ({ default: m.ExportsPage }))
+);
+const PrivacyRequestsPage = lazy(() =>
+  import('../features/admin/PrivacyRequestsPage').then((m) => ({ default: m.PrivacyRequestsPage }))
+);
 const LoginPage = lazy(() =>
   import('../features/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -199,10 +214,16 @@ export const AppRoutes: React.FC = () => {
           element={<Navigate to="/admin/dashboard" replace />}
         />
         <Route
+          path="/admin/overview"
+          element={<Navigate to="/admin/dashboard" replace />}
+        />
+        <Route
           path="/admin/dashboard"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
-              <AdminDashboard />
+              <ErrorBoundary fallbackTitle="Administration Overview Error">
+                <AdminDashboard />
+              </ErrorBoundary>
             </ProtectedRoute>
           }
         />
@@ -210,7 +231,9 @@ export const AppRoutes: React.FC = () => {
           path="/admin/verification"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
-              <VerificationQueue />
+              <ErrorBoundary fallbackTitle="Pharmacy Verification Error">
+                <VerificationQueue />
+              </ErrorBoundary>
             </ProtectedRoute>
           }
         />
@@ -218,7 +241,59 @@ export const AppRoutes: React.FC = () => {
           path="/admin/catalogue"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
-              <CatalougeManager />
+              <ErrorBoundary fallbackTitle="Medicine Catalogue Error">
+                <CatalougeManager />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/reports"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <ErrorBoundary fallbackTitle="Availability Reports Error">
+                <AvailabilityReportsPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/audit-log"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <ErrorBoundary fallbackTitle="Audit Log Error">
+                <AuditLogPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/thresholds"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <ErrorBoundary fallbackTitle="Thresholds Error">
+                <ThresholdsPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/exports"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <ErrorBoundary fallbackTitle="Data Exports Error">
+                <ExportsPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/privacy-requests"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <ErrorBoundary fallbackTitle="Privacy Requests Error">
+                <PrivacyRequestsPage />
+              </ErrorBoundary>
             </ProtectedRoute>
           }
         />

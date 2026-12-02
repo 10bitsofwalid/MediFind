@@ -1,321 +1,365 @@
 // src/features/admin/AdminDashboard.tsx
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { adminService } from '../../services/adminService';
-import {
-  ShieldCheck,
-  ClipboardCheck,
-  Pill,
-  Clock3,
-  CheckCircle2,
-  AlertTriangle,
-  ChevronRight,
-  RefreshCw,
-} from 'lucide-react';
+import { adminService, type AdminPharmacyApplicationItem } from '../../services/adminService';
+import type { AdminOverviewStats, AuditLogEntry, TrustQualitySignal } from '../../types/admin';
+import { AdminLayout } from './components/AdminLayout';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 
-async function fetchSummaryCounts() {
-  const [apps, meds] = await Promise.all([
-    adminService.getPharmacyApplications(),
-    adminService.getCatalogueMedicines(),
-  ]);
+function formatRelativeOrTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) {
+    return `Today, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }
+  if (diffDays === 1) return 'Yesterday';
+  return date.toLocaleDateString();
+}
 
-  return {
-    pending: apps.filter((item) => item.application.status === 'pending').length,
-    verified: apps.filter((item) => item.application.status === 'verified').length,
-    flagged: apps.filter(
-      (item) => item.application.status === 'rejected' || item.application.status === 'suspended'
-    ).length,
-    catalogueActive: meds.filter((m) => m.active).length,
-    catalogueTotal: meds.length,
-  };
+function formatShortTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 export const AdminDashboard: React.FC = () => {
-  const [counts, setCounts] = useState({
-    pending: 0,
-    verified: 0,
-    flagged: 0,
-    catalogueActive: 0,
-    catalogueTotal: 0,
-  });
+  const [stats, setStats] = useState<AdminOverviewStats | null>(null);
+  const [queueItems, setQueueItems] = useState<AdminPharmacyApplicationItem[]>([]);
+  const [trustSignals, setTrustSignals] = useState<TrustQualitySignal[]>([]);
+  const [recentActivity, setRecentActivity] = useState<AuditLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const loadSummary = async () => {
+  const loadOverview = async () => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
-      setCounts(await fetchSummaryCounts());
+      const [nextStats, apps, signals, logs] = await Promise.all([
+        adminService.getOverviewStats(),
+        adminService.getPharmacyApplications(),
+        adminService.getTrustQualitySignals(),
+        adminService.getAuditLogs(),
+      ]);
+      setStats(nextStats);
+      setQueueItems(apps.filter((a) => a.application.status === 'pending'));
+      setTrustSignals(signals);
+      setRecentActivity(logs.slice(0, 4));
+    } catch {
+      setErrorMsg('Unable to load administration overview data.');
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-    fetchSummaryCounts()
-      .then((nextCounts) => {
-        if (isMounted) {
-          setCounts(nextCounts);
-          setIsLoading(false);
-        }
+    let mounted = true;
+    Promise.all([
+      adminService.getOverviewStats(),
+      adminService.getPharmacyApplications(),
+      adminService.getTrustQualitySignals(),
+      adminService.getAuditLogs(),
+    ])
+      .then(([nextStats, apps, signals, logs]) => {
+        if (!mounted) return;
+        setStats(nextStats);
+        setQueueItems(apps.filter((a) => a.application.status === 'pending'));
+        setTrustSignals(signals);
+        setRecentActivity(logs.slice(0, 4));
+        setIsLoading(false);
       })
       .catch(() => {
-        if (isMounted) setIsLoading(false);
+        if (mounted) {
+          setErrorMsg('Unable to load administration overview data.');
+          setIsLoading(false);
+        }
       });
-
     return () => {
-      isMounted = false;
+      mounted = false;
     };
   }, []);
 
-  return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '24px 16px 80px' }}>
-      {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '16px',
-          marginBottom: '24px',
-          paddingBottom: '20px',
-          borderBottom: '1px solid var(--color-border-default)',
-        }}
-      >
-        <div>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              color: 'var(--color-action-primary)',
-              marginBottom: '6px',
-            }}
-          >
-            <ShieldCheck size={14} aria-hidden="true" />
-            <span>Administrator Portal</span>
-          </div>
-          <h1 style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>
-            Platform Governance & Review
-          </h1>
-          <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', margin: 0 }}>
-            Verify pharmacy trade licenses before public listing and maintain the curated medicine catalogue.
-          </p>
-        </div>
+  const pendingCount = stats?.pendingPharmacies ?? queueItems.length;
 
+  return (
+    <AdminLayout
+      title="Administration overview"
+      subtitle="System health, verification work, and trust signals."
+      headerActions={
         <button
           type="button"
-          onClick={loadSummary}
+          onClick={loadOverview}
           disabled={isLoading}
-          className="btn-secondary"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '13px',
-            padding: '8px 14px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-border-default)',
-            backgroundColor: 'var(--color-surface-panel)',
-            color: 'var(--color-text-secondary)',
-            cursor: isLoading ? 'not-allowed' : 'pointer',
-          }}
+          className="admin-btn-outline"
+          style={{ padding: '6px 12px', fontSize: '12px' }}
         >
-          <RefreshCw size={14} aria-hidden="true" />
-          <span>Refresh Counts</span>
+          <RefreshCw size={13} aria-hidden="true" />
+          <span>Refresh</span>
         </button>
+      }
+    >
+      {errorMsg && (
+        <div role="alert" className="admin-alert admin-alert--error">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Four Statistics Cards (Page 9 Reference) */}
+      <section aria-label="Platform statistics" className="admin-stats-grid">
+        <div className="admin-stat-card">
+          <div className="admin-stat-label">Users</div>
+          <div className="admin-stat-value" style={{ color: '#1F6E9C' }}>
+            {isLoading ? '—' : (stats?.usersTotal ?? 0).toLocaleString()}
+          </div>
+          <div className="admin-stat-sub">
+            {stats?.usersWeeklyDelta != null ? `+${stats.usersWeeklyDelta} this week` : 'Registered accounts'}
+          </div>
+        </div>
+
+        <div className="admin-stat-card">
+          <div className="admin-stat-label">Verified Pharmacies</div>
+          <div className="admin-stat-value" style={{ color: 'var(--color-status-available)' }}>
+            {isLoading ? '—' : (stats?.verifiedPharmacies ?? 0).toLocaleString()}
+          </div>
+          <div className="admin-stat-sub">{pendingCount} pending</div>
+        </div>
+
+        <div className="admin-stat-card">
+          <div className="admin-stat-label">Searches Today</div>
+          <div className="admin-stat-value" style={{ color: '#2B3A67' }}>
+            {isLoading ? '—' : stats?.searchesToday != null ? stats.searchesToday.toLocaleString() : '—'}
+          </div>
+          <div className="admin-stat-sub">
+            {stats?.peakSearchTime ? `Peak ${stats.peakSearchTime}` : 'Search telemetry'}
+          </div>
+        </div>
+
+        <div className="admin-stat-card">
+          <div className="admin-stat-label">Active Reservations</div>
+          <div className="admin-stat-value" style={{ color: '#A16207' }}>
+            {isLoading ? '—' : stats?.activeReservations != null ? stats.activeReservations.toLocaleString() : '—'}
+          </div>
+          <div className="admin-stat-sub">
+            {stats?.expiringReservationsSoon != null
+              ? `${stats.expiringReservationsSoon} expire soon`
+              : 'Pickup holds'}
+          </div>
+        </div>
+      </section>
+
+      {stats?.isDemoMetrics && (
+        <div className="admin-alert admin-alert--info" style={{ padding: '8px 14px', fontSize: '12px' }}>
+          <span>
+            Note: Search telemetry and aggregate user counts display demo values when backend analytics endpoints are not yet connected. Pharmacy verification counts reflect live/local records.
+          </span>
+        </div>
+      )}
+
+      {/* Main Split: Pharmacy Verification Queue & Trust & Data Quality */}
+      <div className="admin-overview-split">
+        {/* A. Pharmacy Verification Queue */}
+        <section className="admin-card" aria-labelledby="overview-queue-heading">
+          <div className="admin-section-header">
+            <h2 id="overview-queue-heading" className="admin-section-title">
+              Pharmacy verification queue
+            </h2>
+            <span className="admin-pill admin-pill--caution">{pendingCount} PENDING</span>
+          </div>
+
+          {isLoading ? (
+            <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+              Loading verification queue...
+            </div>
+          ) : queueItems.length === 0 ? (
+            <div style={{ padding: '24px 0', color: 'var(--color-text-secondary)', fontSize: '13.5px' }}>
+              No pending pharmacy applications right now.{' '}
+              <Link to="/admin/verification" style={{ color: 'var(--color-action-primary)', fontWeight: 600 }}>
+                View all applications
+              </Link>
+            </div>
+          ) : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Pharmacy</th>
+                    <th>Submitted</th>
+                    <th>License</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queueItems.slice(0, 5).map(({ application }) => {
+                    const hasLicense = Boolean(application.data.licenseNo && application.data.licenseNo.trim());
+                    return (
+                      <tr key={application.applicationId}>
+                        <td style={{ fontWeight: 600 }}>{application.data.name}</td>
+                        <td style={{ color: 'var(--color-text-secondary)', fontSize: '12.5px' }}>
+                          {formatRelativeOrTime(application.submittedAt)}
+                        </td>
+                        <td>
+                          <span className={`admin-pill ${hasLicense ? 'admin-pill--available' : 'admin-pill--caution'}`}>
+                            {hasLicense ? 'Uploaded' : 'Needs review'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                            <Link
+                              to={`/admin/verification?id=${encodeURIComponent(application.applicationId)}`}
+                              className="admin-btn-outline"
+                              style={{ padding: '6px 14px', fontSize: '12.5px' }}
+                            >
+                              Review
+                            </Link>
+                            <Link
+                              to={`/admin/verification?id=${encodeURIComponent(application.applicationId)}&open=1`}
+                              className="admin-btn-primary"
+                              style={{ padding: '6px 16px', fontSize: '12.5px' }}
+                            >
+                              Open
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <p style={{ margin: '16px 0 0', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+            Review licence + ownership; approve, reject, or request corrections. Pending pharmacies stay hidden.
+          </p>
+        </section>
+
+        {/* B. Trust & Data Quality */}
+        <section className="admin-card" aria-labelledby="overview-trust-heading">
+          <div className="admin-section-header">
+            <h2 id="overview-trust-heading" className="admin-section-title">
+              Trust &amp; data quality
+            </h2>
+          </div>
+
+          {isLoading ? (
+            <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+              Checking trust signals...
+            </div>
+          ) : trustSignals.length === 0 ? (
+            <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0 }}>
+              No flagged pharmacies or stale inventory alerts.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {trustSignals.slice(0, 5).map((sig, idx) => (
+                <div
+                  key={sig.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '12px 0',
+                    borderBottom: idx < Math.min(trustSignals.length, 5) - 1 ? '1px solid #E9EFF4' : 'none',
+                  }}
+                >
+                  <div>
+                    <Link
+                      to={sig.linkTo}
+                      style={{
+                        fontWeight: 600,
+                        fontSize: '13.5px',
+                        color: 'var(--color-text-primary)',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {sig.pharmacyName}
+                    </Link>
+                    <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                      {sig.issueDescription}
+                    </div>
+                  </div>
+                  <Link
+                    to={sig.linkTo}
+                    className={`admin-pill ${sig.severity === 'flagged' ? 'admin-pill--problem' : 'admin-pill--caution'}`}
+                    style={{ textDecoration: 'none' }}
+                  >
+                    {sig.severity === 'flagged' ? 'Flagged' : 'Review'}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Summary Metrics */}
-      <section
-        aria-label="Administration summary"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))',
-          gap: '16px',
-          marginBottom: '28px',
-        }}
-      >
-        <div
-          className="card"
-          style={{
-            padding: '18px 20px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-lg)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-status-caution)', fontSize: '13px', fontWeight: 600 }}>
-            <Clock3 size={16} aria-hidden="true" />
-            <span>Pending Applications</span>
+      {/* Bottom Split: Quick Admin Actions & Recent Administrative Activity */}
+      <div className="admin-bottom-split">
+        {/* C. Quick Admin Actions */}
+        <section className="admin-card admin-card--tinted" aria-labelledby="quick-actions-heading">
+          <h2 id="quick-actions-heading" className="admin-section-title" style={{ marginBottom: '14px' }}>
+            Quick admin actions
+          </h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '18px' }}>
+            <Link to="/admin/catalogue" className="admin-btn-outline">
+              Manage catalogue
+            </Link>
+            <Link to="/admin/audit-log" className="admin-btn-outline">
+              Audit log
+            </Link>
+            <Link to="/admin/exports" className="admin-btn-outline">
+              Export data
+            </Link>
+            <Link to="/admin/thresholds" className="admin-btn-outline">
+              Thresholds
+            </Link>
           </div>
-          <div style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', marginTop: '8px' }}>
-            {isLoading ? '—' : counts.pending}
+          <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+            Every decision is logged with actor, target, reason, and timestamp.
+          </p>
+        </section>
+
+        {/* D. Recent Administrative Activity */}
+        <section className="admin-card" aria-labelledby="recent-activity-heading">
+          <div className="admin-section-header" style={{ marginBottom: '10px' }}>
+            <h2 id="recent-activity-heading" className="admin-section-title">
+              Recent administrative activity
+            </h2>
+            <Link to="/admin/audit-log" style={{ fontSize: '12.5px', color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
+              View all
+            </Link>
           </div>
-        </div>
 
-        <div
-          className="card"
-          style={{
-            padding: '18px 20px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-lg)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-status-available)', fontSize: '13px', fontWeight: 600 }}>
-            <CheckCircle2 size={16} aria-hidden="true" />
-            <span>Verified Pharmacies</span>
-          </div>
-          <div style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', marginTop: '8px' }}>
-            {isLoading ? '—' : counts.verified}
-          </div>
-        </div>
-
-        <div
-          className="card"
-          style={{
-            padding: '18px 20px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-lg)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-status-problem)', fontSize: '13px', fontWeight: 600 }}>
-            <AlertTriangle size={16} aria-hidden="true" />
-            <span>Rejected / Suspended</span>
-          </div>
-          <div style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', marginTop: '8px' }}>
-            {isLoading ? '—' : counts.flagged}
-          </div>
-        </div>
-
-        <div
-          className="card"
-          style={{
-            padding: '18px 20px',
-            backgroundColor: 'var(--color-surface-panel)',
-            border: '1px solid var(--color-border-default)',
-            borderRadius: 'var(--radius-lg)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-action-primary)', fontSize: '13px', fontWeight: 600 }}>
-            <Pill size={16} aria-hidden="true" />
-            <span>Curated Medicines</span>
-          </div>
-          <div style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text-primary)', marginTop: '8px' }}>
-            {isLoading ? '—' : `${counts.catalogueActive} / ${counts.catalogueTotal}`}
-          </div>
-        </div>
-      </section>
-
-      {/* Eligible Operations */}
-      <section aria-label="Administrator operations">
-        <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>
-          Administrator Operations
-        </h2>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))',
-            gap: '18px',
-          }}
-        >
-          <Link
-            to="/admin/verification"
-            className="card card-interactive"
-            style={{
-              padding: '22px',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-              borderRadius: 'var(--radius-xl)',
-              textDecoration: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div
-                style={{
-                  width: '44px',
-                  height: '44px',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-status-caution-bg)',
-                  color: 'var(--color-status-caution)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                aria-hidden="true"
-              >
-                <ClipboardCheck size={22} />
-              </div>
-              <ChevronRight size={18} color="var(--color-text-secondary)" aria-hidden="true" />
-            </div>
-
-            <div>
-              <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>
-                Pharmacy Verification Queue
-              </h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5 }}>
-                Inspect submitted drug trade license numbers, locations, and operating hours. Approve, reject with reason, or suspend listings.
-              </p>
-            </div>
-          </Link>
-
-          <Link
-            to="/admin/catalogue"
-            className="card card-interactive"
-            style={{
-              padding: '22px',
-              backgroundColor: 'var(--color-surface-panel)',
-              border: '1px solid var(--color-border-default)',
-              borderRadius: 'var(--radius-xl)',
-              textDecoration: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div
-                style={{
-                  width: '44px',
-                  height: '44px',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-action-subtle)',
-                  color: 'var(--color-action-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                aria-hidden="true"
-              >
-                <Pill size={22} />
-              </div>
-              <ChevronRight size={18} color="var(--color-text-secondary)" aria-hidden="true" />
-            </div>
-
-            <div>
-              <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>
-                Medicine Catalogue Manager
-              </h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, lineHeight: 1.5 }}>
-                Add curated medicine entries with generic names, strengths, and dosage forms, and manage active/inactive availability in search.
-              </p>
-            </div>
-          </Link>
-        </div>
-      </section>
-    </div>
+          {recentActivity.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+              No administrative actions recorded yet.
+            </p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {recentActivity.map((entry) => (
+                <li
+                  key={entry.id}
+                  style={{
+                    fontSize: '13px',
+                    color: 'var(--color-text-secondary)',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '4px',
+                  }}
+                >
+                  <span style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{entry.actionLabel}</span>
+                  <span>·</span>
+                  <span>{entry.actor}</span>
+                  <span>·</span>
+                  <span>{formatShortTime(entry.timestamp)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </AdminLayout>
   );
 };
-
