@@ -4,7 +4,9 @@ import { useNavigate, Link } from 'react-router-dom';
 import { CustomerSearchBar } from './components/CustomerSearchBar';
 import { MobileResultsPreview } from './components/MobileResultsPreview';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
-import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles } from 'lucide-react';
+import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles, Clock, Trash2 } from 'lucide-react';
+import { customerAccountService, type SearchHistoryItem } from './services/customerAccountService';
+import { useAuth } from '../../app/useAuth';
 import type { NearbyPharmacyResult } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -93,11 +95,30 @@ const QUICK_SEARCH_MEDICINES = [
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
+  const [recentSearches, setRecentSearches] = useState<SearchHistoryItem[]>([]);
 
   useEffect(() => {
     document.title = 'MediFind - Find Medicine Availability Near You';
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== 'CUSTOMER') {
+      setRecentSearches([]);
+      return;
+    }
+    let active = true;
+    customerAccountService
+      .getSearchHistory(6)
+      .then((items) => {
+        if (active) setRecentSearches(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.role]);
 
   const handleSearch = ({ query, area, useLocation }: { query: string; area: string; useLocation: boolean }) => {
     const trimmedQ = query.trim();
@@ -183,6 +204,53 @@ export const HomePage: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {/* Authenticated Customer Recent Search History */}
+        {user?.role === 'CUSTOMER' && recentSearches.length > 0 && (
+          <div className="customer-quick-chips" aria-label="Recent searches">
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Clock size={13} aria-hidden="true" />
+              <span>Recent:</span>
+            </span>
+            {recentSearches.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() =>
+                  handleSearch({
+                    query: item.query,
+                    area: item.area || 'Dhanmondi, Dhaka',
+                    useLocation: false,
+                  })
+                }
+                className="customer-quick-chip"
+              >
+                <span>{item.query}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={async () => {
+                await customerAccountService.clearSearchHistory().catch(() => {});
+                setRecentSearches([]);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                fontSize: '11.5px',
+                color: 'var(--color-text-secondary)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+              aria-label="Clear search history"
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Top Banner Disclaimer */}

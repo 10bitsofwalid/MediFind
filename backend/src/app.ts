@@ -21,6 +21,8 @@ import { medicineRouter } from './routes/medicineRoutes';
 import { availabilityRouter } from './routes/availabilityRoutes';
 import { reservationRouter } from './routes/reservationRoutes';
 import { alertSubscriptionRouter } from './routes/alertSubscriptionRoutes';
+import { savedMedicineRouter } from './routes/savedMedicineRoutes';
+import { searchHistoryRouter } from './routes/searchHistoryRoutes';
 
 export const app: Application = express();
 
@@ -66,6 +68,8 @@ app.use('/api/v1/medicines', medicineRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/reservations', reservationRouter);
 app.use('/api/v1/subscriptions', alertSubscriptionRouter);
+app.use('/api/v1/saved-medicines', savedMedicineRouter);
+app.use('/api/v1/search-history', searchHistoryRouter);
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {

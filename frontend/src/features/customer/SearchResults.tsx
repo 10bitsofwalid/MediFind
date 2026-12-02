@@ -13,6 +13,8 @@ import { medicineService, type MedicineCatalogueDetails } from '../../services/m
 import { useGeolocation } from './hooks/useGeolocation';
 import { sanitizePhoneNumber } from './utils/routingUtils';
 import { ArrowLeft, MapPin, Map, List, X } from 'lucide-react';
+import { customerAccountService } from './services/customerAccountService';
+import { useAuth } from '../../app/useAuth';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -69,6 +71,7 @@ export const SearchResults: React.FC = () => {
 
   // GPS hook
   const geo = useGeolocation();
+  const { user } = useAuth();
   const fetchSeqRef = useRef<number>(0);
 
   const fetchResults = useCallback(
@@ -88,6 +91,16 @@ export const SearchResults: React.FC = () => {
         if (seq !== fetchSeqRef.current) return;
         setCurrentMedicine(medicine);
         setResults(searchResults);
+
+        if (user?.role === 'CUSTOMER' && medicineQuery.trim()) {
+          void customerAccountService
+            .recordSearch({
+              query: medicineQuery.trim(),
+              area: searchArea,
+              medicineId: medicine?.id,
+            })
+            .catch(() => {});
+        }
       } catch (err: unknown) {
         if (seq !== fetchSeqRef.current) return;
         const message =

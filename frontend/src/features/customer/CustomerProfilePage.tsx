@@ -1,7 +1,15 @@
 // frontend/src/features/customer/CustomerProfilePage.tsx
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../../app/useAuth';
+import {
+  customerAccountService,
+  type SavedMedicineItem,
+  type SearchHistoryItem,
+} from './services/customerAccountService';
+import { reservationService, type ReservationRecord } from './services/reservationService';
+import { alertService, type StockAlertSubscription } from './services/alertService';
 import {
   User as UserIcon,
   Mail,
@@ -11,6 +19,12 @@ import {
   AlertCircle,
   Save,
   ShieldCheck,
+  Bookmark,
+  Clock,
+  Bell,
+  PackageCheck,
+  Trash2,
+  XCircle,
 } from 'lucide-react';
 
 interface CustomerProfileData {
@@ -38,6 +52,24 @@ export const CustomerProfilePage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const [savedMedicines, setSavedMedicines] = useState<SavedMedicineItem[]>([]);
+  const [reservations, setReservations] = useState<ReservationRecord[]>([]);
+  const [alerts, setAlerts] = useState<StockAlertSubscription[]>([]);
+  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
+
+  const loadAccountHub = async () => {
+    const [saved, resvs, subs, history] = await Promise.all([
+      customerAccountService.getSavedMedicines().catch(() => []),
+      reservationService.getMyReservations().catch(() => []),
+      alertService.getMyAlerts().catch(() => []),
+      customerAccountService.getSearchHistory(15).catch(() => []),
+    ]);
+    setSavedMedicines(saved);
+    setReservations(resvs);
+    setAlerts(subs);
+    setSearchHistory(history);
+  };
 
   const fetchProfile = async () => {
     setIsLoading(true);
@@ -76,8 +108,9 @@ export const CustomerProfilePage: React.FC = () => {
   };
 
   useEffect(() => {
-    document.title = 'My Profile | MediFind';
+    document.title = 'My Profile & Saved Activity | MediFind';
     void fetchProfile();
+    void loadAccountHub();
   }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -161,7 +194,7 @@ export const CustomerProfilePage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div style={{ maxWidth: '820px', margin: '32px auto', padding: '0 20px' }}>
+      <div style={{ maxWidth: '920px', margin: '32px auto', padding: '0 20px' }}>
         <div className="card" style={{ padding: '28px', borderRadius: 'var(--radius-lg)' }}>
           <div style={{ fontSize: '14px', color: 'var(--color-text-secondary)' }}>Loading your profile...</div>
         </div>
@@ -171,7 +204,7 @@ export const CustomerProfilePage: React.FC = () => {
 
   if (loadError && !profile) {
     return (
-      <div style={{ maxWidth: '820px', margin: '32px auto', padding: '0 20px' }}>
+      <div style={{ maxWidth: '920px', margin: '32px auto', padding: '0 20px' }}>
         <div className="card" style={{ padding: '28px', borderRadius: 'var(--radius-lg)' }}>
           <div role="alert" style={{ color: 'var(--color-status-problem)', marginBottom: '12px' }}>
             {loadError}
@@ -185,14 +218,14 @@ export const CustomerProfilePage: React.FC = () => {
   }
 
   return (
-    <div style={{ maxWidth: '820px', margin: '0 auto', padding: '28px 20px 64px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ maxWidth: '920px', margin: '0 auto', padding: '28px 20px 64px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 style={{ fontSize: '26px', fontWeight: 800, margin: '0 0 4px', color: 'var(--color-text-primary)' }}>
-            Customer Profile
+            Customer Account & Activity
           </h1>
           <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', margin: 0 }}>
-            Manage your personal contact information and account security.
+            Manage your saved medicines, pickup reservations, restock alerts, search history, and profile.
           </p>
         </div>
         <span
@@ -213,6 +246,282 @@ export const CustomerProfilePage: React.FC = () => {
           <span>Customer Account</span>
         </span>
       </header>
+
+      {/* Saved Medicines Section */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <Bookmark size={18} color="var(--color-action-primary)" aria-hidden="true" />
+          <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+            Saved Medicines ({savedMedicines.length})
+          </h2>
+        </div>
+
+        {savedMedicines.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', margin: 0 }}>
+            No saved medicines yet. Open any medicine detail page and click <strong>Save Medicine</strong> to bookmark it here.
+          </p>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
+            {savedMedicines.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-canvas)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <Link
+                    to={`/search?q=${encodeURIComponent(item.medicineName)}`}
+                    style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-action-primary)', textDecoration: 'none' }}
+                  >
+                    {item.medicineName}
+                  </Link>
+                  <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    {item.genericName} {item.strength ? `· ${item.strength}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await customerAccountService.removeSavedMedicine(item.medicineId).catch(() => {});
+                    setSavedMedicines((prev) => prev.filter((s) => s.medicineId !== item.medicineId));
+                  }}
+                  aria-label={`Remove ${item.medicineName} from saved medicines`}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)', padding: '4px' }}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Pickup Reservations Section */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <PackageCheck size={18} color="var(--color-action-primary)" aria-hidden="true" />
+          <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+            My Reservations ({reservations.length})
+          </h2>
+        </div>
+
+        {reservations.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', margin: 0 }}>
+            No reservations yet. Reserve available stock at a verified pharmacy for a 2-hour pickup hold.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {reservations.map((r) => {
+              const isActive = r.status === 'active' || r.status === 'pending';
+              return (
+                <div
+                  key={r.id}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border-default)',
+                    backgroundColor: 'var(--color-surface-canvas)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                      {r.medicineName} × {r.quantity} — <span style={{ color: 'var(--color-action-primary)' }}>{r.pharmacyName}</span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '3px' }}>
+                      Status: <strong style={{ textTransform: 'uppercase' }}>{r.status}</strong> · Pickup Code: <strong>{r.pickupCode}</strong> · Expires {new Date(r.expiresAt).toLocaleTimeString()}
+                    </div>
+                  </div>
+                  {isActive && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        await reservationService.cancelReservation(r.id, 'Cancelled by customer').catch(() => {});
+                        setReservations((prev) =>
+                          prev.map((item) => (item.id === r.id ? { ...item, status: 'cancelled' } : item))
+                        );
+                      }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', padding: '6px 12px', borderRadius: 'var(--radius-md)' }}
+                    >
+                      <XCircle size={13} aria-hidden="true" />
+                      <span>Cancel Hold</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Availability Alerts Section */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <Bell size={18} color="var(--color-action-primary)" aria-hidden="true" />
+          <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+            Availability Alerts ({alerts.length})
+          </h2>
+        </div>
+
+        {alerts.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', margin: 0 }}>
+            No active restock alerts. Subscribe to restock notifications when a medicine is out of stock.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {alerts.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-canvas)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                    {a.medicineName} ({a.area})
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    Notify via: {a.emailOrPhone} · Status: <strong style={{ textTransform: 'uppercase' }}>{a.status}</strong>
+                  </div>
+                </div>
+                {a.status === 'active' && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={async () => {
+                      await alertService.cancelAlert(a.id).catch(() => {});
+                      setAlerts((prev) => prev.filter((item) => item.id !== a.id));
+                    }}
+                    style={{ fontSize: '12px', padding: '6px 12px', borderRadius: 'var(--radius-md)' }}
+                  >
+                    Cancel Alert
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Search History Section */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Clock size={18} color="var(--color-action-primary)" aria-hidden="true" />
+            <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+              Search History ({searchHistory.length})
+            </h2>
+          </div>
+          {searchHistory.length > 0 && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={async () => {
+                await customerAccountService.clearSearchHistory().catch(() => {});
+                setSearchHistory([]);
+              }}
+              style={{ fontSize: '12px', padding: '5px 10px', borderRadius: 'var(--radius-md)' }}
+            >
+              Clear All
+            </button>
+          )}
+        </div>
+
+        {searchHistory.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', margin: 0 }}>
+            Your recent medicine searches will appear here for quick re-search.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {searchHistory.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-canvas)',
+                  fontSize: '12.5px',
+                }}
+              >
+                <Link
+                  to={`/search?q=${encodeURIComponent(item.query)}${item.area ? `&area=${encodeURIComponent(item.area)}` : ''}`}
+                  style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}
+                >
+                  {item.query}
+                </Link>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await customerAccountService.deleteSearchEntry(item.id).catch(() => {});
+                    setSearchHistory((prev) => prev.filter((s) => s.id !== item.id));
+                  }}
+                  aria-label={`Delete search ${item.query}`}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)', padding: 0 }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Personal Information Card */}
       <section
