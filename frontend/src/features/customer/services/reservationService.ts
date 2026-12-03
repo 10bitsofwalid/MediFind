@@ -1,5 +1,8 @@
 // frontend/src/features/customer/services/reservationService.ts
 // Customer reservation management service for medicine pickup holds
+import axios from 'axios';
+import { api } from '../../../services/api';
+import { isMockApiEnabled } from '../../../services/pharmacyService';
 
 export interface CreateReservationPayload {
   pharmacyId: string;
@@ -41,6 +44,39 @@ export const reservationService = {
     }
     if (!payload.quantity || payload.quantity < 1) {
       throw new Error('Reservation quantity must be at least 1.');
+    }
+
+    if (!isMockApiEnabled()) {
+      try {
+        const res = await api.post('/v1/reservations', {
+          pharmacyId: payload.pharmacyId,
+          medicineId: payload.medicineId,
+          quantity: payload.quantity,
+        });
+        const serverData = res.data?.data ?? res.data;
+        const record: ReservationRecord = {
+          ...payload,
+          id: String(serverData?._id || serverData?.id || `resv_${Date.now()}`),
+          status: (serverData?.status === 'active' ? 'confirmed' : serverData?.status) || 'confirmed',
+          createdAt: serverData?.createdAt || new Date().toISOString(),
+          expiresAt: serverData?.expiresAt || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+          pickupCode: String(serverData?.pickupCode || ''),
+        };
+        try {
+          const existing = this.getStoredReservations();
+          existing.unshift(record);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+          window.dispatchEvent(new CustomEvent('medifind:reservation_created', { detail: record }));
+        } catch {
+          // ignore local cache failure
+        }
+        return record;
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(String(err.response.data.error.message), { cause: err });
+        }
+        throw new Error('Unable to submit reservation request. Please try again.', { cause: err });
+      }
     }
 
     const now = new Date();
@@ -96,6 +132,17 @@ export const reservationService = {
 
     if (target.status === 'completed' || target.status === 'cancelled') {
       throw new Error(`Reservation is already ${target.status}.`);
+    }
+
+    if (!isMockApiEnabled() && /^[0-9a-fA-F]{24}$/.test(reservationId)) {
+      try {
+        await api.patch(`/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, { reason });
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(String(err.response.data.error.message), { cause: err });
+        }
+        throw new Error('Unable to cancel reservation right now.', { cause: err });
+      }
     }
 
     target.status = 'cancelled';

@@ -59,7 +59,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         pharmacyName: pharmacy.pharmacyName,
         pharmacyPhone: pharmacy.phone,
         pharmacyAddress: pharmacy.address,
-        medicineId: pharmacy.id || 'med-custom',
+        medicineId: pharmacy.medicineId || pharmacy.id || 'med-custom',
         medicineName,
         genericName,
         strength,

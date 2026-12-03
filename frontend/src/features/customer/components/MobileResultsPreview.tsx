@@ -7,12 +7,16 @@ import type { NearbyPharmacyResult } from '../types';
 
 interface MobileResultsPreviewProps {
   results: NearbyPharmacyResult[];
+  subtitle?: string;
+  isLoading?: boolean;
   onSelectPharmacy?: (pharmacyId: string) => void;
   onCallPharmacy?: (phone: string) => void;
 }
 
 export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
   results,
+  subtitle = 'Verified nearby pharmacy availability',
+  isLoading = false,
   onSelectPharmacy,
   onCallPharmacy,
 }) => {
@@ -43,17 +47,37 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
               Nearby Results Preview
             </h3>
             <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-              Sample Paracetamol 500 mg listings
+              {subtitle}
             </span>
           </div>
         </div>
         <span className="pharmacy-pill-tag">
-          {results.length} reported
+          {isLoading ? 'Loading...' : `${results.length} reported`}
         </span>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {results.map((item) => (
+        {isLoading ? (
+          <div style={{ padding: '20px 12px', textAlign: 'center', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+            Checking nearby verified pharmacies...
+          </div>
+        ) : results.length === 0 ? (
+          <div
+            style={{
+              padding: '20px 14px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e3ebf1',
+              fontSize: '13px',
+              color: 'var(--color-text-secondary)',
+              textAlign: 'center',
+              lineHeight: 1.5,
+            }}
+          >
+            Search a medicine name and area above to see live verified pharmacy availability near you.
+          </div>
+        ) : (
+          results.map((item) => (
           <article
             key={item.id}
             className="customer-result-card"
@@ -169,7 +193,8 @@ export const MobileResultsPreview: React.FC<MobileResultsPreviewProps> = ({
               </button>
             </div>
           </article>
-        ))}
+          ))
+        )}
       </div>
 
       <div

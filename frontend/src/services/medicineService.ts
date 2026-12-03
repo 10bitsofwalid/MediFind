@@ -1,4 +1,5 @@
 // frontend/src/services/medicineService.ts
+import axios from 'axios';
 import { api } from './api';
 import type { NearbyPharmacyResult, MedicineSuggestion } from '../features/customer/types';
 import type { StockStatus, Pharmacy } from '../types/pharmacy';
@@ -185,20 +186,86 @@ const BASELINE_PHARMACIES: Pharmacy[] = [
   },
 ];
 
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+
+function normalizeBackendMedicine(raw: unknown): MedicineCatalogueDetails | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const id = String(obj.id || obj._id || '').trim();
+  const name = String(obj.name || obj.brandName || '').trim();
+  if (!id || !name) return null;
+  const genericName = String(obj.genericName || '').trim();
+  const strength = String(obj.strength || '').trim();
+  const form = String(obj.form || obj.dosageForm || '').trim();
+  const manufacturer = typeof obj.manufacturer === 'string' ? obj.manufacturer : undefined;
+  const description = typeof obj.description === 'string' ? obj.description : undefined;
+  const rawAlts = Array.isArray(obj.sameGenericAlternatives) ? obj.sameGenericAlternatives : [];
+  const sameGenericAlternatives = rawAlts
+    .map((alt) => {
+      if (typeof alt === 'string') return alt;
+      if (alt && typeof alt === 'object') {
+        const a = alt as Record<string, unknown>;
+        return String(a.brandName || a.name || '').trim();
+      }
+      return '';
+    })
+    .filter(Boolean);
+
+  return {
+    id,
+    name,
+    genericName,
+    strength,
+    form,
+    manufacturer,
+    isCatalogueVerified: obj.active !== false,
+    prescriptionRequired: Boolean(obj.prescriptionRequired),
+    sameGenericAlternatives: sameGenericAlternatives.length > 0 ? sameGenericAlternatives : undefined,
+    description,
+  };
+}
+
 export const medicineService = {
   /**
    * Get medicine specifications by ID or name
    */
   async getMedicineById(idOrName: string): Promise<MedicineCatalogueDetails | null> {
-    const target = idOrName.trim().toLowerCase();
+    const rawTarget = idOrName.trim();
+    const target = rawTarget.toLowerCase();
     if (!target) return null;
 
     if (!isMockApiEnabled()) {
       try {
-        const res = await api.get(`/medicines/${encodeURIComponent(target)}`);
-        if (res.data) return res.data;
-      } catch {
-        // Fallback
+        if (OBJECT_ID_REGEX.test(rawTarget)) {
+          const res = await api.get(`/v1/medicines/${encodeURIComponent(rawTarget)}`);
+          const payload = res.data?.data ?? res.data;
+          const med = payload?.medicine ?? payload;
+          const normalized = normalizeBackendMedicine(med);
+          if (normalized && Array.isArray(payload?.sameGenericAlternatives)) {
+            const alts = payload.sameGenericAlternatives
+              .map((a: Record<string, unknown>) => String(a.brandName || a.name || '').trim())
+              .filter(Boolean);
+            if (alts.length > 0) normalized.sameGenericAlternatives = alts;
+          }
+          return normalized;
+        }
+
+        const listRes = await api.get('/medicines', { params: { q: rawTarget, limit: 10 } });
+        const listRaw = listRes.data?.data ?? listRes.data;
+        if (Array.isArray(listRaw) && listRaw.length > 0) {
+          const exact = listRaw.find(
+            (m: Record<string, unknown>) =>
+              String(m.id || m._id || '') === rawTarget ||
+              String(m.name || m.brandName || '').toLowerCase() === target
+          );
+          return normalizeBackendMedicine(exact || listRaw[0]);
+        }
+        return null;
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
+          return null;
+        }
+        throw new Error('Could not reach the MediFind medicine catalogue service. Please try again.', { cause: err });
       }
     }
 
@@ -215,7 +282,6 @@ export const medicineService = {
 
   /**
    * Database-backed search for nearby pharmacies reporting stock for a medicine.
-   * Consumes live inventory updates from Dev 2's stock storage.
    */
   async searchNearbyPharmacies(params: {
     query: string;
@@ -229,9 +295,6 @@ export const medicineService = {
       return { medicine: null, results: [] };
     }
 
-    // Resolve search medicine from catalogue
-    const medicine = await this.getMedicineById(queryTrimmed);
-
     // Resolve coordinates from params or area fallback
     const coords =
       params.latitude && params.longitude
@@ -240,8 +303,9 @@ export const medicineService = {
 
     const radius = params.radiusKm || 15;
 
-    // Try live API if mock is disabled
+    // Live API path (production and when VITE_USE_MOCK_API=false): never fall back to fake pharmacies
     if (!isMockApiEnabled()) {
+      const medicine = await this.getMedicineById(queryTrimmed);
       try {
         const response = await api.get('/pharmacies/nearby', {
           params: {
@@ -252,13 +316,22 @@ export const medicineService = {
             radiusKm: radius,
           },
         });
-        if (response.data && Array.isArray(response.data.results)) {
-          return { medicine, results: response.data.results };
+        const apiMedicine = normalizeBackendMedicine(response.data?.medicine) || medicine;
+        const rawResults = response.data?.results ?? response.data?.data?.results;
+        return {
+          medicine: apiMedicine,
+          results: Array.isArray(rawResults) ? rawResults : [],
+        };
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(String(err.response.data.error.message), { cause: err });
         }
-      } catch {
-        // Graceful fallback to database / local stock store
+        throw new Error('Unable to retrieve nearby pharmacy stock data right now. Please try again.', { cause: err });
       }
     }
+
+    // Development mock adapter path
+    const medicine = await this.getMedicineById(queryTrimmed);
 
     // In development mode, retrieve registered pharmacies (including any added by Dev 2 onboarding)
     const allPharmacies: Pharmacy[] = [...BASELINE_PHARMACIES];

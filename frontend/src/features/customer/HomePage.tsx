@@ -4,6 +4,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { CustomerSearchBar } from './components/CustomerSearchBar';
 import { MobileResultsPreview } from './components/MobileResultsPreview';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
+import { medicineService } from '../../services/medicineService';
+import { isMockApiEnabled } from '../../services/pharmacyService';
 import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles } from 'lucide-react';
 import type { NearbyPharmacyResult } from './types';
 
@@ -93,11 +95,39 @@ const QUICK_SEARCH_MEDICINES = [
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const mockMode = isMockApiEnabled();
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
+  const [previewResults, setPreviewResults] = useState<NearbyPharmacyResult[]>(
+    mockMode ? DEMO_PREVIEW_RESULTS : []
+  );
+  const [previewLoading, setPreviewLoading] = useState<boolean>(!mockMode);
 
   useEffect(() => {
     document.title = 'MediFind - Find Medicine Availability Near You';
   }, []);
+
+  useEffect(() => {
+    if (mockMode) return;
+    let active = true;
+    medicineService
+      .searchNearbyPharmacies({ query: 'Paracetamol', area: 'Dhanmondi, Dhaka', radiusKm: 15 })
+      .then(({ results }) => {
+        if (active) {
+          setPreviewResults(results.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPreviewResults([]);
+        }
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mockMode]);
 
   const handleSearch = ({ query, area, useLocation }: { query: string; area: string; useLocation: boolean }) => {
     const trimmedQ = query.trim();
@@ -193,7 +223,9 @@ export const HomePage: React.FC = () => {
         {/* Left Column: Nearby Results Preview */}
         <div style={{ minWidth: 0 }}>
           <MobileResultsPreview
-            results={DEMO_PREVIEW_RESULTS}
+            results={previewResults}
+            subtitle={mockMode ? 'Sample Paracetamol 500 mg listings' : 'Live Paracetamol listings near Dhaka'}
+            isLoading={previewLoading}
             onSelectPharmacy={handleSelectPharmacy}
             onCallPharmacy={handleCallPharmacy}
           />
@@ -225,7 +257,7 @@ export const HomePage: React.FC = () => {
                   Interactive Map Preview
                 </h3>
                 <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                  Sample Dhanmondi pharmacy pins
+                  {mockMode ? 'Sample Dhanmondi pharmacy pins' : 'Verified nearby pharmacy pins'}
                 </span>
               </div>
             </div>
@@ -245,7 +277,7 @@ export const HomePage: React.FC = () => {
             }
           >
             <CustomerMapView
-              results={DEMO_PREVIEW_RESULTS}
+              results={previewResults}
               onSelectPharmacy={handleSelectPharmacy}
               onCallPharmacy={handleCallPharmacy}
               centerLatitude={23.7505}

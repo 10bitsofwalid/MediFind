@@ -1,5 +1,6 @@
 // frontend/src/features/customer/services/medicineCatalogueService.ts
 import { api } from '../../../services/api';
+import { isMockApiEnabled } from '../../../services/pharmacyService';
 import type { MedicineSuggestion } from '../types';
 
 export interface MedicineCatalogueItem extends MedicineSuggestion {
@@ -88,19 +89,31 @@ const CATALOGUE_SEED: MedicineCatalogueItem[] = [
 export const medicineCatalogueService = {
   /**
    * Search medicine catalogue by brand name, generic name, or strength.
-   * Tries backend GET /api/medicines/search first; falls back gracefully to CATALOGUE_SEED.
+   * Calls GET /api/medicines?q=... in live mode; uses CATALOGUE_SEED only when mock API is enabled.
    */
   async searchSuggestions(searchTerm: string): Promise<MedicineCatalogueItem[]> {
     const query = searchTerm.trim().toLowerCase();
     if (!query) return [];
 
-    try {
-      const response = await api.get('/medicines/search', { params: { q: query } });
-      if (response.data && Array.isArray(response.data) && response.data.length > 0) {
-        return response.data;
+    if (!isMockApiEnabled()) {
+      try {
+        const response = await api.get('/medicines', { params: { q: searchTerm.trim(), limit: 15 } });
+        const rawList = response.data?.data ?? response.data;
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((item: Record<string, unknown>) => ({
+          id: String(item.id || item._id || ''),
+          name: String(item.name || item.brandName || ''),
+          genericName: String(item.genericName || ''),
+          strength: String(item.strength || ''),
+          form: String(item.form || item.dosageForm || ''),
+          manufacturer: typeof item.manufacturer === 'string' ? item.manufacturer : undefined,
+          isCatalogueVerified: item.active !== false,
+          prescriptionRequired: Boolean(item.prescriptionRequired),
+          description: typeof item.description === 'string' ? item.description : undefined,
+        }));
+      } catch {
+        return [];
       }
-    } catch {
-      // Backend not yet available or offline - use seeded catalogue fallback
     }
 
     const queryWords = query.split(/\s+/).filter(Boolean);

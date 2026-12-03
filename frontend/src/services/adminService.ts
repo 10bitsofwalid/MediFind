@@ -480,7 +480,7 @@ export const adminService = {
         const data = res.data?.data || res.data;
         if (data && typeof data === 'object') {
           return {
-            usersTotal: typeof data.usersTotal === 'number' ? data.usersTotal : usersTotal,
+            usersTotal: typeof data.usersTotal === 'number' ? data.usersTotal : 0,
             usersWeeklyDelta: typeof data.usersWeeklyDelta === 'number' ? data.usersWeeklyDelta : null,
             verifiedPharmacies:
               typeof data.verifiedPharmacies === 'number' ? data.verifiedPharmacies : verifiedPharmacies,
@@ -489,19 +489,27 @@ export const adminService = {
             searchesToday: typeof data.searchesToday === 'number' ? data.searchesToday : null,
             peakSearchTime: typeof data.peakSearchTime === 'string' ? data.peakSearchTime : null,
             activeReservations:
-              typeof data.activeReservations === 'number'
-                ? data.activeReservations
-                : activeReservationsList.length,
+              typeof data.activeReservations === 'number' ? data.activeReservations : 0,
             expiringReservationsSoon:
-              typeof data.expiringReservationsSoon === 'number'
-                ? data.expiringReservationsSoon
-                : expiringSoon,
+              typeof data.expiringReservationsSoon === 'number' ? data.expiringReservationsSoon : null,
             isDemoMetrics: false,
           };
         }
       } catch {
-        // Backend /admin/overview not yet mounted; fall back to local/demo metrics labelled honestly
+        // /admin/overview endpoint not available; return live application counts without fabricated demo numbers
       }
+
+      return {
+        usersTotal: 0,
+        usersWeeklyDelta: null,
+        verifiedPharmacies,
+        pendingPharmacies,
+        searchesToday: null,
+        peakSearchTime: null,
+        activeReservations: 0,
+        expiringReservationsSoon: null,
+        isDemoMetrics: false,
+      };
     }
 
     return {
@@ -558,7 +566,7 @@ export const adminService = {
       }
     }
 
-    if (signals.length === 0) {
+    if (signals.length === 0 && isMockApiEnabled()) {
       return [
         {
           id: 'demo_sig_1',
@@ -600,8 +608,9 @@ export const adminService = {
         const data = res.data?.data || res.data;
         if (Array.isArray(data)) return data;
       } catch {
-        // Fallback to locally persisted customer reports
+        // Reports endpoint not mounted yet; return empty list in live mode
       }
+      return [];
     }
 
     const stored = reportService.getStoredReports();
@@ -703,21 +712,43 @@ export const adminService = {
         const data = res.data?.data || res.data;
         if (Array.isArray(data)) return data;
       } catch {
-        // Fall back to local append-only audit log
+        // Audit log feed not mounted yet; do not show synthetic demo audit entries in production
       }
+      return [];
     }
     return getStoredAuditLogs();
   },
 
   async getThresholds(): Promise<AdminThresholds> {
     if (!isMockApiEnabled()) {
-      try {
-        const res = await api.get('/admin/thresholds');
-        const data = res.data?.data || res.data;
-        if (data && typeof data === 'object') return data as AdminThresholds;
-      } catch {
-        // Fall back to local thresholds
+      const res = await api.get('/admin/settings/quality-thresholds');
+      const data = res.data?.data || res.data;
+      if (data && typeof data === 'object') {
+        const raw = data as Record<string, unknown>;
+        return {
+          staleStockHours:
+            typeof raw.staleThresholdHours === 'number'
+              ? raw.staleThresholdHours
+              : typeof raw.staleStockHours === 'number'
+              ? raw.staleStockHours
+              : DEFAULT_THRESHOLDS.staleStockHours,
+          reportThreshold:
+            typeof raw.unverifiedReportThreshold === 'number'
+              ? raw.unverifiedReportThreshold
+              : typeof raw.reportThreshold === 'number'
+              ? raw.reportThreshold
+              : DEFAULT_THRESHOLDS.reportThreshold,
+          alertRadiusKm:
+            typeof raw.alertRadiusKm === 'number' ? raw.alertRadiusKm : DEFAULT_THRESHOLDS.alertRadiusKm,
+          reservationHoldHours:
+            typeof raw.reservationHoldHours === 'number'
+              ? raw.reservationHoldHours
+              : DEFAULT_THRESHOLDS.reservationHoldHours,
+          updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+          updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined,
+        };
       }
+      return DEFAULT_THRESHOLDS;
     }
     try {
       const raw = localStorage.getItem(THRESHOLDS_STORAGE_KEY);
@@ -738,13 +769,34 @@ export const adminService = {
 
     if (!isMockApiEnabled()) {
       try {
-        const res = await api.put('/admin/thresholds', next);
-        const data = res.data?.data || res.data;
-        if (data) return data as AdminThresholds;
+        const res = await api.patch('/admin/settings/quality-thresholds', {
+          staleThresholdHours: next.staleStockHours,
+          unverifiedReportThreshold: next.reportThreshold,
+          alertRadiusKm: next.alertRadiusKm,
+          reservationHoldHours: next.reservationHoldHours,
+        });
+        const data = (res.data?.data || res.data || {}) as Record<string, unknown>;
+        return {
+          staleStockHours:
+            typeof data.staleThresholdHours === 'number' ? data.staleThresholdHours : next.staleStockHours,
+          reportThreshold:
+            typeof data.unverifiedReportThreshold === 'number'
+              ? data.unverifiedReportThreshold
+              : next.reportThreshold,
+          alertRadiusKm:
+            typeof data.alertRadiusKm === 'number' ? data.alertRadiusKm : next.alertRadiusKm,
+          reservationHoldHours:
+            typeof data.reservationHoldHours === 'number'
+              ? data.reservationHoldHours
+              : next.reservationHoldHours,
+          updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
+          updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : undefined,
+        };
       } catch (err: unknown) {
-        if (axios.isAxiosError(err) && err.response?.status && err.response.status !== 404) {
-          throw new Error(err.response?.data?.error?.message || 'Failed to save thresholds.', { cause: err });
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(err.response.data.error.message, { cause: err });
         }
+        throw new Error('Failed to save thresholds.', { cause: err });
       }
     }
 
@@ -824,8 +876,9 @@ export const adminService = {
         const data = res.data?.data || res.data;
         if (Array.isArray(data)) return data;
       } catch {
-        // Fallback to local/demo privacy requests
+        // Privacy requests endpoint not mounted yet; never show seeded demo requests in production
       }
+      return [];
     }
     try {
       const raw = localStorage.getItem(PRIVACY_REQUESTS_STORAGE_KEY);

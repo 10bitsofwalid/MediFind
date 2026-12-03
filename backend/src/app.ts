@@ -21,8 +21,14 @@ import { medicineRouter } from './routes/medicineRoutes';
 import { availabilityRouter } from './routes/availabilityRoutes';
 import { reservationRouter } from './routes/reservationRoutes';
 import { alertSubscriptionRouter } from './routes/alertSubscriptionRoutes';
+import {
+  authRateLimiter,
+  publicDiscoveryRateLimiter,
+  apiWriteRateLimiter,
+} from './middleware/rateLimit';
 
 export const app: Application = express();
+app.set('trust proxy', 1);
 
 // Security and utility middleware
 app.use(helmet());
@@ -39,8 +45,8 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Liveness & Readiness endpoints (must remain accessible even when database is unavailable)
 app.get('/health', (_req: Request, res: Response) => {
@@ -60,12 +66,12 @@ app.get('/ready', async (_req: Request, res: Response) => {
 app.use(requireDatabaseReady);
 
 // API Routes
-app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/users', userRouter);
-app.use('/api/v1/medicines', medicineRouter);
-app.use('/api/v1/availability', availabilityRouter);
-app.use('/api/v1/reservations', reservationRouter);
-app.use('/api/v1/subscriptions', alertSubscriptionRouter);
+app.use('/api/v1/auth', authRateLimiter, authRouter);
+app.use('/api/v1/users', authRateLimiter, userRouter);
+app.use('/api/v1/medicines', publicDiscoveryRateLimiter, medicineRouter);
+app.use('/api/v1/availability', publicDiscoveryRateLimiter, availabilityRouter);
+app.use('/api/v1/reservations', apiWriteRateLimiter, reservationRouter);
+app.use('/api/v1/subscriptions', apiWriteRateLimiter, alertSubscriptionRouter);
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {

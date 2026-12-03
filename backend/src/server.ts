@@ -28,6 +28,12 @@ import { ApplicationError } from './utils/errors';
 import ownerRouter from './routes/ownerRoutes';
 import { requireAuth, requireAdminRole } from './middleware/authMiddleware';
 import {
+  authRateLimiter,
+  publicDiscoveryRateLimiter,
+  apiWriteRateLimiter,
+} from './middleware/rateLimit';
+import { runReservationExpiryCheck } from './jobs/expiryJob';
+import {
   meHandler,
   registerHandler,
   loginHandler,
@@ -58,13 +64,26 @@ export { validateEnvironment };
 
 const envConfig = validateEnvironment();
 const app = express();
+app.set('trust proxy', 1);
 const PORT = envConfig.port;
 const MONGODB_URI = envConfig.mongoUri;
 
 // Core Security & Request Parsing Middleware
 app.use(helmet());
-app.use(cors({ origin: envConfig.corsOrigins, credentials: true }));
-app.use(express.json());
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      callback(null, envConfig.corsOrigins.includes(origin));
+    },
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Privacy-Preserving Structured Request Logging
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -141,40 +160,40 @@ app.use('/api/v1', customerApp);
 // =========================================================================
 
 // Curated Catalogue Search
-app.get('/medicines', requireDatabaseReady, getMedicinesHandler);
-app.get('/api/medicines', requireDatabaseReady, getMedicinesHandler);
+app.get('/medicines', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
+app.get('/api/medicines', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
 
 // Customer Proximity & Availability Discovery
-app.get('/pharmacies/nearby', requireDatabaseReady, searchNearbyPharmaciesHandler);
-app.get('/api/pharmacies/nearby', requireDatabaseReady, searchNearbyPharmaciesHandler);
-app.get('/availability/search', requireDatabaseReady, searchNearbyPharmaciesHandler);
-app.get('/api/availability/search', requireDatabaseReady, searchNearbyPharmaciesHandler);
-app.get('/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
-app.get('/api/pharmacies/:pharmacyId/availability', requireDatabaseReady, getPharmacyAvailabilityHandler);
+app.get('/pharmacies/nearby', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/api/pharmacies/nearby', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/availability/search', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/api/availability/search', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, requireDatabaseReady, getPharmacyAvailabilityHandler);
+app.get('/api/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, requireDatabaseReady, getPharmacyAvailabilityHandler);
 
 // Admin Configuration Endpoints (restricted to authenticated ADMIN accounts)
-app.get('/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
-app.get('/api/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
-app.patch('/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
-app.patch('/api/admin/settings/quality-thresholds', requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
+app.get('/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
+app.get('/api/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
+app.patch('/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
+app.patch('/api/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
 
 // Admin Pharmacy Verification Queue (restricted to authenticated ADMIN accounts)
-app.get('/admin/pharmacy-applications', requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
-app.get('/api/admin/pharmacy-applications', requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
-app.post('/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/approve', requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
-app.post('/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/reject', requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
-app.post('/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/suspend', requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
-app.post('/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/reactivate', requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
+app.get('/admin/pharmacy-applications', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
+app.get('/api/admin/pharmacy-applications', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
+app.post('/admin/pharmacy-applications/:applicationId/approve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/approve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
+app.post('/admin/pharmacy-applications/:applicationId/reject', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
+app.post('/api/admin/pharmacy-applications/:applicationId/reject', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
+app.post('/admin/pharmacies/:pharmacyId/suspend', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/suspend', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
+app.post('/admin/pharmacies/:pharmacyId/reactivate', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
+app.post('/api/admin/pharmacies/:pharmacyId/reactivate', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
 
 // Authentication & User Identity
-app.post('/auth/register', requireDatabaseReady, registerHandler);
-app.post('/api/auth/register', requireDatabaseReady, registerHandler);
-app.post('/auth/login', requireDatabaseReady, loginHandler);
-app.post('/api/auth/login', requireDatabaseReady, loginHandler);
+app.post('/auth/register', authRateLimiter, requireDatabaseReady, registerHandler);
+app.post('/api/auth/register', authRateLimiter, requireDatabaseReady, registerHandler);
+app.post('/auth/login', authRateLimiter, requireDatabaseReady, loginHandler);
+app.post('/api/auth/login', authRateLimiter, requireDatabaseReady, loginHandler);
 app.post('/auth/logout', logoutHandler);
 app.post('/api/auth/logout', logoutHandler);
 app.get('/auth/me', requireDatabaseReady, requireAuth, meHandler);
@@ -183,8 +202,8 @@ app.get('/me', requireDatabaseReady, requireAuth, meHandler);
 app.get('/api/me', requireDatabaseReady, requireAuth, meHandler);
 
 // Pharmacy Owner Operations Namespace
-app.use('/api/owner', requireDatabaseReady, ownerRouter);
-app.use('/owner', requireDatabaseReady, ownerRouter);
+app.use('/api/owner', apiWriteRateLimiter, requireDatabaseReady, ownerRouter);
+app.use('/owner', apiWriteRateLimiter, requireDatabaseReady, ownerRouter);
 
 // Standard 404 Handler
 app.use((req: Request, res: Response) => {
@@ -326,12 +345,52 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, () => {
+  const httpServer = app.listen(PORT, () => {
     console.log(`[Server] MediFind Unified Backend listening on http://localhost:${PORT} (env: ${envConfig.nodeEnv})`);
     console.log(`[Server] Customer API: http://localhost:${PORT}/api/v1`);
     console.log(`[Server] Liveness check: http://localhost:${PORT}/api/health`);
     console.log(`[Server] Readiness check: http://localhost:${PORT}/api/ready`);
   });
+
+  const expiryInterval = setInterval(() => {
+    void runReservationExpiryCheck();
+  }, 5 * 60 * 1000);
+  if (typeof expiryInterval.unref === 'function') {
+    expiryInterval.unref();
+  }
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Server] Received ${signal}; shutting down gracefully...`);
+    if (reconnectTimer) {
+      clearInterval(reconnectTimer);
+      reconnectTimer = null;
+    }
+    clearInterval(expiryInterval);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('[Server] Forced shutdown after timeout.');
+      process.exit(1);
+    }, 10000);
+    if (typeof forceExitTimer.unref === 'function') {
+      forceExitTimer.unref();
+    }
+
+    httpServer.close(() => {
+      void mongoose
+        .disconnect()
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(forceExitTimer);
+          process.exit(0);
+        });
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 const isRunningTestsOrScript =

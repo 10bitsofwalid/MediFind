@@ -6,15 +6,34 @@
     <link rel="alternate icon" href="/favicon.svg?v=2" />
     <meta name="theme-color" content="#176B87" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="MediFind helps patients find verified nearby pharmacies with reported medicine availability, freshness timestamps, and turn-by-turn directions."
+    />
     <title>MediFind - Healthcare Discovery & Pharmacy Platform</title>
     <script>
       // Fallback diagnostics to prevent silent blank screens if unexpected errors occur
       window.addEventListener('error', function (e) {
-        if (!document.getElementById('root') || document.getElementById('root').childNodes.length === 0) {
+        var root = document.getElementById('root');
+        if (!root || root.childNodes.length === 0) {
           var el = document.getElementById('app-diagnostic-error') || document.createElement('div');
           el.id = 'app-diagnostic-error';
-          el.style = 'padding: 24px; color: #b4232f; background: #fdf2f2; border: 1px solid #b4232f; margin: 20px; border-radius: 8px; font-family: sans-serif;';
-          el.innerHTML = '<h3>Application Error:</h3><p>' + (e.message || e.error) + '</p><button onclick="window.location.reload()" style="padding: 8px 16px; background: #176b87; color: white; border: none; border-radius: 6px; cursor: pointer;">Reload Page</button>';
+          el.style.cssText = 'padding: 24px; color: #b4232f; background: #fdf2f2; border: 1px solid #b4232f; margin: 20px; border-radius: 8px; font-family: sans-serif;';
+          el.textContent = '';
+
+          var heading = document.createElement('h3');
+          heading.textContent = 'Unable to load MediFind';
+          var message = document.createElement('p');
+          message.textContent = (e && e.message) ? String(e.message) : 'An unexpected startup error occurred.';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Reload Page';
+          btn.style.cssText = 'padding: 8px 16px; background: #176b87; color: white; border: none; border-radius: 6px; cursor: pointer;';
+          btn.addEventListener('click', function () { window.location.reload(); });
+
+          el.appendChild(heading);
+          el.appendChild(message);
+          el.appendChild(btn);
           document.body.prepend(el);
         }
       });
