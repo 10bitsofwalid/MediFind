@@ -8,6 +8,7 @@ import { SearchFilterBar, type FilterState } from './components/SearchFilterBar'
 import { LocationRequestBanner } from './components/LocationRequestBanner';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { StockAlertModal } from './components/StockAlertModal';
+import { PharmacyComparePanel } from './components/PharmacyComparePanel';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { medicineService, type MedicineCatalogueDetails } from '../../services/medicineService';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -53,6 +54,24 @@ export const SearchResults: React.FC = () => {
   const [reportingPharmacy, setReportingPharmacy] = useState<NearbyPharmacyResult | null>(null);
   const [alertTargetMedicine, setAlertTargetMedicine] = useState<string | null>(null);
   const [activeRoutingTarget, setActiveRoutingTarget] = useState<NearbyPharmacyResult | null>(null);
+  const [comparedIds, setComparedIds] = useState<string[]>([]);
+
+  const handleToggleCompare = (pharmacy: NearbyPharmacyResult) => {
+    setComparedIds((prev) => {
+      if (prev.includes(pharmacy.id)) {
+        return prev.filter((id) => id !== pharmacy.id);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), pharmacy.id];
+      }
+      return [...prev, pharmacy.id];
+    });
+  };
+
+  const comparedPharmacies = useMemo(
+    () => results.filter((r) => comparedIds.includes(r.id)),
+    [results, comparedIds]
+  );
 
   // Synchronize view mode with URL search param
   const viewMode: ViewMode = viewParam === 'map' ? 'map' : 'list';
@@ -442,6 +461,14 @@ export const SearchResults: React.FC = () => {
             </div>
           )}
 
+          {/* Pharmacy Comparison Panel */}
+          <PharmacyComparePanel
+            pharmacies={comparedPharmacies}
+            onRemove={(id) => setComparedIds((prev) => prev.filter((item) => item !== id))}
+            onClear={() => setComparedIds([])}
+            onSelectPharmacy={handleSelectPharmacy}
+          />
+
           {/* Content: either List or Map — same filteredAndSortedResults feed */}
           {viewMode === 'list' ? (
             <SearchResultsList
@@ -463,6 +490,8 @@ export const SearchResults: React.FC = () => {
               onSelectAlternative={handleSelectAlternative}
               onReportDiscrepancy={(pharmacy) => setReportingPharmacy(pharmacy)}
               onSubscribeAlert={(query) => setAlertTargetMedicine(query)}
+              comparedIds={comparedIds}
+              onToggleCompare={handleToggleCompare}
             />
           ) : (
             <Suspense
