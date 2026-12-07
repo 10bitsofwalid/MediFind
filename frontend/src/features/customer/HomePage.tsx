@@ -7,6 +7,7 @@ import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles, Clock, Trash2 } from 'lucide-react';
 import { customerAccountService, type SearchHistoryItem } from './services/customerAccountService';
 import { useAuth } from '../../app/useAuth';
+import { CUSTOMER_COPY, getSavedLocale, saveLocale, type SupportedLocale } from './utils/i18n';
 import type { NearbyPharmacyResult } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -98,6 +99,8 @@ export const HomePage: React.FC = () => {
   const { user } = useAuth();
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
   const [recentSearches, setRecentSearches] = useState<SearchHistoryItem[]>([]);
+  const [locale, setLocale] = useState<SupportedLocale>(() => getSavedLocale());
+  const copy = CUSTOMER_COPY[locale];
 
   useEffect(() => {
     document.title = 'MediFind - Find Medicine Availability Near You';
@@ -150,9 +153,24 @@ export const HomePage: React.FC = () => {
             gap: '10px',
           }}
         >
-          <div className="customer-kicker-pill">
-            <MapPin size={13} aria-hidden="true" />
-            <span>Medicine Availability Near You</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <div className="customer-kicker-pill">
+              <MapPin size={13} aria-hidden="true" />
+              <span>{copy.badge}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next: SupportedLocale = locale === 'en' ? 'bn' : 'en';
+                setLocale(next);
+                saveLocale(next);
+              }}
+              className="btn-secondary"
+              style={{ fontSize: '12px', padding: '4px 10px', borderRadius: '999px', fontWeight: 600 }}
+              aria-label="Switch language between English and Bangla"
+            >
+              {locale === 'en' ? 'বাংলা' : 'English'}
+            </button>
           </div>
 
           <h1
@@ -165,9 +183,9 @@ export const HomePage: React.FC = () => {
               margin: 0,
             }}
           >
-            Find the medicine.
+            {copy.heroLine1}
             <br />
-            Find a nearby pharmacy.
+            {copy.heroLine2}
           </h1>
 
           <p
@@ -179,7 +197,7 @@ export const HomePage: React.FC = () => {
               lineHeight: 1.55,
             }}
           >
-            Search by brand or generic name, check pharmacy-reported availability and freshness timestamps, then compare distance and opening hours.
+            {copy.heroDesc}
           </p>
         </header>
 
