@@ -446,7 +446,8 @@ export async function adminSetApplicationStatus(
   applicationId: string,
   status: VerificationStatus,
   decisionReason?: string,
-  nextStep?: string
+  nextStep?: string,
+  reviewedBy?: string | null
 ): Promise<IPharmacyApplication> {
   assertDatabaseAvailable();
   const app = await findApplicationById(applicationId);
@@ -463,6 +464,9 @@ export async function adminSetApplicationStatus(
     app.nextStep = nextStep;
   }
   app.reviewedAt = new Date();
+  if (reviewedBy !== undefined) {
+    (app as any).reviewedBy = reviewedBy || null;
+  }
 
   if (isConnected()) {
     await app.save();
@@ -474,17 +478,54 @@ export async function adminSetApplicationStatus(
 }
 
 /**
- * Reads all pharmacy applications for administrator review.
+ * Reads all pharmacy applications for administrator review, with optional filtering and pagination.
  */
-export async function findAllApplications(): Promise<any[]> {
+export async function findAllApplications(filters?: {
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<any[]> {
   assertDatabaseAvailable();
+  let items: any[];
+
   if (isConnected()) {
-    return await PharmacyApplication.find().sort({ submittedAt: -1 }).lean();
+    const query: Record<string, unknown> = {};
+    if (filters?.status && filters.status !== 'all') {
+      query.status = filters.status.trim().toLowerCase();
+    }
+    items = await PharmacyApplication.find(query).sort({ submittedAt: -1 }).lean();
+  } else {
+    assertDatabaseAvailable();
+    items = Array.from(inMemoryApplications.values()).sort(
+      (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+    );
+    if (filters?.status && filters.status !== 'all') {
+      const targetStatus = filters.status.trim().toLowerCase();
+      items = items.filter((item) => String(item.status || '').toLowerCase() === targetStatus);
+    }
   }
-  assertDatabaseAvailable();
-  return Array.from(inMemoryApplications.values()).sort(
-    (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
-  );
+
+  if (filters?.search) {
+    const q = filters.search.trim().toLowerCase();
+    items = items.filter((item) => {
+      const data = item.data || {};
+      return (
+        String(data.name || '').toLowerCase().includes(q) ||
+        String(data.ownerName || '').toLowerCase().includes(q) ||
+        String(data.licenseNo || '').toLowerCase().includes(q) ||
+        String(data.area || '').toLowerCase().includes(q) ||
+        String(data.city || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  if (filters?.page && filters?.limit) {
+    const start = (Math.max(1, filters.page) - 1) * filters.limit;
+    return items.slice(start, start + filters.limit);
+  }
+
+  return items;
 }
 
 /**
