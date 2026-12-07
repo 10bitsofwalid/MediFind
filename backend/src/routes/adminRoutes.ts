@@ -14,6 +14,9 @@ import {
   createAdminMedicineHandler,
   updateAdminMedicineHandler,
   toggleAdminMedicineActiveHandler,
+  listAdminReportsHandler,
+  resolveAdminReportHandler,
+  listAdminAuditLogsHandler,
 } from '../controllers/adminController';
 
 const adminRouter = Router();
@@ -39,7 +42,18 @@ adminRouter.post('/medicines/:id/deactivate', toggleAdminMedicineActiveHandler(f
 adminRouter.patch('/medicines/:id/deactivate', toggleAdminMedicineActiveHandler(false));
 
 // Settings / Quality Thresholds
+adminRouter.get('/settings', getQualityThresholdsHandler);
+adminRouter.patch('/settings', updateQualityThresholdsHandler);
 adminRouter.get('/settings/quality-thresholds', getQualityThresholdsHandler);
 adminRouter.patch('/settings/quality-thresholds', updateQualityThresholdsHandler);
+
+// Availability Reports Moderation
+adminRouter.get('/reports', listAdminReportsHandler);
+adminRouter.post('/reports/:id/resolve', resolveAdminReportHandler);
+adminRouter.patch('/reports/:id/resolve', resolveAdminReportHandler);
+
+// Append-only Audit Log
+adminRouter.get('/audit', listAdminAuditLogsHandler);
+adminRouter.get('/audit-logs', listAdminAuditLogsHandler);
 
 export default adminRouter;

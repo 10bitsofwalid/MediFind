@@ -18,6 +18,10 @@ export interface IDiscrepancyReport extends Document {
   reportedStatus?: 'out' | 'low' | 'available';
   notes?: string;
   status: 'pending_review' | 'acknowledged' | 'resolved';
+  resolutionOutcome?: string;
+  resolutionReason?: string;
+  resolvedBy?: string | null;
+  resolvedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,11 +48,17 @@ const DiscrepancyReportSchema = new Schema<IDiscrepancyReport>(
       enum: ['pending_review', 'acknowledged', 'resolved'],
       default: 'pending_review',
     },
+    resolutionOutcome: { type: String, trim: true, maxlength: 500 },
+    resolutionReason: { type: String, trim: true, maxlength: 500 },
+    resolvedBy: { type: String, trim: true, default: null },
+    resolvedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
 
 DiscrepancyReportSchema.index({ customerId: 1, createdAt: -1 });
+DiscrepancyReportSchema.index({ status: 1, createdAt: -1 });
+DiscrepancyReportSchema.index({ pharmacyId: 1, status: 1 });
 
 export const DiscrepancyReport: Model<IDiscrepancyReport> =
   mongoose.models.DiscrepancyReport ||

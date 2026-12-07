@@ -326,3 +326,135 @@ paths:
       responses:
         '200':
           description: Medicine soft-deactivated
+
+  /admin/reports:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: List customer availability discrepancy reports
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending_review, acknowledged, resolved, all]
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Paginated discrepancy reports preserving original evidence
+
+  /admin/reports/{id}/resolve:
+    patch:
+      tags: [Admin Trust & Settings]
+      summary: Resolve or acknowledge an availability report without erasing evidence
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, reason]
+              properties:
+                status:
+                  type: string
+                  enum: [acknowledged, resolved]
+                  default: resolved
+                outcome:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Report decision recorded and audited
+        '422':
+          description: Validation error
+
+  /admin/audit:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: Retrieve append-only audit log entries (also available at /admin/audit-logs)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: actor
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Paginated append-only audit log entries
+
+  /admin/settings:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: Retrieve platform trust & operational settings (also at /admin/settings/quality-thresholds)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current platform settings
+    patch:
+      tags: [Admin Trust & Settings]
+      summary: Update platform settings (stale period, report threshold, alert radius, hold duration)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                staleThresholdHours:
+                  type: number
+                  minimum: 1
+                  maximum: 168
+                unverifiedReportThreshold:
+                  type: number
+                  minimum: 1
+                  maximum: 50
+                alertRadiusKm:
+                  type: number
+                  minimum: 1
+                  maximum: 50
+                reservationHoldHours:
+                  type: number
+                  minimum: 1
+                  maximum: 24
+      responses:
+        '200':
+          description: Settings updated and audited
+        '422':
+          description: Validation error

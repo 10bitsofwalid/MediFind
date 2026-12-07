@@ -12,14 +12,17 @@ import {
   seedPharmacy,
   syncPharmacyVerificationStatus,
 } from '../services/pharmacyService';
-import { recordAuditEvent } from '../services/auditService';
+import { recordAuditEvent, listAuditEvents } from '../services/auditService';
 import { medicineService } from '../services/medicineService';
+import { discrepancyReportService } from '../services/discrepancyReportService';
 import {
   parsePaginationParams,
   sanitizeQueryString,
   validatePharmacyStatusDecision,
   validateMedicineCreatePayload,
   validateMedicineUpdatePayload,
+  validateReportResolutionPayload,
+  validatePlatformSettingsPayload,
 } from '../validators/adminValidators';
 import { wrapEnvelope, formatApplicationResponse } from '../utils/responseEnvelope';
 import type { VerificationStatus } from '../types/pharmacy';
@@ -160,7 +163,21 @@ export async function updateQualityThresholdsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const updated = await setQualityThresholds(req.body, req.user?.userId);
+    const validated = validatePlatformSettingsPayload(req.body);
+    const { actor, actorId, actorRole } = getActorInfo(req);
+    const updated = await setQualityThresholds(validated, actor);
+
+    await recordAuditEvent({
+      actor,
+      actorId,
+      actorRole,
+      action: 'UPDATE_THRESHOLDS',
+      actionLabel: 'Updated platform thresholds',
+      target: 'Platform Thresholds',
+      targetType: 'setting',
+      outcome: `Stale: ${updated.staleThresholdHours}h, Reports: ${updated.unverifiedReportThreshold}, Radius: ${updated.alertRadiusKm}km, Hold: ${updated.reservationHoldHours}h`,
+    });
+
     res.status(200).json(wrapEnvelope(updated));
   } catch (err) {
     next(err);
@@ -418,5 +435,109 @@ export function toggleAdminMedicineActiveHandler(
       next(err);
     }
   };
+}
+
+/**
+ * Handles GET /admin/reports
+ */
+export async function listAdminReportsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const status = sanitizeQueryString(req.query.status, 32);
+    const issueType = sanitizeQueryString(req.query.issueType, 40);
+    const pharmacyId = sanitizeQueryString(req.query.pharmacyId, 64);
+    const search = sanitizeQueryString(req.query.search, 100);
+    const { page, limit } = parsePaginationParams(req.query as Record<string, unknown>, 50);
+
+    const result = await discrepancyReportService.listAdminReports({
+      status,
+      issueType,
+      pharmacyId,
+      search,
+      page,
+      limit,
+    });
+
+    res.status(200).json({
+      data: result.items,
+      pagination: result.pagination,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles POST/PATCH /admin/reports/:id/resolve
+ */
+export async function resolveAdminReportHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const rawId = req.params.id;
+    const reportId = Array.isArray(rawId) ? rawId[0] : rawId;
+    const validated = validateReportResolutionPayload(req.body);
+    const { actor, actorId, actorRole } = getActorInfo(req);
+
+    const updated = await discrepancyReportService.resolveAdminReport(String(reportId), {
+      ...validated,
+      resolvedBy: actor,
+    });
+
+    await recordAuditEvent({
+      actor,
+      actorId,
+      actorRole,
+      action: validated.status === 'resolved' ? 'RESOLVE_REPORT' : 'ACKNOWLEDGE_REPORT',
+      actionLabel: `${validated.status === 'resolved' ? 'Resolved' : 'Reviewed'} availability report`,
+      target: `${updated.pharmacyName} · ${updated.medicineName}`,
+      targetId: updated.id,
+      targetType: 'report',
+      reason: validated.reason,
+      outcome: validated.outcome,
+    });
+
+    res.status(200).json(wrapEnvelope(updated));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles GET /admin/audit and GET /admin/audit-logs
+ */
+export async function listAdminAuditLogsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const action = sanitizeQueryString(req.query.action, 64);
+    const actor = sanitizeQueryString(req.query.actor, 100);
+    const targetType = sanitizeQueryString(req.query.targetType, 32);
+    const search = sanitizeQueryString(req.query.search, 100);
+    const { page, limit } = parsePaginationParams(req.query as Record<string, unknown>, 50);
+
+    const result = await listAuditEvents({
+      action,
+      actor,
+      targetType,
+      search,
+      page,
+      limit,
+    });
+
+    res.status(200).json({
+      data: result.items,
+      pagination: result.pagination,
+    });
+  } catch (err) {
+    next(err);
+  }
 }
 
