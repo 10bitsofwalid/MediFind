@@ -251,9 +251,35 @@ export const medicineCatalogueService = {
     }
 
     const queryWords = query.split(/\s+/).filter(Boolean);
-    return CATALOGUE_SEED.filter((item) => {
-      const target = `${item.name} ${item.genericName} ${item.strength}`.toLowerCase();
+    const exactMatches = CATALOGUE_SEED.filter((item) => {
+      const target = `${item.name} ${item.genericName} ${item.strength} ${item.form} ${item.manufacturer || ''}`.toLowerCase();
       return queryWords.every((word) => target.includes(word));
+    });
+    if (exactMatches.length > 0) {
+      return exactMatches;
+    }
+
+    // Typo-tolerant subsequence/edit fallback for misspelled queries (e.g. "paracetmol")
+    const isCloseMatch = (word: string, target: string): boolean => {
+      if (word.length < 4) return target.includes(word);
+      const tokens = target.split(/[^a-z0-9]+/).filter(Boolean);
+      return tokens.some((tok) => {
+        if (tok.startsWith(word.slice(0, 3))) {
+          let i = 0;
+          let j = 0;
+          while (i < word.length && j < tok.length) {
+            if (word[i] === tok[j]) i++;
+            j++;
+          }
+          return i >= word.length - 1;
+        }
+        return false;
+      });
+    };
+
+    return CATALOGUE_SEED.filter((item) => {
+      const target = `${item.name} ${item.genericName} ${item.strength} ${item.form}`.toLowerCase();
+      return queryWords.every((word) => isCloseMatch(word, target));
     });
   },
 };
