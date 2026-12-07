@@ -239,13 +239,21 @@ export const SearchResults: React.FC = () => {
 
   const handleSelectPharmacy = (pharmacyId: string) => {
     setSelectedPharmacyId(pharmacyId);
+    const matchedPharmacy =
+      filteredAndSortedResults.find((p) => p.pharmacyId === pharmacyId) ||
+      results.find((p) => p.pharmacyId === pharmacyId);
     const params = new URLSearchParams();
-    params.set('pharmacyId', pharmacyId);
     if (queryParam) params.set('q', queryParam);
+    if (currentMedicine?.id) params.set('medicineId', currentMedicine.id);
     if (effectiveAreaLabel) params.set('area', effectiveAreaLabel);
     params.set('lat', String(searchOrigin.lat));
     params.set('lng', String(searchOrigin.lng));
-    navigate(`/medicine/${currentMedicine?.id || 'med-paracetamol-500'}?${params.toString()}`);
+    navigate(`/reserve/${encodeURIComponent(pharmacyId)}?${params.toString()}`, {
+      state: {
+        pharmacy: matchedPharmacy,
+        medicine: currentMedicine,
+      },
+    });
   };
 
   const handleMapSelectPharmacy = (pharmacyId: string) => {

@@ -632,7 +632,7 @@ export const medicineService = {
     if (!isMockApiEnabled()) {
       try {
         const response = await api.get('/medicines', {
-          params: { q: trimmed || undefined, limit: 100 },
+          params: { q: trimmed || undefined, limit: 200 },
         });
         const rawList = response.data?.data ?? response.data;
         if (!Array.isArray(rawList)) return [];

@@ -2,7 +2,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { reservationService, type ReservationRecord } from '../services/reservationService';
 import { useAuth } from '../../../app/useAuth';
-import { Lock, CheckCircle2, Clock, MapPin, X, AlertTriangle, Loader, ShieldCheck } from 'lucide-react';
+import { Lock, CheckCircle2, Clock, MapPin, X, AlertTriangle, Loader, ShieldCheck, Download } from 'lucide-react';
+import { downloadReservationReceipt } from '../utils/receiptUtils';
 import type { NearbyPharmacyResult } from '../types';
 
 interface ReservationModalProps {
@@ -192,21 +193,40 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
               <span>Hold valid for 2 hours. Present code at the counter.</span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCloseAndReset}
-              className="btn-primary"
-              style={{
-                marginTop: '10px',
-                padding: '8px 24px',
-                borderRadius: 'var(--radius-md)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Close
-            </button>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '10px' }}>
+              <button
+                type="button"
+                onClick={() => downloadReservationReceipt(createdRecord)}
+                className="btn-primary"
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 'var(--radius-md)',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>Download Receipt</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseAndReset}
+                className="btn-secondary"
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 'var(--radius-md)',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

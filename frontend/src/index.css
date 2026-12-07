@@ -301,6 +301,25 @@ a:focus-visible {
     box-shadow: none !important;
     border: 1px solid #cccccc !important;
   }
+  body:has(.reservation-receipt-printable) * {
+    visibility: hidden !important;
+  }
+  body:has(.reservation-receipt-printable) .reservation-receipt-printable,
+  body:has(.reservation-receipt-printable) .reservation-receipt-printable * {
+    visibility: visible !important;
+  }
+  body:has(.reservation-receipt-printable) .reservation-receipt-printable {
+    position: fixed !important;
+    top: 24px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: 460px !important;
+    max-width: 92vw !important;
+    padding: 20px !important;
+    background: #ffffff !important;
+    border: 1px solid #d5e2ea !important;
+    border-radius: 14px !important;
+  }
 }
 
 /* Reduced motion support */
