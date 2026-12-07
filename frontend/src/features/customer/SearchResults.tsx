@@ -306,6 +306,7 @@ export const SearchResults: React.FC = () => {
           error={geo.error}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 
@@ -317,6 +318,7 @@ export const SearchResults: React.FC = () => {
           error={null}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 
@@ -328,6 +330,7 @@ export const SearchResults: React.FC = () => {
           error={geo.error}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 

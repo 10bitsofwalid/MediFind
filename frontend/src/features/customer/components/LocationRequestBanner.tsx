@@ -8,7 +8,10 @@ interface LocationRequestBannerProps {
   error: string | null;
   onRequestLocation: () => void;
   onDismiss: () => void;
+  onSelectArea?: (area: string) => void;
 }
+
+const DHAKA_AREA_PILLS = ['Dhanmondi', 'Gulshan', 'Banani', 'Uttara', 'Mirpur', 'Motijheel'];
 
 export const LocationRequestBanner: React.FC<LocationRequestBannerProps> = ({
   isLoading,
@@ -16,6 +19,7 @@ export const LocationRequestBanner: React.FC<LocationRequestBannerProps> = ({
   error,
   onRequestLocation,
   onDismiss,
+  onSelectArea,
 }) => {
   // If permission was explicitly denied — show manual fallback prompt only
   if (permissionDenied) {
@@ -44,8 +48,23 @@ export const LocationRequestBanner: React.FC<LocationRequestBannerProps> = ({
         <div>
           <strong style={{ color: 'var(--color-text-primary)' }}>Location access denied</strong>
           <p style={{ margin: '3px 0 0', color: 'var(--color-text-secondary)' }}>
-            Please type your area name above (e.g. Dhanmondi, Dhaka) to find nearby pharmacies.
+            Please type your area name above (e.g. Dhanmondi, Dhaka) or select a Dhaka area below:
           </p>
+          {onSelectArea && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+              {DHAKA_AREA_PILLS.map((ward) => (
+                <button
+                  key={ward}
+                  type="button"
+                  onClick={() => onSelectArea(`${ward}, Dhaka`)}
+                  className="customer-quick-chip"
+                  style={{ fontSize: '12px', padding: '4px 10px' }}
+                >
+                  {ward}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <button
           type="button"
