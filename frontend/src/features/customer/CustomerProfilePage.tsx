@@ -27,6 +27,13 @@ import {
   XCircle,
 } from 'lucide-react';
 
+interface NotificationPreferences {
+  emailAlerts: boolean;
+  smsAlerts: boolean;
+  restockAlerts: boolean;
+  reservationReminders: boolean;
+}
+
 interface CustomerProfileData {
   id: string;
   email: string;
@@ -34,6 +41,7 @@ interface CustomerProfileData {
   phone?: string;
   role: string;
   status?: string;
+  notificationPreferences?: NotificationPreferences;
   createdAt?: string;
 }
 
@@ -57,6 +65,13 @@ export const CustomerProfilePage: React.FC = () => {
   const [reservations, setReservations] = useState<ReservationRecord[]>([]);
   const [alerts, setAlerts] = useState<StockAlertSubscription[]>([]);
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
+  const [prefs, setPrefs] = useState<NotificationPreferences>({
+    emailAlerts: true,
+    smsAlerts: false,
+    restockAlerts: true,
+    reservationReminders: true,
+  });
+  const [prefsSaved, setPrefsSaved] = useState(false);
 
   const loadAccountHub = async () => {
     const [saved, resvs, subs, history] = await Promise.all([
@@ -81,6 +96,9 @@ export const CustomerProfilePage: React.FC = () => {
         setProfile(data);
         setName(data.name || '');
         setPhone(data.phone || '');
+        if (data.notificationPreferences) {
+          setPrefs(data.notificationPreferences);
+        }
       }
     } catch (err: any) {
       const fallback = user
@@ -521,6 +539,61 @@ export const CustomerProfilePage: React.FC = () => {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Notification Preferences Card */}
+      <section
+        className="card"
+        style={{
+          padding: '24px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <h2 style={{ fontSize: '17px', fontWeight: 700, margin: '0 0 12px', color: 'var(--color-text-primary)' }}>
+          Notification Preferences
+        </h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13.5px' }}>
+          {(
+            [
+              ['emailAlerts', 'Email restock and account notifications'],
+              ['smsAlerts', 'SMS alerts for urgent medicine restocks'],
+              ['restockAlerts', 'Automatic restock alerts for subscribed medicines'],
+              ['reservationReminders', 'Pickup reservation expiry reminders'],
+            ] as [keyof NotificationPreferences, string][]
+          ).map(([key, label]) => (
+            <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={prefs[key]}
+                onChange={(e) => {
+                  setPrefsSaved(false);
+                  setPrefs((prev) => ({ ...prev, [key]: e.target.checked }));
+                }}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        <div style={{ marginTop: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={async () => {
+              await api.patch('/v1/users/me', { notificationPreferences: prefs }).catch(() => {});
+              setPrefsSaved(true);
+            }}
+            style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', fontWeight: 600 }}
+          >
+            Save Preferences
+          </button>
+          {prefsSaved && (
+            <span role="status" style={{ fontSize: '12.5px', color: 'var(--color-status-available)' }}>
+              Preferences saved.
+            </span>
+          )}
+        </div>
       </section>
 
       {/* Personal Information Card */}

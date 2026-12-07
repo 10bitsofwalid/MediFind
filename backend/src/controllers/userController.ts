@@ -45,6 +45,12 @@ export const getProfile = async (req: AuthRequest, res: Response, next: NextFunc
         phone: user.phone,
         role: user.role,
         status: user.status,
+        notificationPreferences: user.notificationPreferences || {
+          emailAlerts: true,
+          smsAlerts: false,
+          restockAlerts: true,
+          reservationReminders: true,
+        },
         createdAt: user.createdAt,
       },
     });
@@ -63,7 +69,7 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       });
       return;
     }
-    const { name, phone, role, status } = req.body;
+    const { name, phone, role, status, notificationPreferences } = req.body;
 
     // Security invariant: never allow role escalation or status changes via profile update
     if (role !== undefined || status !== undefined) {
@@ -77,7 +83,7 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       return;
     }
 
-    const updateFields: Record<string, string> = {};
+    const updateFields: Record<string, any> = {};
     if (typeof name === 'string' && name.trim()) {
       if (name.trim().length < 2) {
         res.status(400).json({
@@ -90,6 +96,14 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
     }
     if (typeof phone === 'string') {
       updateFields.phone = phone.trim();
+    }
+    if (notificationPreferences && typeof notificationPreferences === 'object') {
+      updateFields.notificationPreferences = {
+        emailAlerts: Boolean(notificationPreferences.emailAlerts),
+        smsAlerts: Boolean(notificationPreferences.smsAlerts),
+        restockAlerts: Boolean(notificationPreferences.restockAlerts),
+        reservationReminders: Boolean(notificationPreferences.reservationReminders),
+      };
     }
 
     const updatedUser = useInMemoryUserFallback()
@@ -115,6 +129,7 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
         name: updatedUser.name,
         phone: updatedUser.phone,
         role: updatedUser.role,
+        notificationPreferences: updatedUser.notificationPreferences,
       },
     });
   } catch (err) {
