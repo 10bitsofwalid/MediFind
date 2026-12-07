@@ -1,5 +1,6 @@
 // frontend/src/features/customer/services/reportService.ts
 // Service for customer reporting of incorrect pharmacy availability or medicine discrepancies
+import { api } from '../../../services/api';
 
 export interface AvailabilityReportPayload {
   pharmacyId: string;
@@ -20,9 +21,17 @@ export interface AvailabilityReportRecord extends AvailabilityReportPayload {
 
 const STORAGE_KEY = 'medifind_availability_reports';
 
+function hasAuthToken(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'));
+  } catch {
+    return false;
+  }
+}
+
 export const reportService = {
   /**
-   * Submit an incorrect availability report (saved to local storage and submitted to API if available)
+   * Submit an incorrect availability report (submits to /api/v1/reports when authenticated, with local fallback)
    */
   async submitReport(payload: AvailabilityReportPayload): Promise<AvailabilityReportRecord> {
     if (!payload.pharmacyId) {
@@ -33,6 +42,20 @@ export const reportService = {
     }
     if (!payload.issueType) {
       throw new Error('Please select the type of discrepancy observed.');
+    }
+
+    if (hasAuthToken()) {
+      try {
+        const res = await api.post('/v1/reports', payload);
+        if (res.data?.data) {
+          return res.data.data as AvailabilityReportRecord;
+        }
+      } catch (err: any) {
+        const serverMsg = err?.response?.data?.error?.message;
+        if (err?.response && serverMsg) {
+          throw new Error(serverMsg);
+        }
+      }
     }
 
     const newRecord: AvailabilityReportRecord = {
@@ -51,6 +74,20 @@ export const reportService = {
     }
 
     return newRecord;
+  },
+
+  async getMyReports(): Promise<AvailabilityReportRecord[]> {
+    if (hasAuthToken()) {
+      try {
+        const res = await api.get('/v1/reports/me');
+        if (Array.isArray(res.data?.data)) {
+          return res.data.data;
+        }
+      } catch {
+        // Fallback
+      }
+    }
+    return this.getStoredReports();
   },
 
   /**
