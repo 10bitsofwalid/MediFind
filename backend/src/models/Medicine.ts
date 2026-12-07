@@ -115,6 +115,12 @@ export const MedicineSchema = new Schema<IMedicine>(
 // Compound text index for fuzzy/token deterministic matching (customer search)
 MedicineSchema.index({ brandName: 'text', genericName: 'text', name: 'text', strength: 'text' });
 MedicineSchema.index({ active: 1, form: 1 }, { name: 'idx_medicine_active_form' });
+MedicineSchema.index({ active: 1, brandName: 1 }, { name: 'idx_medicine_active_brand' });
+MedicineSchema.index(
+  { genericName: 1, active: 1, brandName: 1 },
+  { name: 'idx_medicine_generic_active_brand' }
+);
+MedicineSchema.index({ id: 1 }, { sparse: true, name: 'idx_medicine_slug_id' });
 
 export const Medicine: Model<IMedicine> =
   mongoose.models.Medicine || mongoose.model<IMedicine>('Medicine', MedicineSchema);

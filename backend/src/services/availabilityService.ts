@@ -16,6 +16,7 @@ import type { Medicine as MedicineType } from '../types/stock';
 import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { buildSyntheticDisplayMetadata } from '../utils/responseEnvelope';
+import { execQuery } from '../utils/queryHelpers';
 
 function isConnected(): boolean {
   return isDatabaseConnected();
@@ -78,7 +79,13 @@ export class AvailabilityService {
       throw err;
     }
 
-    const medicine = await Medicine.findOne({ _id: params.medicineId, active: true });
+    const medicine = await execQuery<any>(
+      Medicine.findOne({ _id: params.medicineId, active: true }),
+      {
+        select: 'brandName name genericName strength dosageForm form prescriptionRequired active',
+        lean: true,
+      }
+    );
 
     if (!medicine) {
       const err = new Error('Medicine not found or inactive in catalogue.');
@@ -107,14 +114,21 @@ export class AvailabilityService {
 
     const searchRadiusKm = params.radiusKm || ENV.DEFAULT_SEARCH_RADIUS_KM;
 
-    const verifiedPharmacies = await Pharmacy.find({
-      verificationStatus: 'Verified',
-      location: {
-        $geoWithin: {
-          $centerSphere: [[originLng, originLat], searchRadiusKm / 6371],
+    const verifiedPharmacies = await execQuery<any[]>(
+      Pharmacy.find({
+        verificationStatus: 'Verified',
+        location: {
+          $geoWithin: {
+            $centerSphere: [[originLng, originLat], searchRadiusKm / 6371],
+          },
         },
-      },
-    });
+      }),
+      {
+        select:
+          'name address area phone location latitude longitude openingHours verificationStatus status updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
 
     if (verifiedPharmacies.length === 0) {
       return {
@@ -125,10 +139,17 @@ export class AvailabilityService {
     }
 
     const pharmacyIds = verifiedPharmacies.map((p) => p._id);
-    const stockRecords = await Stock.find({
-      medicineId: medicine._id,
-      pharmacyId: { $in: pharmacyIds },
-    });
+    const stockRecords = await execQuery<IStock[]>(
+      Stock.find({
+        medicineId: medicine._id,
+        pharmacyId: { $in: pharmacyIds },
+      }),
+      {
+        select:
+          'pharmacyId medicineId stockStatus status quantity price updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
 
     const stockMap = new Map<string, IStock>();
     stockRecords.forEach((s) => { stockMap.set(s.pharmacyId.toString(), s); });
@@ -211,10 +232,17 @@ export class AvailabilityService {
       throw err;
     }
 
-    const pharmacy = await Pharmacy.findOne({
-      _id: pharmacyId,
-      $or: [{ verificationStatus: 'Verified' }, { status: 'verified' }],
-    });
+    const pharmacy = await execQuery<any>(
+      Pharmacy.findOne({
+        _id: pharmacyId,
+        $or: [{ verificationStatus: 'Verified' }, { status: 'verified' }],
+      }),
+      {
+        select:
+          'name address area phone location latitude longitude openingHours verificationStatus status updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
 
     if (!pharmacy) {
       const err = new Error('Verified pharmacy not found.');
@@ -222,14 +250,28 @@ export class AvailabilityService {
       throw err;
     }
 
-    const medicine = await Medicine.findOne({ _id: medicineId, active: true });
+    const [medicine, stock] = await Promise.all([
+      execQuery<any>(
+        Medicine.findOne({ _id: medicineId, active: true }),
+        {
+          select: 'brandName name genericName strength dosageForm form active isSynthetic isDemoData',
+          lean: true,
+        }
+      ),
+      execQuery<any>(
+        Stock.findOne({ pharmacyId: pharmacy._id, medicineId }),
+        {
+          select:
+            'stockStatus status quantity price updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+          lean: true,
+        }
+      ),
+    ]);
     if (!medicine) {
       const err = new Error('Medicine not found in active catalogue.');
       (err as any).status = 404;
       throw err;
     }
-
-    const stock = await Stock.findOne({ pharmacyId: pharmacy._id, medicineId: medicine._id });
     const now = new Date();
     const staleThresholdMs = ENV.STALE_HOURS_THRESHOLD * 60 * 60 * 1000;
     const updatedAt = stock?.updatedAt || pharmacy.updatedAt;
@@ -360,28 +402,79 @@ export async function searchNearbyAvailability(
     return { medicine: null, results: [] };
   }
 
-  const allPharmacies = isConnected()
-    ? await Pharmacy.find({ $or: [{ status: 'verified' }, { verificationStatus: 'Verified' }] }).lean()
-    : getAllInMemoryPharmacies().filter(
-        (p: any) => p.status === 'verified' || p.verificationStatus === 'Verified'
-      );
+  const customerLat = typeof params.lat === 'number' && Number.isFinite(params.lat) ? params.lat : undefined;
+  const customerLng = typeof params.lng === 'number' && Number.isFinite(params.lng) ? params.lng : undefined;
+  const radiusKm = typeof params.radiusKm === 'number' && params.radiusKm > 0 ? params.radiusKm : 15;
+
+  let allPharmacies: any[] = [];
+  if (isConnected()) {
+    const pharmacyFilter: Record<string, unknown> = {
+      $or: [{ status: 'verified' }, { verificationStatus: 'Verified' }],
+    };
+    if (customerLat !== undefined && customerLng !== undefined) {
+      pharmacyFilter.location = {
+        $geoWithin: {
+          $centerSphere: [[customerLng, customerLat], radiusKm / 6371],
+        },
+      };
+    }
+    allPharmacies = await execQuery<any[]>(
+      Pharmacy.find(pharmacyFilter),
+      {
+        select:
+          'name address formattedAddress area phone location latitude longitude openingHours status verificationStatus updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
+  } else {
+    allPharmacies = getAllInMemoryPharmacies().filter(
+      (p: any) => p.status === 'verified' || p.verificationStatus === 'Verified'
+    );
+  }
 
   const pharmacyMap = new Map<string, any>();
+  const pharmacyIdCandidates: Array<string | Types.ObjectId> = [];
   for (const p of allPharmacies as any[]) {
-    pharmacyMap.set(String(p._id || p.id), p);
+    const idStr = String(p._id || p.id);
+    pharmacyMap.set(idStr, p);
+    pharmacyIdCandidates.push(idStr);
+    if (Types.ObjectId.isValid(idStr)) {
+      pharmacyIdCandidates.push(new Types.ObjectId(idStr));
+    }
   }
 
   let allStocks: any[] = [];
   if (isConnected()) {
-    const stockQuery: Record<string, unknown> = {};
-    if (medicine) {
-      const medId = medicine.id || (medicine as any)._id;
-      stockQuery.$or = [
-        { medicineId: medId },
-        ...(Types.ObjectId.isValid(String(medId)) ? [{ medicineId: new Types.ObjectId(String(medId)) }] : []),
-      ];
+    if (pharmacyIdCandidates.length === 0) {
+      allStocks = [];
+    } else {
+      const stockQuery: Record<string, unknown> = {
+        pharmacyId: { $in: pharmacyIdCandidates },
+      };
+      if (medicine) {
+        const medId = medicine.id || (medicine as any)._id;
+        stockQuery.$or = [
+          { medicineId: String(medId) },
+          ...(Types.ObjectId.isValid(String(medId)) ? [{ medicineId: new Types.ObjectId(String(medId)) }] : []),
+        ];
+      }
+      if (params.availability && params.availability !== 'all') {
+        stockQuery.$and = [
+          ...(Array.isArray(stockQuery.$and) ? (stockQuery.$and as any[]) : []),
+          {
+            $or: [{ status: params.availability }, { stockStatus: params.availability }],
+          },
+        ];
+      }
+      allStocks = await execQuery<any[]>(
+        Stock.find(stockQuery),
+        {
+          select:
+            'stockId pharmacyId medicineId status stockStatus quantity price updatedAt medicineName genericName strength form isSynthetic isDemoData demoSeedBatchId seedVersion',
+          lean: true,
+        }
+      );
     }
-    allStocks = await Stock.find(stockQuery).lean();
   } else {
     allStocks = getAllInMemoryStocks();
     if (medicine) {
@@ -390,9 +483,46 @@ export async function searchNearbyAvailability(
     }
   }
 
-  const customerLat = typeof params.lat === 'number' && Number.isFinite(params.lat) ? params.lat : undefined;
-  const customerLng = typeof params.lng === 'number' && Number.isFinite(params.lng) ? params.lng : undefined;
-  const radiusKm = typeof params.radiusKm === 'number' && params.radiusKm > 0 ? params.radiusKm : 15;
+  // Batch-load referenced medicines when no single medicine was resolved upfront (eliminates N+1 queries)
+  const medicineCache = new Map<string, MedicineType>();
+  if (medicine) {
+    medicineCache.set(String(medicine.id || (medicine as any)._id), medicine);
+  } else if (isConnected() && allStocks.length > 0) {
+    const missingMedIds = Array.from(
+      new Set(allStocks.map((s) => String(s.medicineId)).filter(Boolean))
+    );
+    const objectIds = missingMedIds
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+    const foundMeds = await execQuery<any[]>(
+      Medicine.find({
+        $or: [
+          { id: { $in: missingMedIds } },
+          ...(objectIds.length > 0 ? [{ _id: { $in: objectIds } }] : []),
+        ],
+      }),
+      {
+        select: 'id name brandName genericName strength form dosageForm manufacturer prescriptionRequired active',
+        lean: true,
+      }
+    );
+    for (const m of foundMeds) {
+      const key = String(m.id || m._id);
+      const mapped: MedicineType = {
+        id: key,
+        name: m.name || m.brandName,
+        genericName: m.genericName,
+        form: m.form || m.dosageForm || '',
+        strength: m.strength,
+        manufacturer: m.manufacturer,
+        prescriptionRequired: Boolean(m.prescriptionRequired),
+        active: m.active !== false,
+      };
+      medicineCache.set(key, mapped);
+      if (m._id) medicineCache.set(String(m._id), mapped);
+    }
+  }
+
   const now = new Date();
 
   const results: NearbyPharmacyResult[] = [];
@@ -418,9 +548,11 @@ export async function searchNearbyAvailability(
     const { isOpen, hoursText } = getPharmacyOpenState(pharmacy.openingHours || '', now);
     if (params.openNow && !isOpen) continue;
 
-    let med = medicine;
-    if (!med || String(med.id || (med as any)._id) !== String(stock.medicineId)) {
-      med = await findMedicineById(String(stock.medicineId));
+    const stockMedKey = String(stock.medicineId);
+    let med: MedicineType | null = medicineCache.get(stockMedKey) ?? null;
+    if (!med && !isConnected()) {
+      med = await findMedicineById(stockMedKey);
+      if (med) medicineCache.set(stockMedKey, med);
     }
 
     const updatedAtIso =
@@ -489,7 +621,13 @@ export async function searchNearbyAvailability(
 export async function getPharmacyPublicAvailability(pharmacyId: string): Promise<any[]> {
   assertDatabaseAvailable();
   const stocks = isConnected()
-    ? await Stock.find({ pharmacyId }).lean()
+    ? await execQuery<any[]>(
+        Stock.find({ pharmacyId }),
+        {
+          select: 'medicineId status stockStatus quantity updatedAt isSynthetic isDemoData demoSeedBatchId seedVersion',
+          lean: true,
+        }
+      )
     : getAllInMemoryStocks().filter((s: any) => String(s.pharmacyId) === pharmacyId);
 
   return stocks.map((s: any) => ({

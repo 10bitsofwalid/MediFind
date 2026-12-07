@@ -4,6 +4,7 @@ import { Stock } from '../models/Stock';
 import { Pharmacy } from '../models/Pharmacy';
 import { Medicine } from '../models/Medicine';
 import { assertDatabaseAvailable } from '../config/database';
+import { execQuery } from '../utils/queryHelpers';
 
 export interface CreateReservationDTO {
   customerId: string;
@@ -80,10 +81,13 @@ export class ReservationService {
 
   async getCustomerReservations(customerId: string): Promise<IReservation[]> {
     assertDatabaseAvailable();
-    return Reservation.find({ customerId })
-      .populate('pharmacyId', 'name address phone')
-      .populate('medicineId', 'brandName genericName strength')
-      .sort({ createdAt: -1 });
+    return execQuery<IReservation[]>(
+      Reservation.find({ customerId })
+        .populate('pharmacyId', 'name address phone')
+        .populate('medicineId', 'brandName genericName strength')
+        .sort({ createdAt: -1 }),
+      { lean: true }
+    );
   }
 
   async cancelReservation(customerId: string, reservationId: string, reason?: string): Promise<IReservation> {

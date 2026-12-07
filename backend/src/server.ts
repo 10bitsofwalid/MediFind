@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import {
+  hasMongoUriPlaceholder,
   isFailClosedEnvironment,
   sanitizeConnectionError,
   validateEnvironment,
@@ -64,6 +65,7 @@ export { validateEnvironment };
 
 const envConfig = validateEnvironment();
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 const PORT = envConfig.port;
 const MONGODB_URI = envConfig.mongoUri;
@@ -324,24 +326,31 @@ async function startServer() {
     }
   };
 
-  try {
-    await connectAndVerifyDatabase(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
-    console.log(
-      `[Database] Connected to MongoDB database "${envConfig.databaseName}" (env: ${envConfig.nodeEnv}).`
+  if (hasMongoUriPlaceholder(MONGODB_URI)) {
+    console.warn(
+      '[Database] MONGODB_URI still contains an unreplaced credential placeholder (<db_password>). Update backend/.env with your database password to connect.'
     );
-  } catch (err: unknown) {
-    const safeMsg = sanitizeConnectionError(err);
-    if (envConfig.isFailClosed) {
-      console.error(
-        `[Database] MongoDB unavailable for ${envConfig.nodeEnv} database "${envConfig.databaseName}": ${safeMsg}`
+    console.warn('[Database] Server running with synthetic fixtures in development fallback mode.');
+  } else {
+    try {
+      await connectAndVerifyDatabase(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+      console.log(
+        `[Database] Connected to MongoDB database "${envConfig.databaseName}" (env: ${envConfig.nodeEnv}).`
       );
-      console.error(
-        '[Database] Synthetic fallback is disabled. Readiness will return 503 until database connectivity and index checks succeed.'
-      );
-      scheduleStagingReconnect();
-    } else {
-      console.warn(`[Database] MongoDB offline: ${safeMsg}`);
-      console.warn('[Database] Server running with synthetic fixtures in development fallback mode.');
+    } catch (err: unknown) {
+      const safeMsg = sanitizeConnectionError(err);
+      if (envConfig.isFailClosed) {
+        console.error(
+          `[Database] MongoDB unavailable for ${envConfig.nodeEnv} database "${envConfig.databaseName}": ${safeMsg}`
+        );
+        console.error(
+          '[Database] Synthetic fallback is disabled. Readiness will return 503 until database connectivity and index checks succeed.'
+        );
+        scheduleStagingReconnect();
+      } else {
+        console.warn(`[Database] MongoDB offline: ${safeMsg}`);
+        console.warn('[Database] Server running with synthetic fixtures in development fallback mode.');
+      }
     }
   }
 
@@ -351,6 +360,9 @@ async function startServer() {
     console.log(`[Server] Liveness check: http://localhost:${PORT}/api/health`);
     console.log(`[Server] Readiness check: http://localhost:${PORT}/api/ready`);
   });
+  // Align keep-alive timeouts above standard 60s reverse-proxy / load-balancer idle timeouts
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
 
   const expiryInterval = setInterval(() => {
     void runReservationExpiryCheck();

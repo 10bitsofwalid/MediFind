@@ -43,6 +43,7 @@ import type {
 } from '../types/stock';
 import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
+import { escapeRegex } from '../utils/queryHelpers';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -486,14 +487,34 @@ export async function searchCatalogue(
   if (isConnected()) {
     const filter: Record<string, unknown> = { active: true };
     if (formClean && formClean !== 'all') {
-      filter.form = new RegExp(`^${formClean}$`, 'i');
+      filter.form = new RegExp(`^${escapeRegex(formClean)}$`, 'i');
     }
-    const docs = await MedicineModel.find(filter).lean();
+    if (queryTokens.length > 0) {
+      filter.$and = queryTokens.map((token) => {
+        const escaped = escapeRegex(token);
+        return {
+          $or: [
+            { name: { $regex: escaped, $options: 'i' } },
+            { brandName: { $regex: escaped, $options: 'i' } },
+            { genericName: { $regex: escaped, $options: 'i' } },
+            { strength: { $regex: escaped, $options: 'i' } },
+            { manufacturer: { $regex: escaped, $options: 'i' } },
+          ],
+        };
+      });
+    }
+    const docs = await MedicineModel.find(filter)
+      .select(
+        'id name brandName genericName form dosageForm strength manufacturer description prescriptionRequired active isSynthetic isDemoData demoSeedBatchId seedVersion'
+      )
+      .sort({ name: 1, brandName: 1 })
+      .limit(safeLimit)
+      .lean();
     pool = docs.map((d: any) => ({
       id: String(d.id || d._id),
-      name: d.name,
+      name: d.name || d.brandName || '',
       genericName: d.genericName,
-      form: d.form,
+      form: d.form || d.dosageForm || '',
       strength: d.strength,
       manufacturer: d.manufacturer,
       description: d.description,
@@ -504,6 +525,8 @@ export async function searchCatalogue(
       demoSeedBatchId: d.demoSeedBatchId ?? null,
       seedVersion: d.seedVersion ?? null,
     }));
+    pool.sort((a, b) => a.name.localeCompare(b.name));
+    return pool;
   } else {
     // Combine in-memory medicines and synthetic fixtures, deduplicating by ID
     const map = new Map<string, Medicine>();
@@ -544,10 +567,11 @@ export async function searchCatalogue(
  */
 export async function getOwnerInventory(
   ownerId: string,
-  filters: { q?: string; status?: string; freshness?: string; sort?: string; attention?: string } = {}
+  filters: { q?: string; status?: string; freshness?: string; sort?: string; attention?: string } = {},
+  preloadedPharmacy?: any
 ): Promise<StockInventoryRecord[]> {
   assertDatabaseAvailable();
-  const pharmacy = await findPharmacyByOwner(ownerId);
+  const pharmacy = preloadedPharmacy ?? (await findPharmacyByOwner(ownerId));
   if (!pharmacy) {
     throw new ApplicationError(
       'No authorized pharmacy record found for this account.',
@@ -565,7 +589,11 @@ export async function getOwnerInventory(
         { pharmacyId },
         ...(Types.ObjectId.isValid(pharmacyId) ? [{ pharmacyId: new Types.ObjectId(pharmacyId) }] : []),
       ],
-    }).lean();
+    })
+      .select(
+        'stockId pharmacyId medicineId status stockStatus quantity price notes updatedAt updatedBy updatedByName medicineName genericName strength form manufacturer prescriptionRequired isSynthetic isDemoData demoSeedBatchId seedVersion'
+      )
+      .lean();
   } else {
     for (const s of inMemoryStocks.values()) {
       if (String(s.pharmacyId) === pharmacyId) {
@@ -591,20 +619,24 @@ export async function getOwnerInventory(
         .map((id) => new Types.ObjectId(id));
       const foundDocs = await MedicineModel.find({
         $or: [{ id: { $in: idsArray } }, { _id: { $in: objectIds } }],
-      }).lean();
+      })
+        .select('id name brandName genericName form dosageForm strength manufacturer description prescriptionRequired active')
+        .lean();
       for (const d of foundDocs as any[]) {
         const mId = String(d.id || d._id);
-        batchMedicines.set(mId, {
+        const mapped: Medicine = {
           id: mId,
-          name: d.name,
+          name: d.name || d.brandName,
           genericName: d.genericName,
-          form: d.form,
+          form: d.form || d.dosageForm,
           strength: d.strength,
           manufacturer: d.manufacturer,
           description: d.description,
           prescriptionRequired: Boolean(d.prescriptionRequired),
           active: d.active !== false,
-        });
+        };
+        batchMedicines.set(mId, mapped);
+        if (d._id) batchMedicines.set(String(d._id), mapped);
       }
     }
     for (const id of idsArray) {
@@ -632,7 +664,7 @@ export async function getOwnerInventory(
         active: true,
       };
     } else {
-      med = batchMedicines.get(medId) || (await findMedicineById(medId));
+      med = batchMedicines.get(medId) || null;
     }
 
     const formatted = formatStockRecord(item, med, false) as StockInventoryRecord;
@@ -728,7 +760,7 @@ export async function getOwnerSummary(ownerId: string): Promise<OwnerSummary> {
     );
   }
 
-  const items = await getOwnerInventory(ownerId);
+  const items = await getOwnerInventory(ownerId, {}, pharmacy);
 
   let availableCount = 0;
   let lowCount = 0;

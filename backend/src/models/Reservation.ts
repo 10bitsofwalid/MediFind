@@ -68,5 +68,18 @@ const ReservationSchema = new Schema<IReservation>(
   }
 );
 
+ReservationSchema.index(
+  { customerId: 1, status: 1, expiresAt: 1 },
+  { name: 'idx_reservation_customer_active_holds' }
+);
+ReservationSchema.index(
+  { customerId: 1, createdAt: -1 },
+  { name: 'idx_reservation_customer_created_desc' }
+);
+ReservationSchema.index(
+  { status: 1, expiresAt: 1 },
+  { name: 'idx_reservation_expiry_sweep' }
+);
+
 export const Reservation: Model<IReservation> =
   mongoose.models.Reservation || mongoose.model<IReservation>('Reservation', ReservationSchema);

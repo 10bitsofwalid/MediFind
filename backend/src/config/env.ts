@@ -90,15 +90,77 @@ export interface ValidatedEnvironmentConfig {
 }
 
 /**
- * Redacts MongoDB connection strings, embedded credentials, active JWT secrets, and bearer tokens from text.
+ * Extracts sensitive authority segments (credentials and non-local hostnames) from a MongoDB URI
+ * for defensive redaction if driver errors echo them outside the URI scheme.
+ */
+function extractSensitiveMongoTokens(uri: string | undefined): string[] {
+  const trimmed = (uri || '').trim();
+  if (!trimmed) return [];
+  const schemeMatch = trimmed.match(/^(mongodb(?:\+srv)?):\/\//i);
+  if (!schemeMatch) return [];
+
+  const withoutScheme = trimmed.slice(schemeMatch[0].length);
+  const pathStopIdx = withoutScheme.search(/[/?]/);
+  const authority = pathStopIdx >= 0 ? withoutScheme.slice(0, pathStopIdx) : withoutScheme;
+  if (!authority) return [];
+
+  const tokens: string[] = [];
+  const atIdx = authority.lastIndexOf('@');
+  const hostsSegment = atIdx >= 0 ? authority.slice(atIdx + 1) : authority;
+  if (atIdx >= 0) {
+    const creds = authority.slice(0, atIdx);
+    const colonIdx = creds.indexOf(':');
+    const user = colonIdx >= 0 ? creds.slice(0, colonIdx) : creds;
+    const pass = colonIdx >= 0 ? creds.slice(colonIdx + 1) : '';
+    for (const candidate of [user, pass]) {
+      if (candidate && candidate.length >= 4) {
+        tokens.push(candidate);
+        try {
+          const decoded = decodeURIComponent(candidate);
+          if (decoded && decoded.length >= 4 && decoded !== candidate) {
+            tokens.push(decoded);
+          }
+        } catch {
+          // ignore malformed percent encoding
+        }
+      }
+    }
+  }
+
+  for (const rawHost of hostsSegment.split(',')) {
+    const host = rawHost.trim().replace(/^\[|\]$/g, '').split(':')[0];
+    if (
+      host &&
+      host.length >= 4 &&
+      host !== '127.0.0.1' &&
+      host.toLowerCase() !== 'localhost' &&
+      host !== '::1'
+    ) {
+      tokens.push(host);
+    }
+  }
+
+  return tokens;
+}
+
+/**
+ * Redacts MongoDB connection strings, embedded credentials, non-local cluster hosts,
+ * active JWT secrets, and bearer tokens from text.
  */
 export function sanitizeConnectionError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   let sanitized = raw
     .replace(/mongodb(\+srv)?:\/\/[^\s'"]+/gi, '[REDACTED_MONGODB_URI]')
+    .replace(/_mongodb\._tcp\.[A-Za-z0-9.-]+/gi, '[REDACTED_MONGODB_HOST]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED_TOKEN]')
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[REDACTED_JWT]')
     .replace(/(password|pwd|pass|secret|token)\s*[:=]\s*[^\s,;'"&]+/gi, '$1=[REDACTED]');
+
+  for (const token of extractSensitiveMongoTokens(process.env.MONGODB_URI)) {
+    if (sanitized.includes(token)) {
+      sanitized = sanitized.split(token).join('[REDACTED_MONGODB_TOKEN]');
+    }
+  }
 
   const activeSecret = (process.env.JWT_SECRET || '').trim();
   if (activeSecret.length >= 8 && sanitized.includes(activeSecret)) {
@@ -108,6 +170,20 @@ export function sanitizeConnectionError(err: unknown): string {
     sanitized = sanitized.split(ephemeralDevJwtSecret).join('[REDACTED_SECRET]');
   }
   return sanitized;
+}
+
+/**
+ * Returns true if a MongoDB URI authority contains an unreplaced placeholder like <db_password>.
+ */
+export function hasMongoUriPlaceholder(uri: string | undefined): boolean {
+  const trimmed = (uri || '').trim();
+  if (!trimmed) return false;
+  const schemeMatch = trimmed.match(/^(mongodb(?:\+srv)?):\/\//i);
+  if (!schemeMatch) return false;
+  const withoutScheme = trimmed.slice(schemeMatch[0].length);
+  const pathStopIdx = withoutScheme.search(/[/?]/);
+  const authority = pathStopIdx >= 0 ? withoutScheme.slice(0, pathStopIdx) : withoutScheme;
+  return /<[^>]+>/.test(authority);
 }
 
 /**
@@ -296,6 +372,13 @@ export function assertStagingDatabaseIsolation(
     );
   }
 
+  if (hasMongoUriPlaceholder(trimmedUri)) {
+    throw new EnvironmentValidationError(
+      'PLACEHOLDER_MONGODB_URI',
+      '[Config Fatal] Staging MONGODB_URI contains an unreplaced credential placeholder. Set the real database password in your secret environment.'
+    );
+  }
+
   const info = parseMongoConnectionInfo(trimmedUri);
   if (!info) {
     throw new EnvironmentValidationError(
@@ -394,6 +477,13 @@ export function assertProductionDatabaseConfig(
     throw new EnvironmentValidationError(
       'MISSING_MONGODB_URI',
       '[Config Fatal] Explicit MONGODB_URI is required in production.'
+    );
+  }
+
+  if (hasMongoUriPlaceholder(trimmedUri)) {
+    throw new EnvironmentValidationError(
+      'PLACEHOLDER_MONGODB_URI',
+      '[Config Fatal] Production MONGODB_URI contains an unreplaced credential placeholder. Set the real database password in your secret environment.'
     );
   }
 

@@ -63,7 +63,11 @@ const AlertSubscriptionSchema = new Schema<IAlertSubscription>(
 // Compound index to prevent duplicate active alerts per user + medicine
 AlertSubscriptionSchema.index(
   { customerId: 1, medicineId: 1, active: 1 },
-  { unique: false }
+  { unique: false, name: 'idx_alert_customer_medicine_active' }
+);
+AlertSubscriptionSchema.index(
+  { medicineId: 1, active: 1 },
+  { name: 'idx_alert_medicine_active' }
 );
 
 export const AlertSubscription: Model<IAlertSubscription> =

@@ -5,8 +5,8 @@ import { verifyToken } from '../utils/jwt';
 import { AuthorizationError } from '../auth/ownership';
 import { isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
 import { isDatabaseConnected } from '../config/database';
-import { User } from '../models/User';
 import { assertUserCanAuthenticate } from '../utils/accountSecurity';
+import { getAuthoritativeAuthUser } from '../utils/authCache';
 
 export interface AuthRequest extends Request {
   user?: any;
@@ -45,9 +45,7 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
 
     const userId = String(decoded?.userId || '').trim();
     if (userId && isDatabaseConnected() && Types.ObjectId.isValid(userId)) {
-      const dbUser = await User.findById(userId)
-        .select('status isSynthetic isDemoData demoSeedBatchId demoExpiresAt tokenVersion email role')
-        .lean();
+      const dbUser = await getAuthoritativeAuthUser(userId);
       if (dbUser) {
         try {
           assertUserCanAuthenticate(dbUser, nodeEnv);

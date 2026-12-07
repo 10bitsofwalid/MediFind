@@ -5,8 +5,8 @@ import { Types } from 'mongoose';
 import { AuthorizationError, AuthenticatedUserContext, assertPharmacyRole, assertAdminRole } from '../auth/ownership';
 import { getJwtSecret, isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
 import { isDatabaseConnected } from '../config/database';
-import { User } from '../models/User';
 import { assertUserCanAuthenticate } from '../utils/accountSecurity';
+import { getAuthoritativeAuthUser } from '../utils/authCache';
 
 declare global {
   namespace Express {
@@ -94,9 +94,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     let authoritativeName = payload.name;
 
     if (isDatabaseConnected() && Types.ObjectId.isValid(userIdStr)) {
-      const dbUser = await User.findById(userIdStr)
-        .select('status isSynthetic isDemoData demoSeedBatchId demoExpiresAt tokenVersion email name role')
-        .lean();
+      const dbUser = await getAuthoritativeAuthUser(userIdStr);
 
       if (dbUser) {
         assertUserCanAuthenticate(dbUser, nodeEnv);

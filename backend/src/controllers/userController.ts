@@ -3,6 +3,8 @@ import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { User } from '../models/User';
 import bcrypt from 'bcrypt';
+import { execQuery } from '../utils/queryHelpers';
+import { invalidateUserAuthCache } from '../utils/authCache';
 
 export const getProfile = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -15,7 +17,10 @@ export const getProfile = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    const user = await User.findById(userId).select('-passwordHash');
+    const user = await execQuery<any>(
+      User.findById(userId),
+      { select: '-passwordHash', lean: true }
+    );
     if (!user) {
       res.status(404).json({
         success: false,
@@ -142,6 +147,7 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
     const salt = await bcrypt.genSalt(10);
     user.passwordHash = await bcrypt.hash(newPassword, salt);
     await user.save();
+    if (userId) invalidateUserAuthCache(userId);
 
     res.status(200).json({
       success: true,

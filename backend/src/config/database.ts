@@ -208,18 +208,45 @@ export function registerDatabaseConnectionListeners(): void {
   });
 }
 
+export interface DatabaseConnectOptions {
+  serverSelectionTimeoutMS?: number;
+  maxPoolSize?: number;
+  minPoolSize?: number;
+}
+
 /**
- * Connects to MongoDB and runs startup verification checks (ping + index sync).
+ * Connects to MongoDB with production-tuned connection pooling, compression, and timeouts,
+ * then runs startup verification checks (ping + index sync).
  */
 export async function connectAndVerifyDatabase(
   mongoUri: string,
-  options: { serverSelectionTimeoutMS?: number } = {}
+  options: DatabaseConnectOptions = {}
 ): Promise<void> {
   registerDatabaseConnectionListeners();
   resetDatabaseReadiness();
 
+  const nodeEnv = normalizeNodeEnv(process.env.NODE_ENV);
+  const envMaxPool = Number.parseInt(process.env.MONGO_MAX_POOL_SIZE || '20', 10);
+  const maxPoolSize =
+    options.maxPoolSize ?? (Number.isFinite(envMaxPool) && envMaxPool > 0 ? envMaxPool : 20);
+  const envMinPool = Number.parseInt(
+    process.env.MONGO_MIN_POOL_SIZE || (nodeEnv === 'test' ? '0' : '2'),
+    10
+  );
+  const minPoolSize =
+    options.minPoolSize ??
+    (Number.isFinite(envMinPool) && envMinPool >= 0 ? Math.min(envMinPool, maxPoolSize) : 2);
+
   await mongoose.connect(mongoUri, {
     serverSelectionTimeoutMS: options.serverSelectionTimeoutMS ?? 10000,
+    connectTimeoutMS: 10000,
+    socketTimeoutMS: 45000,
+    maxPoolSize,
+    minPoolSize,
+    maxIdleTimeMS: 30000,
+    heartbeatFrequencyMS: 10000,
+    compressors: ['zlib'],
+    autoIndex: nodeEnv !== 'production',
   });
 
   await verifyDatabaseReadiness();

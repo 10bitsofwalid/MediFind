@@ -1,6 +1,7 @@
 // backend/src/services/medicineService.ts
 import { Medicine, IMedicine } from '../models/Medicine';
 import { assertDatabaseAvailable } from '../config/database';
+import { escapeRegex, execQuery } from '../utils/queryHelpers';
 
 export interface MedicineQueryFilters {
   query?: string;
@@ -18,12 +19,12 @@ export class MedicineCatalogueService {
     assertDatabaseAvailable();
     const filterObj: Record<string, any> = { active: true };
 
-    if (filters.strength) {
-      filterObj.strength = new RegExp(filters.strength.trim(), 'i');
+    if (filters.strength && filters.strength.trim()) {
+      filterObj.strength = new RegExp(escapeRegex(filters.strength.trim()), 'i');
     }
 
-    if (filters.dosageForm) {
-      filterObj.dosageForm = new RegExp(filters.dosageForm.trim(), 'i');
+    if (filters.dosageForm && filters.dosageForm.trim()) {
+      filterObj.dosageForm = new RegExp(escapeRegex(filters.dosageForm.trim()), 'i');
     }
 
     if (filters.query && filters.query.trim()) {
@@ -33,20 +34,26 @@ export class MedicineCatalogueService {
         .split(/\s+/)
         .filter((t) => t.length > 0);
 
-      // Deterministic multi-token matching: each token must match either brandName or genericName
-      const tokenConditions = tokens.map((token) => ({
-        $or: [
-          { brandName: { $regex: token, $options: 'i' } },
-          { genericName: { $regex: token, $options: 'i' } },
-          { strength: { $regex: token, $options: 'i' } },
-        ],
-      }));
+      // Deterministic multi-token matching: each token must match brandName, genericName, or strength
+      const tokenConditions = tokens.map((token) => {
+        const escaped = escapeRegex(token);
+        return {
+          $or: [
+            { brandName: { $regex: escaped, $options: 'i' } },
+            { genericName: { $regex: escaped, $options: 'i' } },
+            { strength: { $regex: escaped, $options: 'i' } },
+          ],
+        };
+      });
 
       filterObj.$and = tokenConditions;
     }
 
-    const limit = Math.min(filters.limit || 50, 100);
-    return Medicine.find(filterObj).limit(limit).sort({ brandName: 1 });
+    const limit = Math.min(Math.max(filters.limit || 50, 1), 100);
+    return execQuery<IMedicine[]>(
+      Medicine.find(filterObj).limit(limit).sort({ brandName: 1 }),
+      { lean: true }
+    );
   }
 
   /**
@@ -57,17 +64,23 @@ export class MedicineCatalogueService {
     sameGenericAlternatives: IMedicine[];
   } | null> {
     assertDatabaseAvailable();
-    const medicine = await Medicine.findOne({ _id: id, active: true });
+    const medicine = await execQuery<IMedicine | null>(
+      Medicine.findOne({ _id: id, active: true }),
+      { lean: true }
+    );
     if (!medicine) return null;
 
     // Retrieve other brands with identical genericName (informational only, not medical substitution advice)
-    const alternatives = await Medicine.find({
-      genericName: medicine.genericName,
-      _id: { $ne: medicine._id },
-      active: true,
-    })
-      .limit(6)
-      .sort({ brandName: 1 });
+    const alternatives = await execQuery<IMedicine[]>(
+      Medicine.find({
+        genericName: medicine.genericName,
+        _id: { $ne: medicine._id },
+        active: true,
+      })
+        .limit(6)
+        .sort({ brandName: 1 }),
+      { lean: true }
+    );
 
     return {
       medicine,

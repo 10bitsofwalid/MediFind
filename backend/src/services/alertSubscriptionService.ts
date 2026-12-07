@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { AlertSubscription, IAlertSubscription } from '../models/AlertSubscription';
 import { Medicine } from '../models/Medicine';
 import { assertDatabaseAvailable } from '../config/database';
+import { execQuery } from '../utils/queryHelpers';
 
 export interface CreateSubscriptionDTO {
   customerId: string;
@@ -56,7 +57,10 @@ export class AlertSubscriptionService {
 
   async getCustomerSubscriptions(customerId: string): Promise<IAlertSubscription[]> {
     assertDatabaseAvailable();
-    return AlertSubscription.find({ customerId, active: true }).sort({ createdAt: -1 });
+    return execQuery<IAlertSubscription[]>(
+      AlertSubscription.find({ customerId, active: true }).sort({ createdAt: -1 }),
+      { lean: true }
+    );
   }
 
   async cancelSubscription(customerId: string, subscriptionId: string): Promise<IAlertSubscription> {

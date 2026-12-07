@@ -15,6 +15,16 @@ export interface QualityThresholds {
 const inMemorySystemSettings = new Map<string, any>();
 
 let testStaleThresholdOverride: number | null = null;
+const SETTINGS_CACHE_TTL_MS = 30_000;
+let cachedDbQualityThresholds: { value: QualityThresholds; expiresAt: number } | null = null;
+
+function isSettingsCacheEnabled(): boolean {
+  return process.env.NODE_ENV !== 'test' && !process.env.JEST_WORKER_ID;
+}
+
+function invalidateSettingsCache(): void {
+  cachedDbQualityThresholds = null;
+}
 
 function isConnected(): boolean {
   return isDatabaseConnected();
@@ -62,6 +72,9 @@ export async function getStaleThresholdHours(): Promise<number> {
   assertDatabaseAvailable();
 
   if (isConnected()) {
+    if (isSettingsCacheEnabled() && cachedDbQualityThresholds && cachedDbQualityThresholds.expiresAt > Date.now()) {
+      return cachedDbQualityThresholds.value.staleThresholdHours;
+    }
     try {
       const doc = await SystemSetting.findOne({
         $or: [{ key: 'stale_threshold_hours' }, { key: 'quality_thresholds' }],
@@ -131,6 +144,7 @@ export async function setStaleThresholdHours(hours: number, updatedBy?: string):
   if (!isFailClosedEnvironment()) {
     inMemorySystemSettings.set('stale_threshold_hours', hours);
   }
+  invalidateSettingsCache();
   return hours;
 }
 
@@ -140,40 +154,78 @@ export async function setStaleThresholdHours(hours: number, updatedBy?: string):
  */
 export async function getQualityThresholds(): Promise<QualityThresholds> {
   assertDatabaseAvailable();
-  const staleThresholdHours = await getStaleThresholdHours();
 
+  let staleThresholdHours = getEffectiveStaleThreshold();
   let unverifiedReportThreshold = DEFAULT_UNVERIFIED_REPORT_THRESHOLD;
   const envReports = process.env.UNVERIFIED_REPORT_THRESHOLD;
   if (envReports && !Number.isNaN(Number(envReports)) && Number(envReports) > 0) {
     unverifiedReportThreshold = Number(envReports);
   }
 
-  if (isConnected()) {
+  if (testStaleThresholdOverride === null && isConnected()) {
+    if (isSettingsCacheEnabled() && cachedDbQualityThresholds && cachedDbQualityThresholds.expiresAt > Date.now()) {
+      return { ...cachedDbQualityThresholds.value };
+    }
     try {
-      const doc = await SystemSetting.findOne({
-        $or: [{ key: 'unverified_report_threshold' }, { key: 'quality_thresholds' }],
+      const docs = await SystemSetting.find({
+        key: { $in: ['stale_threshold_hours', 'unverified_report_threshold', 'quality_thresholds'] },
       }).lean();
 
-      if (doc) {
-        if (doc.key === 'unverified_report_threshold') {
+      for (const doc of docs) {
+        if (doc.key === 'stale_threshold_hours') {
+          const val = Number(doc.value);
+          if (Number.isFinite(val) && val > 0) staleThresholdHours = val;
+        } else if (doc.key === 'unverified_report_threshold') {
           const val = Number(doc.value);
           if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
         } else if (doc.key === 'quality_thresholds' && typeof doc.value === 'object' && doc.value !== null) {
-          const val = Number((doc.value as any).unverifiedReportThreshold);
-          if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
+          const staleVal = Number((doc.value as any).staleThresholdHours);
+          const repVal = Number((doc.value as any).unverifiedReportThreshold);
+          if (Number.isFinite(staleVal) && staleVal > 0) staleThresholdHours = staleVal;
+          if (Number.isFinite(repVal) && repVal > 0) unverifiedReportThreshold = repVal;
         }
       }
+
+      if (isSettingsCacheEnabled()) {
+        cachedDbQualityThresholds = {
+          value: { staleThresholdHours, unverifiedReportThreshold },
+          expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS,
+        };
+      }
+      return { staleThresholdHours, unverifiedReportThreshold };
     } catch (err) {
       if (isFailClosedEnvironment()) {
         throw err;
       }
       // fallback in development/test only
     }
+  } else if (isConnected()) {
+    staleThresholdHours = await getStaleThresholdHours();
   }
 
-  if (!isFailClosedEnvironment() && inMemorySystemSettings.has('unverified_report_threshold')) {
-    const val = Number(inMemorySystemSettings.get('unverified_report_threshold'));
-    if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
+  if (!isFailClosedEnvironment()) {
+    if (testStaleThresholdOverride === null) {
+      if (inMemorySystemSettings.has('stale_threshold_hours')) {
+        const val = Number(inMemorySystemSettings.get('stale_threshold_hours'));
+        if (Number.isFinite(val) && val > 0) staleThresholdHours = val;
+      } else if (inMemorySystemSettings.has('quality_thresholds')) {
+        const raw = inMemorySystemSettings.get('quality_thresholds');
+        if (raw && typeof raw === 'object') {
+          const val = Number(raw.staleThresholdHours);
+          if (Number.isFinite(val) && val > 0) staleThresholdHours = val;
+        }
+      }
+    }
+    if (inMemorySystemSettings.has('unverified_report_threshold')) {
+      const val = Number(inMemorySystemSettings.get('unverified_report_threshold'));
+      if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
+    } else if (inMemorySystemSettings.has('quality_thresholds')) {
+      const raw = inMemorySystemSettings.get('quality_thresholds');
+      if (raw && typeof raw === 'object') {
+        const val = Number(raw.unverifiedReportThreshold);
+        if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
+      }
+    }
   }
 
   return {
@@ -224,6 +276,7 @@ export async function setQualityThresholds(
     inMemorySystemSettings.set('stale_threshold_hours', next.staleThresholdHours);
     inMemorySystemSettings.set('unverified_report_threshold', next.unverifiedReportThreshold);
   }
+  invalidateSettingsCache();
 
   return next;
 }
@@ -234,4 +287,5 @@ export async function setQualityThresholds(
 export function resetSystemSettingsStore(): void {
   inMemorySystemSettings.clear();
   testStaleThresholdOverride = null;
+  invalidateSettingsCache();
 }

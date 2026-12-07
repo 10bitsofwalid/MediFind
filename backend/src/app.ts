@@ -28,6 +28,7 @@ import {
 } from './middleware/rateLimit';
 
 export const app: Application = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // Security and utility middleware
