@@ -5,6 +5,7 @@ import { medicineService, type MedicineCatalogueDetails } from '../../services/m
 import { AvailabilityStatus } from '../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../components/FreshnessBadge';
 import { SelectedPharmacyPanel } from './components/SelectedPharmacyPanel';
+import { PharmacyReviewsSection } from './components/PharmacyReviewsSection';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { ReservationModal } from './components/ReservationModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
@@ -550,6 +551,14 @@ export const MedicineDetailPage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Selected Pharmacy Reviews */}
+      {selectedPharmacy && (
+        <PharmacyReviewsSection
+          pharmacyId={selectedPharmacy.pharmacyId}
+          pharmacyName={selectedPharmacy.pharmacyName}
+        />
       )}
 
       {/* Stock disclaimer notice */}
