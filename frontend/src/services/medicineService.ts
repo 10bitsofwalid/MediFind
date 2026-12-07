@@ -9,9 +9,51 @@ import { isMockApiEnabled } from './pharmacyService';
 
 export interface MedicineCatalogueDetails extends MedicineSuggestion {
   manufacturer?: string;
+  category?: string;
   isCatalogueVerified: boolean;
   sameGenericAlternatives?: string[];
   description?: string;
+  usageInfo?: string;
+  storageInfo?: string;
+}
+
+export interface PublicPharmacyProfile {
+  id: string;
+  name: string;
+  phone?: string;
+  address: string;
+  formattedAddress: string;
+  area?: string;
+  city?: string;
+  latitude: number;
+  longitude: number;
+  openingHours: string;
+  structuredHours?: Record<string, { open?: string; close?: string; closed?: boolean }>;
+  isOpen: boolean;
+  openingHoursText: string;
+  status: 'verified' | 'pending';
+  isVerified: boolean;
+  licenseNo?: string;
+  issuingAuthority?: string;
+  licenseType?: string;
+  isDemoData?: boolean;
+}
+
+export interface PublicPharmacyInventoryItem {
+  medicineId: string;
+  medicineName: string;
+  genericName: string;
+  strength: string;
+  form: string;
+  stockStatus: StockStatus;
+  quantity?: number;
+  updatedAt: string;
+  isStale: boolean;
+}
+
+export interface PublicPharmacyProfileDetail {
+  pharmacy: PublicPharmacyProfile;
+  inventory: PublicPharmacyInventoryItem[];
 }
 
 // Core medicine catalogue
@@ -23,10 +65,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '500 mg + 65 mg',
     manufacturer: 'Beximco Pharmaceuticals Ltd.',
+    category: 'Analgesic & Antipyretic',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Ace Plus 500 mg', 'Fast Plus', 'Ge-Napa Extra'],
     description: 'Fast-acting analgesic and antipyretic for fever, headache, and body aches.',
+    usageInfo:
+      'Combines paracetamol with caffeine as an analgesic-antipyretic formulation commonly referenced for fever, tension headaches, and mild-to-moderate aches.',
+    storageInfo: 'Store in a cool, dry place below 25°C away from direct moisture.',
   },
   {
     id: 'med-paracetamol-500',
@@ -35,10 +81,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '500 mg',
     manufacturer: 'Square Pharmaceuticals Ltd.',
+    category: 'Analgesic & Antipyretic',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Napa 500 mg', 'Ace 500 mg', 'Panadol 500 mg', 'Fast 500 mg'],
     description: 'Standard oral pain reliever and fever reducer.',
+    usageInfo:
+      'Non-opioid analgesic and antipyretic widely listed for temporary relief of fever, headaches, muscle aches, and mild joint discomfort.',
+    storageInfo: 'Store at room temperature below 30°C in original blister packaging.',
   },
   {
     id: 'med-panadol-500',
@@ -47,10 +97,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '500 mg',
     manufacturer: 'GSK Consumer Healthcare',
+    category: 'Analgesic & Antipyretic',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Paracetamol 500 mg', 'Napa 500 mg', 'Ace 500 mg'],
     description: 'Microencapsulated paracetamol tablet formulation.',
+    usageInfo:
+      'Paracetamol-based analgesic and fever-reducing tablet formulated for rapid disintegration.',
+    storageInfo: 'Keep dry below 25°C and out of reach of children.',
   },
   {
     id: 'med-amoxicillin-500',
@@ -59,10 +113,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Capsule',
     strength: '500 mg',
     manufacturer: 'Beximco Pharma',
+    category: 'Penicillin Antibiotic (Rx)',
     isCatalogueVerified: true,
     prescriptionRequired: true,
     sameGenericAlternatives: ['Moxacil 500 mg', 'Tyclav 500 mg', 'Fimoxyl 500 mg'],
     description: 'Moderate-spectrum bactericidal penicillin class antibiotic.',
+    usageInfo:
+      'Beta-lactam antibacterial agent used strictly under a licensed physician’s prescription for susceptible bacterial infections.',
+    storageInfo: 'Store tightly closed in a dry place below 25°C.',
   },
   {
     id: 'med-cetirizine-10',
@@ -71,10 +129,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '10 mg',
     manufacturer: 'Incepta Pharmaceuticals Ltd.',
+    category: 'Antihistamine',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Alatrol 10 mg', 'Cetriz 10 mg', 'Atrizin 10 mg'],
     description: 'Non-sedating selective H1 receptor antihistamine for allergies.',
+    usageInfo:
+      'Second-generation oral antihistamine referenced for seasonal allergic rhinitis, sneezing, watery eyes, and itching.',
+    storageInfo: 'Keep in a cool, dry place protected from light.',
   },
   {
     id: 'med-seclo-20',
@@ -83,10 +145,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Capsule',
     strength: '20 mg',
     manufacturer: 'Square Pharmaceuticals Ltd.',
+    category: 'Proton Pump Inhibitor (PPI)',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Losectil 20 mg', 'Proceptin 20 mg', 'Omez 20 mg'],
     description: 'Proton pump inhibitor (PPI) reducing stomach acid production.',
+    usageInfo:
+      'Gastric acid secretion inhibitor commonly referenced for acid reflux, heartburn, and peptic ulcer management.',
+    storageInfo: 'Store below 25°C in a moisture-free container.',
   },
   {
     id: 'med-azithrocin-500',
@@ -95,10 +161,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '500 mg',
     manufacturer: 'Aristopharma Ltd.',
+    category: 'Macrolide Antibiotic (Rx)',
     isCatalogueVerified: true,
     prescriptionRequired: true,
     sameGenericAlternatives: ['Zimax 500 mg', 'Tridosil 500 mg'],
     description: 'Macrolide antibacterial agent.',
+    usageInfo:
+      'Prescription macrolide antibacterial listed for clinician-directed treatment of respiratory and soft-tissue infections.',
+    storageInfo: 'Store at controlled room temperature between 15°C and 30°C.',
   },
   {
     id: 'med-ibuprofen-200',
@@ -107,10 +177,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Tablet',
     strength: '200 mg',
     manufacturer: 'Renata Limited',
+    category: 'NSAID Anti-inflammatory',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['Flamyd 200 mg', 'Profen 200 mg'],
     description: 'NSAID for pain, inflammation, and stiffness relief.',
+    usageInfo:
+      'Nonsteroidal anti-inflammatory drug (NSAID) referenced for temporary relief of inflammation, mild musculoskeletal pain, and fever.',
+    storageInfo: 'Store at room temperature away from heat and humidity.',
   },
   {
     id: 'med-vitamin-d-1000',
@@ -119,10 +193,14 @@ const MASTER_MEDICINE_CATALOGUE: MedicineCatalogueDetails[] = [
     form: 'Capsule',
     strength: '1000 IU',
     manufacturer: 'Healthcare Pharmaceuticals Ltd.',
+    category: 'Vitamin & Supplement',
     isCatalogueVerified: true,
     prescriptionRequired: false,
     sameGenericAlternatives: ['D-Rise 1000 IU', 'Ostocal D'],
     description: 'Fat-soluble vitamin D3 supplement.',
+    usageInfo:
+      'Dietary cholecalciferol supplement supporting calcium absorption and general bone health.',
+    storageInfo: 'Store in a cool, dry place away from direct sunlight.',
   },
 ];
 
@@ -198,7 +276,10 @@ function normalizeBackendMedicine(raw: unknown): MedicineCatalogueDetails | null
   const strength = String(obj.strength || '').trim();
   const form = String(obj.form || obj.dosageForm || '').trim();
   const manufacturer = typeof obj.manufacturer === 'string' ? obj.manufacturer : undefined;
+  const category = typeof obj.category === 'string' ? obj.category : undefined;
   const description = typeof obj.description === 'string' ? obj.description : undefined;
+  const usageInfo = typeof obj.usageInfo === 'string' ? obj.usageInfo : description;
+  const storageInfo = typeof obj.storageInfo === 'string' ? obj.storageInfo : undefined;
   const rawAlts = Array.isArray(obj.sameGenericAlternatives) ? obj.sameGenericAlternatives : [];
   const sameGenericAlternatives = rawAlts
     .map((alt) => {
@@ -218,11 +299,78 @@ function normalizeBackendMedicine(raw: unknown): MedicineCatalogueDetails | null
     strength,
     form,
     manufacturer,
+    category,
     isCatalogueVerified: obj.active !== false,
     prescriptionRequired: Boolean(obj.prescriptionRequired),
     sameGenericAlternatives: sameGenericAlternatives.length > 0 ? sameGenericAlternatives : undefined,
     description,
+    usageInfo,
+    storageInfo,
   };
+}
+
+function getMockAllPharmacies(): PublicPharmacyProfile[] {
+  const list: PublicPharmacyProfile[] = BASELINE_PHARMACIES.map((p) => {
+    const isVerified = p.status === 'verified';
+    return {
+      id: p.id || p._id,
+      name: p.name,
+      phone: p.phone,
+      address: p.address,
+      formattedAddress: p.formattedAddress || p.address,
+      area: p.area || 'Dhanmondi',
+      city: p.city || 'Dhaka',
+      latitude: p.latitude || p.location?.coordinates[1] || 23.7461,
+      longitude: p.longitude || p.location?.coordinates[0] || 90.3742,
+      openingHours: p.openingHours,
+      isOpen: true,
+      openingHoursText: p.openingHours || 'Open until 10:00 PM',
+      status: isVerified ? 'verified' : 'pending',
+      isVerified,
+      licenseNo: isVerified ? p.licenseNo : undefined,
+      issuingAuthority: isVerified ? 'DGDA (Directorate General of Drug Administration)' : undefined,
+      licenseType: isVerified ? 'Retail Drug Licence' : undefined,
+      isDemoData: true,
+    };
+  });
+
+  try {
+    const storedAppRaw = localStorage.getItem('medifind_mock_pharmacy_application');
+    if (storedAppRaw) {
+      const parsedApp = JSON.parse(storedAppRaw);
+      if (parsedApp?.data?.name) {
+        const isVerified = parsedApp.status === 'verified';
+        if (parsedApp.status === 'verified' || parsedApp.status === 'pending') {
+          list.push({
+            id: parsedApp.pharmacyId || 'pharma-local-registered',
+            name: parsedApp.data.name,
+            phone: parsedApp.data.phone || '+8801711000099',
+            address: parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+            formattedAddress:
+              parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+            area: parsedApp.data.area || undefined,
+            city: parsedApp.data.city || 'Dhaka',
+            latitude: parsedApp.data.latitude || 23.748,
+            longitude: parsedApp.data.longitude || 90.376,
+            openingHours: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
+            structuredHours: parsedApp.data.structuredHours,
+            isOpen: true,
+            openingHoursText: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
+            status: isVerified ? 'verified' : 'pending',
+            isVerified,
+            licenseNo: isVerified ? parsedApp.data.licenseNo : undefined,
+            issuingAuthority: isVerified ? parsedApp.data.issuingAuthority || 'DGDA' : undefined,
+            licenseType: isVerified ? parsedApp.data.licenseType : undefined,
+            isDemoData: true,
+          });
+        }
+      }
+    }
+  } catch {
+    // Ignore localStorage parse errors
+  }
+
+  return list;
 }
 
 export const medicineService = {
@@ -295,11 +443,15 @@ export const medicineService = {
       return { medicine: null, results: [] };
     }
 
-    // Resolve coordinates from params or area fallback
-    const coords =
-      params.latitude && params.longitude
-        ? { lat: params.latitude, lng: params.longitude }
-        : resolveAreaCoordinates(params.area);
+    // Resolve coordinates from exact GPS params or area fallback
+    const hasExactCoords =
+      typeof params.latitude === 'number' &&
+      Number.isFinite(params.latitude) &&
+      typeof params.longitude === 'number' &&
+      Number.isFinite(params.longitude);
+    const coords = hasExactCoords
+      ? { lat: params.latitude as number, lng: params.longitude as number }
+      : resolveAreaCoordinates(params.area);
 
     const radius = params.radiusKm || 15;
 
@@ -469,6 +621,150 @@ export const medicineService = {
     results.sort((a, b) => a.distanceKm - b.distanceKm);
 
     return { medicine, results };
+  },
+
+  /**
+   * Lists curated medicines in the directory for the Medicine Information section.
+   */
+  async listAllMedicines(query?: string): Promise<MedicineCatalogueDetails[]> {
+    const trimmed = (query || '').trim();
+
+    if (!isMockApiEnabled()) {
+      try {
+        const response = await api.get('/medicines', {
+          params: { q: trimmed || undefined, limit: 100 },
+        });
+        const rawList = response.data?.data ?? response.data;
+        if (!Array.isArray(rawList)) return [];
+        return rawList
+          .map((item) => normalizeBackendMedicine(item))
+          .filter((item): item is MedicineCatalogueDetails => item !== null);
+      } catch (err: unknown) {
+        throw new Error('Could not retrieve medicine catalogue information.', { cause: err });
+      }
+    }
+
+    if (!trimmed) return [...MASTER_MEDICINE_CATALOGUE];
+    const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
+    return MASTER_MEDICINE_CATALOGUE.filter((m) => {
+      const target = `${m.name} ${m.genericName} ${m.strength} ${m.category || ''} ${m.manufacturer || ''}`.toLowerCase();
+      return words.every((w) => target.includes(w));
+    });
+  },
+
+  /**
+   * Lists pharmacies registered on the platform for the Registered Pharmacies directory.
+   */
+  async listRegisteredPharmacies(query?: string): Promise<PublicPharmacyProfile[]> {
+    const trimmed = (query || '').trim();
+
+    if (!isMockApiEnabled()) {
+      try {
+        const response = await api.get('/pharmacies', {
+          params: { q: trimmed || undefined },
+        });
+        const rawList = response.data?.data ?? response.data;
+        return Array.isArray(rawList) ? rawList : [];
+      } catch (err: unknown) {
+        throw new Error('Unable to load registered pharmacies directory.', { cause: err });
+      }
+    }
+
+    let list = getMockAllPharmacies();
+    if (trimmed) {
+      const q = trimmed.toLowerCase();
+      list = list.filter((p) =>
+        `${p.name} ${p.address} ${p.formattedAddress} ${p.area || ''} ${p.city || ''}`
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+
+    return list.sort((a, b) => {
+      if (a.isVerified !== b.isVerified) return a.isVerified ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  },
+
+  /**
+   * Loads a single registered pharmacy's public profile and its reported medicine inventory.
+   */
+  async getRegisteredPharmacyProfile(
+    pharmacyId: string
+  ): Promise<PublicPharmacyProfileDetail | null> {
+    const id = pharmacyId.trim();
+    if (!id) return null;
+
+    if (!isMockApiEnabled()) {
+      try {
+        const response = await api.get(`/pharmacies/${encodeURIComponent(id)}`);
+        const payload = response.data?.data ?? response.data;
+        if (payload?.pharmacy) {
+          return {
+            pharmacy: payload.pharmacy,
+            inventory: Array.isArray(payload.inventory) ? payload.inventory : [],
+          };
+        }
+        return null;
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
+          return null;
+        }
+        throw new Error('Unable to load pharmacy profile details.', { cause: err });
+      }
+    }
+
+    const pharmacy = getMockAllPharmacies().find((p) => p.id === id);
+    if (!pharmacy) return null;
+
+    const inventory: PublicPharmacyInventoryItem[] = [];
+    try {
+      const stockRaw = localStorage.getItem(`medifind_mock_stock_inventory_${id}`);
+      if (stockRaw) {
+        const parsed: StockInventoryRecord[] = JSON.parse(stockRaw);
+        for (const r of parsed) {
+          inventory.push({
+            medicineId: r.medicineId,
+            medicineName: r.medicineName,
+            genericName: r.genericName,
+            strength: r.strength,
+            form: r.form,
+            stockStatus: r.status,
+            quantity: r.quantity,
+            updatedAt: r.updatedAt,
+            isStale: !!r.isStale,
+          });
+        }
+      }
+    } catch {
+      // Fallback to seeded demo inventory below
+    }
+
+    if (inventory.length === 0) {
+      const baseTime = Date.now() - 18 * 60 * 1000;
+      const sampleMeds = MASTER_MEDICINE_CATALOGUE.slice(0, 5);
+      sampleMeds.forEach((m, idx) => {
+        const status: StockStatus =
+          !pharmacy.isVerified
+            ? 'unverified'
+            : idx % 3 === 1
+              ? 'low'
+              : 'available';
+        inventory.push({
+          medicineId: m.id,
+          medicineName: m.name,
+          genericName: m.genericName,
+          strength: m.strength,
+          form: m.form,
+          stockStatus: status,
+          quantity: status === 'available' ? 14 : status === 'low' ? 3 : 0,
+          updatedAt: new Date(baseTime - idx * 14 * 60 * 1000).toISOString(),
+          isStale: !pharmacy.isVerified,
+        });
+      });
+    }
+
+    return { pharmacy, inventory };
   },
 };
 

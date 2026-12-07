@@ -11,9 +11,21 @@ import { StockAlertModal } from './components/StockAlertModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { medicineService, type MedicineCatalogueDetails } from '../../services/medicineService';
 import { useGeolocation } from './hooks/useGeolocation';
+import {
+  forwardGeocodeArea,
+  hasKnownAreaMatch,
+  resolveAreaCoordinates,
+} from './utils/geoUtils';
 import { sanitizePhoneNumber } from './utils/routingUtils';
-import { ArrowLeft, MapPin, Map, List, X } from 'lucide-react';
+import { ArrowLeft, MapPin, Map, List, X, ArrowDown } from 'lucide-react';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
+
+const AVAILABILITY_RANK: Record<string, number> = {
+  available: 1,
+  low: 2,
+  out: 3,
+  unverified: 4,
+};
 
 const CustomerMapView = lazy(() =>
   import('./components/CustomerMapView').then((m) => ({ default: m.CustomerMapView }))
@@ -49,6 +61,10 @@ export const SearchResults: React.FC = () => {
   const [reportingPharmacy, setReportingPharmacy] = useState<NearbyPharmacyResult | null>(null);
   const [alertTargetMedicine, setAlertTargetMedicine] = useState<string | null>(null);
   const [activeRoutingTarget, setActiveRoutingTarget] = useState<NearbyPharmacyResult | null>(null);
+  const [geocodedArea, setGeocodedArea] = useState<{ area: string; lat: number; lng: number } | null>(
+    null
+  );
+  const resultsColRef = useRef<HTMLDivElement>(null);
 
   // Synchronize view mode with URL search param
   const viewMode: ViewMode = viewParam === 'map' ? 'map' : 'list';
@@ -83,6 +99,7 @@ export const SearchResults: React.FC = () => {
           area: searchArea,
           latitude: lat,
           longitude: lng,
+          radiusKm: 25,
         });
 
         if (seq !== fetchSeqRef.current) return;
@@ -103,19 +120,43 @@ export const SearchResults: React.FC = () => {
     []
   );
 
-  // Trigger fetch whenever route params or GPS coordinates change (single consolidated effect)
+  const hasGps = geo.latitude !== null && geo.longitude !== null;
+  const fetchAreaKey = hasGps ? '__GPS__' : areaParam;
+
+  // Forward-geocode custom area names not in the built-in Dhaka dictionary
   useEffect(() => {
-    const hasGps = Boolean(geo.latitude && geo.longitude);
-    const effectiveArea = hasGps ? 'Current Location (GPS)' : areaParam;
+    if (hasGps || hasKnownAreaMatch(areaParam)) {
+      return;
+    }
+    let active = true;
+    void forwardGeocodeArea(areaParam).then((coords) => {
+      if (active && coords) {
+        setGeocodedArea({ area: areaParam, lat: coords.lat, lng: coords.lng });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [areaParam, hasGps]);
+
+  // Exact search origin (GPS if active, otherwise resolved searched area coordinates)
+  const searchOrigin = useMemo<{ lat: number; lng: number }>(() => {
+    if (hasGps && geo.latitude !== null && geo.longitude !== null) {
+      return { lat: geo.latitude, lng: geo.longitude };
+    }
+    if (geocodedArea && geocodedArea.area === areaParam) {
+      return { lat: geocodedArea.lat, lng: geocodedArea.lng };
+    }
+    return resolveAreaCoordinates(areaParam);
+  }, [hasGps, geo.latitude, geo.longitude, geocodedArea, areaParam]);
+
+  // Trigger fetch whenever route params, search origin, or GPS coordinates change
+  useEffect(() => {
+    const effectiveArea = fetchAreaKey === '__GPS__' ? 'Current Location (GPS)' : fetchAreaKey;
     let isCancelled = false;
     const timer = setTimeout(() => {
       if (!isCancelled) {
-        void fetchResults(
-          queryParam,
-          effectiveArea,
-          geo.latitude ?? undefined,
-          geo.longitude ?? undefined
-        );
+        void fetchResults(queryParam, effectiveArea, searchOrigin.lat, searchOrigin.lng);
       }
     }, 0);
 
@@ -123,7 +164,7 @@ export const SearchResults: React.FC = () => {
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [queryParam, areaParam, geo.latitude, geo.longitude, fetchResults]);
+  }, [queryParam, fetchAreaKey, searchOrigin.lat, searchOrigin.lng, fetchResults]);
 
   // Client-side filtering & sorting
   const filteredAndSortedResults = useMemo(() => {
@@ -146,21 +187,46 @@ export const SearchResults: React.FC = () => {
 
     // Sorting
     if (filters.sortBy === 'distance') {
-      list.sort((a, b) => a.distanceKm - b.distanceKm);
+      list.sort(
+        (a, b) =>
+          a.distanceKm - b.distanceKm ||
+          (AVAILABILITY_RANK[a.stockStatus] || 5) - (AVAILABILITY_RANK[b.stockStatus] || 5)
+      );
     } else if (filters.sortBy === 'freshness') {
-      list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      list.sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime() ||
+          a.distanceKm - b.distanceKm
+      );
     } else if (filters.sortBy === 'availability') {
-      const rank: Record<string, number> = { available: 1, low: 2, out: 3, unverified: 4 };
-      list.sort((a, b) => (rank[a.stockStatus] || 5) - (rank[b.stockStatus] || 5));
+      list.sort(
+        (a, b) =>
+          (AVAILABILITY_RANK[a.stockStatus] || 5) - (AVAILABILITY_RANK[b.stockStatus] || 5) ||
+          a.distanceKm - b.distanceKm
+      );
     }
 
     return list;
   }, [results, filters]);
 
+  // Effective area label shown in breadcrumb & search bar
+  const effectiveAreaLabel = hasGps
+    ? geo.locationName || (geo.isResolvingName ? 'Detecting your location...' : 'Current Location (GPS)')
+    : areaParam;
+
   const handleSearchSubmit = ({ query: newQuery, area: newArea }: { query: string; area: string }) => {
+    const trimmedArea = newArea.trim();
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('q', newQuery);
-    if (newArea) nextParams.set('area', newArea);
+    if (hasGps && trimmedArea !== effectiveAreaLabel) {
+      geo.clearLocation();
+      nextParams.delete('geo');
+    }
+    if (trimmedArea) {
+      nextParams.set('area', trimmedArea);
+    } else {
+      nextParams.delete('area');
+    }
     setSearchParams(nextParams);
   };
 
@@ -168,11 +234,18 @@ export const SearchResults: React.FC = () => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('q', altQuery);
     setSearchParams(nextParams);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectPharmacy = (pharmacyId: string) => {
     setSelectedPharmacyId(pharmacyId);
-    navigate(`/medicine/${currentMedicine?.id || 'med-paracetamol-500'}?pharmacyId=${pharmacyId}`);
+    const params = new URLSearchParams();
+    params.set('pharmacyId', pharmacyId);
+    if (queryParam) params.set('q', queryParam);
+    if (effectiveAreaLabel) params.set('area', effectiveAreaLabel);
+    params.set('lat', String(searchOrigin.lat));
+    params.set('lng', String(searchOrigin.lng));
+    navigate(`/medicine/${currentMedicine?.id || 'med-paracetamol-500'}?${params.toString()}`);
   };
 
   const handleMapSelectPharmacy = (pharmacyId: string) => {
@@ -183,6 +256,9 @@ export const SearchResults: React.FC = () => {
     setSelectedPharmacyId(pharmacy.pharmacyId);
     setActiveRoutingTarget(pharmacy);
     setViewMode('map');
+    window.setTimeout(() => {
+      resultsColRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const handleCallPharmacy = (phone: string) => {
@@ -192,7 +268,18 @@ export const SearchResults: React.FC = () => {
   };
 
   const handleRequestLocation = () => {
-    geo.requestLocation();
+    geo.requestLocation(({ locationName }) => {
+      if (!locationName) return;
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('area', locationName);
+          next.set('geo', '1');
+          return next;
+        },
+        { replace: true }
+      );
+    });
   };
 
   const handleDismissBanner = () => {
@@ -200,13 +287,8 @@ export const SearchResults: React.FC = () => {
     geo.clearLocationError();
   };
 
-  // Show banner if: not dismissed, no GPS fix yet, and not currently loading GPS
-  const showLocationBanner =
-    !bannerDismissed && !geo.latitude && !geo.longitude && !geo.isLoading;
-
-  // Effective area label for breadcrumb
-  const effectiveAreaLabel =
-    geo.latitude && geo.longitude ? 'Current Location (GPS)' : areaParam;
+  // Show location banner if not dismissed and no GPS fix has been acquired yet
+  const showLocationBanner = !bannerDismissed && !hasGps;
 
   const hasActiveFilters =
     filters.distanceKm !== 15 ||
@@ -245,7 +327,7 @@ export const SearchResults: React.FC = () => {
       {/* Main Search Bar */}
       <CustomerSearchBar
         initialQuery={queryParam}
-        initialArea={areaParam}
+        initialArea={effectiveAreaLabel}
         onSearch={handleSearchSubmit}
         onSelectSuggestion={(item) => setCurrentMedicine(item)}
         isLoading={isLoading}
@@ -263,40 +345,7 @@ export const SearchResults: React.FC = () => {
         />
       )}
 
-      {/* Show banner again if GPS errored after user clicked "Use my location" */}
-      {!bannerDismissed && geo.isLoading && (
-        <LocationRequestBanner
-          isLoading={true}
-          permissionDenied={false}
-          error={null}
-          onRequestLocation={handleRequestLocation}
-          onDismiss={handleDismissBanner}
-        />
-      )}
-
-      {/* Show error/denied banner if GPS failed */}
-      {!bannerDismissed && (geo.error || geo.permissionDenied) && !geo.isLoading && (
-        <LocationRequestBanner
-          isLoading={false}
-          permissionDenied={geo.permissionDenied}
-          error={geo.error}
-          onRequestLocation={handleRequestLocation}
-          onDismiss={handleDismissBanner}
-        />
-      )}
-
-      {/* Medicine Catalogue Card */}
-      {currentMedicine && (
-        <MedicineCatalogueCard
-          medicine={currentMedicine}
-          onSelectAlternative={handleSelectAlternative}
-        />
-      )}
-
-      {/* Mandatory Patient Safety Notice */}
-      <DisclaimerBanner variant="inline" />
-
-      {/* Main Content Layout */}
+      {/* Main Content Layout: Available Pharmacies First */}
       <div className="search-results-layout">
         {/* Filters Sidebar */}
         <div className="search-sidebar-col">
@@ -309,7 +358,7 @@ export const SearchResults: React.FC = () => {
         </div>
 
         {/* Results: Map / List toggle + active filter chips + content */}
-        <div className="search-results-col">
+        <div ref={resultsColRef} className="search-results-col">
           {/* View Mode Header Bar */}
           <div
             style={{
@@ -347,12 +396,29 @@ export const SearchResults: React.FC = () => {
               </button>
             </div>
 
-            {!isLoading && (
-              <span className="pharmacy-pill-tag" style={{ borderRadius: 'var(--radius-full)', padding: '5px 11px' }}>
-                {filteredAndSortedResults.length}{' '}
-                {filteredAndSortedResults.length === 1 ? 'pharmacy' : 'pharmacies'} shown
-              </span>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {currentMedicine && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById('medicine-details-section')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 11px', fontSize: '12px' }}
+                >
+                  <span>Medicine details &amp; alternatives</span>
+                  <ArrowDown size={12} aria-hidden="true" />
+                </button>
+              )}
+              {!isLoading && (
+                <span className="pharmacy-pill-tag" style={{ borderRadius: 'var(--radius-full)', padding: '5px 11px' }}>
+                  {filteredAndSortedResults.length}{' '}
+                  {filteredAndSortedResults.length === 1 ? 'pharmacy' : 'pharmacies'} shown
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Active Removable Filter Chips */}
@@ -422,12 +488,14 @@ export const SearchResults: React.FC = () => {
               isLoading={isLoading}
               errorMessage={errorMessage}
               searchQuery={queryParam}
+              medicineName={currentMedicine?.name || queryParam}
+              sortBy={filters.sortBy}
               onRetry={() =>
                 fetchResults(
                   queryParam,
                   effectiveAreaLabel,
-                  geo.latitude ?? undefined,
-                  geo.longitude ?? undefined
+                  searchOrigin.lat,
+                  searchOrigin.lng
                 )
               }
               onSelectPharmacy={handleSelectPharmacy}
@@ -451,14 +519,13 @@ export const SearchResults: React.FC = () => {
                 results={filteredAndSortedResults}
                 selectedPharmacyId={selectedPharmacyId}
                 onSelectPharmacy={handleMapSelectPharmacy}
+                onViewPharmacyDetails={handleSelectPharmacy}
                 onCallPharmacy={handleCallPharmacy}
-                centerLatitude={geo.latitude ?? undefined}
-                centerLongitude={geo.longitude ?? undefined}
-                userLocation={
-                  geo.latitude && geo.longitude
-                    ? { lat: geo.latitude, lng: geo.longitude }
-                    : undefined
-                }
+                onGetDirections={handleDirections}
+                centerLatitude={searchOrigin.lat}
+                centerLongitude={searchOrigin.lng}
+                userLocation={searchOrigin}
+                originLabel={effectiveAreaLabel}
                 activeRouteDestination={activeRoutingTarget}
                 onClearRoute={() => setActiveRoutingTarget(null)}
               />
@@ -466,6 +533,17 @@ export const SearchResults: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Mandatory Patient Safety Notice */}
+      <DisclaimerBanner variant="inline" />
+
+      {/* Medicine Details & Alternatives Section (shown after available pharmacies) */}
+      {currentMedicine && (
+        <MedicineCatalogueCard
+          medicine={currentMedicine}
+          onSelectAlternative={handleSelectAlternative}
+        />
+      )}
 
       {/* Discrepancy Reporting Modal */}
       {reportingPharmacy && (

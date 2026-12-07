@@ -1,6 +1,6 @@
 // frontend/src/features/customer/components/CustomerSearchBar.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, MapPin, Navigation, ArrowRight, X, ShieldCheck } from 'lucide-react';
+import { Search, MapPin, ArrowRight, X, ShieldCheck } from 'lucide-react';
 import { MedicineSuggestions } from './MedicineSuggestions';
 import { medicineCatalogueService, type MedicineCatalogueItem } from '../services/medicineCatalogueService';
 
@@ -23,14 +23,22 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [area, setArea] = useState(initialArea);
-  const [useLocation, setUseLocation] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Suggestions state (only active after the user edits the medicine query)
+  const [suggestions, setSuggestions] = useState<MedicineCatalogueItem[]>([]);
+  const [allowSuggestions, setAllowSuggestions] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isSearchingSuggestions, setIsSearchingSuggestions] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
 
   // Sync state during render when props change (official React recommended pattern)
   const [prevInitialQuery, setPrevInitialQuery] = useState(initialQuery);
   if (initialQuery !== prevInitialQuery) {
     setPrevInitialQuery(initialQuery);
     setQuery(initialQuery);
+    setAllowSuggestions(false);
+    setShowSuggestions(false);
   }
 
   const [prevInitialArea, setPrevInitialArea] = useState(initialArea);
@@ -39,19 +47,13 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
     setArea(initialArea);
   }
 
-  // Suggestions state
-  const [suggestions, setSuggestions] = useState<MedicineCatalogueItem[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [isSearchingSuggestions, setIsSearchingSuggestions] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
-
   const containerRef = useRef<HTMLDivElement>(null);
   const suggestionReqSeqRef = useRef<number>(0);
 
   // Debounced suggestion fetching with stale-response guard
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
+    if (!allowSuggestions || trimmed.length < 2) {
       return;
     }
 
@@ -82,7 +84,7 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, allowSuggestions]);
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -101,27 +103,28 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
       setValidationError('Please enter a medicine name, generic name, or strength.');
       return;
     }
+    suggestionReqSeqRef.current += 1;
     setValidationError(null);
+    setAllowSuggestions(false);
     setShowSuggestions(false);
-    onSearch({ query: query.trim(), area: area.trim(), useLocation });
+    setIsSearchingSuggestions(false);
+    onSearch({ query: query.trim(), area: area.trim(), useLocation: false });
   };
 
   const handleSelectSuggestion = (item: MedicineCatalogueItem) => {
+    suggestionReqSeqRef.current += 1;
     setQuery(item.name);
+    setAllowSuggestions(false);
     setShowSuggestions(false);
+    setIsSearchingSuggestions(false);
     setValidationError(null);
     if (onSelectSuggestion) {
       onSelectSuggestion(item);
     }
-    onSearch({ query: item.name, area: area.trim(), useLocation });
+    onSearch({ query: item.name, area: area.trim(), useLocation: false });
   };
 
-  const handleUseCurrentLocation = () => {
-    setUseLocation(true);
-    setArea('Current Location (GPS)');
-  };
-
-  const isDropdownOpen = showSuggestions && query.trim().length >= 2;
+  const isDropdownOpen = allowSuggestions && showSuggestions && query.trim().length >= 2;
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isDropdownOpen || suggestions.length === 0) {
@@ -189,13 +192,23 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               type="text"
               value={query}
               onChange={(e) => {
-                setQuery(e.target.value);
+                const nextQuery = e.target.value;
+                setQuery(nextQuery);
                 setHighlightedIndex(-1);
                 if (validationError) setValidationError(null);
+                if (nextQuery.trim().length >= 2) {
+                  setAllowSuggestions(true);
+                } else {
+                  suggestionReqSeqRef.current += 1;
+                  setAllowSuggestions(false);
+                  setShowSuggestions(false);
+                  setSuggestions([]);
+                  setIsSearchingSuggestions(false);
+                }
               }}
               onKeyDown={handleInputKeyDown}
               onFocus={() => {
-                if (suggestions.length > 0 && query.trim().length >= 2) {
+                if (allowSuggestions && suggestions.length > 0 && query.trim().length >= 2) {
                   setShowSuggestions(true);
                 }
               }}
@@ -220,10 +233,13 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  suggestionReqSeqRef.current += 1;
                   setQuery('');
                   setSuggestions([]);
                   setHighlightedIndex(-1);
+                  setAllowSuggestions(false);
                   setShowSuggestions(false);
+                  setIsSearchingSuggestions(false);
                 }}
                 style={{
                   position: 'absolute',
@@ -262,41 +278,20 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
 
         {/* Area / Location Fallback Input */}
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
-            <label
-              htmlFor="area-search-input"
-              style={{
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--color-text-secondary)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-              }}
-            >
-              Your area
-            </label>
-            <button
-              type="button"
-              onClick={handleUseCurrentLocation}
-              style={{
-                backgroundColor: useLocation ? 'var(--color-action-subtle)' : 'transparent',
-                border: useLocation ? '1px solid rgba(23, 107, 135, 0.3)' : '1px solid transparent',
-                borderRadius: 'var(--radius-full)',
-                color: 'var(--color-action-primary)',
-                fontSize: '12px',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                cursor: 'pointer',
-                padding: '3px 9px',
-              }}
-              aria-label="Use current location via browser GPS"
-            >
-              <Navigation size={12} aria-hidden="true" />
-              <span>{useLocation ? 'Using GPS location' : 'Use current location'}</span>
-            </button>
-          </div>
+          <label
+            htmlFor="area-search-input"
+            style={{
+              display: 'block',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--color-text-secondary)',
+              marginBottom: '6px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+            }}
+          >
+            Your area
+          </label>
           <div style={{ position: 'relative' }}>
             <MapPin
               size={18}
@@ -316,7 +311,6 @@ export const CustomerSearchBar: React.FC<CustomerSearchBarProps> = ({
               value={area}
               onChange={(e) => {
                 setArea(e.target.value);
-                setUseLocation(false);
               }}
               placeholder="e.g. Dhanmondi, Dhaka"
               className="medifind-input"

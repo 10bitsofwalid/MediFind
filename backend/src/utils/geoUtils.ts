@@ -13,6 +13,19 @@ export const DHAKA_AREA_COORDINATES: Record<string, { lat: number; lng: number }
   motijheel: { lat: 23.7331, lng: 90.4175 },
   shahbagh: { lat: 23.7388, lng: 90.3956 },
   badda: { lat: 23.7806, lng: 90.4267 },
+  bashundhara: { lat: 23.8191, lng: 90.4526 },
+  baridhara: { lat: 23.8041, lng: 90.4219 },
+  farmgate: { lat: 23.7561, lng: 90.3872 },
+  khilgaon: { lat: 23.7512, lng: 90.4259 },
+  rampura: { lat: 23.7618, lng: 90.4210 },
+  tejgaon: { lat: 23.7634, lng: 90.3935 },
+  lalmatia: { lat: 23.7549, lng: 90.3687 },
+  kalabagan: { lat: 23.7495, lng: 90.3802 },
+  panthapath: { lat: 23.7525, lng: 90.3847 },
+  moghbazar: { lat: 23.7494, lng: 90.4036 },
+  malibagh: { lat: 23.7498, lng: 90.4139 },
+  wari: { lat: 23.7191, lng: 90.4178 },
+  jatrabari: { lat: 23.7104, lng: 90.4350 },
 };
 
 export const DEFAULT_DHAKA_COORDS = { lat: 23.7461, lng: 90.3742 };
@@ -39,7 +52,8 @@ export function calculateDistanceKm(
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const d = R * c;
-  return Math.round(d * 10) / 10; // Round to 1 decimal place (e.g. 1.2 km)
+  // Preserve sub-100m precision for pharmacies under 1 km
+  return d < 1 ? Math.round(d * 100) / 100 : Math.round(d * 10) / 10;
 }
 
 /**

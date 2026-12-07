@@ -4,8 +4,60 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
-import { MapPin, Phone, ExternalLink, Clock, ShieldCheck, Navigation, X, Car, Footprints } from 'lucide-react';
+import {
+  MapPin,
+  Phone,
+  ExternalLink,
+  Clock,
+  ShieldCheck,
+  Navigation,
+  X,
+  Car,
+  Footprints,
+  Map as MapIcon,
+  Mountain,
+  Globe,
+} from 'lucide-react';
+import { calculateDistanceKm } from '../utils/geoUtils';
+import { getDirectionsRoute } from '../utils/routingUtils';
 import type { NearbyPharmacyResult } from '../types';
+
+export type MapTerrainId = 'street' | 'terrain' | 'satellite';
+
+interface MapTerrainOption {
+  id: MapTerrainId;
+  label: string;
+  url: string;
+  attribution: string;
+  maxZoom: number;
+}
+
+const MAP_TERRAINS: MapTerrainOption[] = [
+  {
+    id: 'street',
+    label: 'Street',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  },
+  {
+    id: 'terrain',
+    label: 'Terrain',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution:
+      'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, USGS, and the GIS User Community',
+    maxZoom: 19,
+  },
+  {
+    id: 'satellite',
+    label: 'Satellite',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution:
+      'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    maxZoom: 19,
+  },
+];
 
 export interface RouteInfo {
   distanceKm: number;
@@ -14,15 +66,20 @@ export interface RouteInfo {
   source: 'osrm' | 'straight-line';
 }
 
+const ROUTE_CACHE = new Map<string, RouteInfo>();
+
 interface CustomerMapViewProps {
   results: NearbyPharmacyResult[];
   selectedPharmacyId?: string;
   onSelectPharmacy?: (pharmacyId: string) => void;
+  onViewPharmacyDetails?: (pharmacyId: string) => void;
   onCallPharmacy?: (phone: string) => void;
+  onGetDirections?: (pharmacy: NearbyPharmacyResult) => void;
   centerLatitude?: number;
   centerLongitude?: number;
   height?: string;
   userLocation?: { lat: number; lng: number } | null;
+  originLabel?: string;
   activeRouteDestination?: NearbyPharmacyResult | null;
   onClearRoute?: () => void;
 }
@@ -130,17 +187,26 @@ const createUserLocationPin = () => {
   }
 };
 
-// Auto-fitter component to fit map bounds to the route
+// Auto-fitter component to fit map bounds to the route while accounting for the top-left overlay
 const MapBoundsFitter: React.FC<{ coordinates: [number, number][] }> = ({ coordinates }) => {
   const map = useMap();
   useEffect(() => {
     if (coordinates.length >= 2 && map) {
-      try {
-        const bounds = L.latLngBounds(coordinates);
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
-      } catch {
-        // ignore bounds errors in non-browser or detached map environments
-      }
+      const timer = window.setTimeout(() => {
+        try {
+          map.invalidateSize({ animate: false });
+          const bounds = L.latLngBounds(coordinates);
+          map.fitBounds(bounds, {
+            paddingTopLeft: [24, 150],
+            paddingBottomRight: [28, 36],
+            maxZoom: 16,
+            animate: true,
+          });
+        } catch {
+          // ignore bounds errors in non-browser or detached map environments
+        }
+      }, 40);
+      return () => window.clearTimeout(timer);
     }
   }, [coordinates, map]);
 
@@ -205,24 +271,45 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
   results,
   selectedPharmacyId,
   onSelectPharmacy,
+  onViewPharmacyDetails,
   onCallPharmacy,
+  onGetDirections,
   centerLatitude = 23.7461,
   centerLongitude = 90.3742,
   height,
   userLocation,
+  originLabel,
   activeRouteDestination,
   onClearRoute,
 }) => {
-  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
-  const [isRoutingLoading, setIsRoutingLoading] = useState(false);
+  const [terrain, setTerrain] = useState<MapTerrainId>('street');
+  const [routeResult, setRouteResult] = useState<{ key: string; info: RouteInfo } | null>(null);
+  const [loadingRouteKey, setLoadingRouteKey] = useState<string | null>(null);
 
-  // Resolved user origin: passed userLocation or fallback default center coordinates (e.g. Dhanmondi centroid)
+  const activeTerrain = useMemo(
+    () => MAP_TERRAINS.find((t) => t.id === terrain) || MAP_TERRAINS[0],
+    [terrain]
+  );
+  const handleViewDetails = onViewPharmacyDetails || onSelectPharmacy;
+
+  // Resolved user origin: passed userLocation or search center coordinates
   const originLocation = useMemo<{ lat: number; lng: number }>(() => {
-    if (userLocation && userLocation.lat && userLocation.lng) {
+    if (
+      userLocation &&
+      Number.isFinite(userLocation.lat) &&
+      Number.isFinite(userLocation.lng)
+    ) {
       return userLocation;
     }
     return { lat: centerLatitude, lng: centerLongitude };
   }, [userLocation, centerLatitude, centerLongitude]);
+
+  const routeKey = useMemo(() => {
+    if (!activeRouteDestination) return '';
+    return `${originLocation.lat.toFixed(5)},${originLocation.lng.toFixed(5)}->${activeRouteDestination.latitude.toFixed(5)},${activeRouteDestination.longitude.toFixed(5)}`;
+  }, [activeRouteDestination, originLocation]);
+
+  const cachedRouteInfo = routeKey ? ROUTE_CACHE.get(routeKey) ?? null : null;
 
   // Center coordinates fallback order: active route, selected pharmacy, first result, or default center
   const centerCoords = useMemo(() => {
@@ -244,9 +331,9 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
     [results, selectedPharmacyId]
   );
 
-  // Fetch or calculate route polyline when activeRouteDestination is present
+  // Fetch or calculate route polyline when activeRouteDestination is present and not cached
   useEffect(() => {
-    if (!activeRouteDestination) {
+    if (!activeRouteDestination || !routeKey || ROUTE_CACHE.has(routeKey)) {
       return;
     }
 
@@ -254,13 +341,32 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
     const startLng = originLocation.lng;
     const endLat = activeRouteDestination.latitude;
     const endLng = activeRouteDestination.longitude;
+    const directDistKm = calculateDistanceKm(startLat, startLng, endLat, endLng);
+
+    if (directDistKm < 0.05) {
+      const timer = setTimeout(() => {
+        const nearbyInfo: RouteInfo = {
+          distanceKm: directDistKm,
+          durationMins: 1,
+          coordinates: [
+            [startLat, startLng],
+            [endLat, endLng],
+          ],
+          source: 'straight-line',
+        };
+        ROUTE_CACHE.set(routeKey, nearbyInfo);
+        setRouteResult({ key: routeKey, info: nearbyInfo });
+      }, 0);
+      return () => clearTimeout(timer);
+    }
 
     let isMounted = true;
     const timer = setTimeout(() => {
-      if (isMounted) setIsRoutingLoading(true);
+      if (isMounted) setLoadingRouteKey(routeKey);
     }, 0);
 
     const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     // Call open public OSRM driving service
     const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson`;
@@ -278,48 +384,48 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
           const coords: [number, number][] = route.geometry.coordinates.map(
             (c: [number, number]) => [c[1], c[0]]
           );
-          const distKm = Math.round((route.distance / 1000) * 10) / 10;
+          const rawKm = route.distance / 1000;
+          const distKm = rawKm < 1 ? Math.round(rawKm * 100) / 100 : Math.round(rawKm * 10) / 10;
           const durMins = Math.max(1, Math.round(route.duration / 60));
 
-          setRouteInfo({
+          const info: RouteInfo = {
             distanceKm: distKm,
             durationMins: durMins,
             coordinates: coords,
             source: 'osrm',
-          });
+          };
+          ROUTE_CACHE.set(routeKey, info);
+          setRouteResult({ key: routeKey, info });
         } else {
           throw new Error('No OSRM route found');
         }
       })
       .catch(() => {
         if (!isMounted) return;
-        // Fallback straight-line / midpoint waypoints for resilient display
-        const midLat = (startLat + endLat) / 2 + 0.001;
-        const midLng = (startLng + endLng) / 2 - 0.001;
-        const straightDistKm = activeRouteDestination.distanceKm || 1.2;
-        const estimatedMins = Math.max(2, Math.round(straightDistKm * 3.5));
-
-        setRouteInfo({
-          distanceKm: straightDistKm,
+        const estimatedMins = Math.max(1, Math.round(directDistKm * 3.5));
+        const fallbackInfo: RouteInfo = {
+          distanceKm: directDistKm,
           durationMins: estimatedMins,
           coordinates: [
             [startLat, startLng],
-            [midLat, midLng],
             [endLat, endLng],
           ],
           source: 'straight-line',
-        });
+        };
+        setRouteResult({ key: routeKey, info: fallbackInfo });
       })
       .finally(() => {
-        if (isMounted) setIsRoutingLoading(false);
+        clearTimeout(timeoutId);
+        if (isMounted) setLoadingRouteKey((prev) => (prev === routeKey ? null : prev));
       });
 
     return () => {
       isMounted = false;
       clearTimeout(timer);
+      clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [activeRouteDestination, originLocation]);
+  }, [activeRouteDestination, originLocation, routeKey]);
 
   const userPinIcon = useMemo(() => createUserLocationPin(), []);
 
@@ -334,7 +440,25 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
     [results, selectedPharmacyId, activeRouteDestination?.pharmacyId]
   );
 
-  const visibleRouteInfo = activeRouteDestination ? routeInfo : null;
+  const visibleRouteInfo =
+    activeRouteDestination && routeKey
+      ? cachedRouteInfo || (routeResult?.key === routeKey ? routeResult.info : null)
+      : null;
+  const isRoutingLoading = Boolean(routeKey && loadingRouteKey === routeKey && !visibleRouteInfo);
+
+  const externalDirectionsUrl = activeRouteDestination
+    ? getDirectionsRoute({
+        latitude: activeRouteDestination.latitude,
+        longitude: activeRouteDestination.longitude,
+        originLatitude: originLocation.lat,
+        originLongitude: originLocation.lng,
+        address: activeRouteDestination.address,
+        pharmacyName: activeRouteDestination.pharmacyName,
+      }).url
+    : '#';
+
+  const resolvedOriginText = originLabel || 'Your search location';
+  const isSatellite = terrain === 'satellite';
 
   return (
     <div
@@ -346,15 +470,15 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         width: '100%',
       }}
     >
-      {/* Top Header bar with pin count and active indicator */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+      {/* Top Header bar with pin count, active route indicator, and 3-terrain switcher */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
           <MapPin size={15} color="var(--color-action-primary)" aria-hidden="true" />
           <span>Interactive Map ({results.length} pharmacies found)</span>
           {activeRouteDestination && (
             <span
               style={{
-                marginLeft: '8px',
+                marginLeft: '4px',
                 padding: '2px 8px',
                 backgroundColor: '#0B6BCB15',
                 color: '#0B6BCB',
@@ -371,9 +495,34 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             </span>
           )}
         </div>
-        <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-          Numbered pins match search rankings • OpenStreetMap tiles
-        </span>
+
+        {/* 3-Terrain Switcher (Street / Terrain / Satellite) */}
+        <div
+          role="group"
+          aria-label="Map terrain layers"
+          className="customer-segmented-toggle"
+          style={{ padding: '2px' }}
+        >
+          {MAP_TERRAINS.map((opt) => {
+            const isActive = terrain === opt.id;
+            const Icon =
+              opt.id === 'street' ? MapIcon : opt.id === 'terrain' ? Mountain : Globe;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTerrain(opt.id)}
+                aria-pressed={isActive}
+                aria-label={`${opt.label} map terrain`}
+                className={`customer-segmented-btn${isActive ? ' is-active' : ''}`}
+                style={{ minHeight: '30px', padding: '4px 10px', fontSize: '12px' }}
+              >
+                <Icon size={13} aria-hidden="true" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Map with error boundary */}
@@ -391,11 +540,11 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             position: 'relative',
           }}
         >
-          {/* Uber-style Navigation Overlay Panel inside the map */}
+          {/* Navigation Overlay Panel inside the map */}
           {activeRouteDestination && (
             <div className="map-route-overlay animate-drawer-in">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                   <div
                     style={{
                       width: '34px',
@@ -411,12 +560,12 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                   >
                     <Navigation size={18} />
                   </div>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#0B6BCB' }}>
-                      {isRoutingLoading ? 'Calculating quickest route...' : 'Directions to Pharmacy'}
+                      {isRoutingLoading ? 'Calculating quickest route...' : `From ${resolvedOriginText}`}
                     </div>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#172B3A', lineHeight: 1.2 }}>
-                      {activeRouteDestination.pharmacyName}
+                    <div style={{ fontSize: '14px', fontWeight: 700, color: '#172B3A', lineHeight: 1.25 }}>
+                      To {activeRouteDestination.pharmacyName}
                     </div>
                   </div>
                 </div>
@@ -444,7 +593,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                 )}
               </div>
 
-              {/* Uber-like travel metrics: Driving & Walking ETA */}
+              {/* Travel metrics: Driving & Walking ETA */}
               {visibleRouteInfo && (
                 <div
                   style={{
@@ -464,12 +613,15 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                     <span style={{ fontWeight: 700, color: '#172B3A' }}>
                       {visibleRouteInfo.durationMins} min
                     </span>
-                    <span style={{ color: '#6C757D' }}>({visibleRouteInfo.distanceKm} km via road)</span>
+                    <span style={{ color: '#6C757D' }}>
+                      ({visibleRouteInfo.distanceKm} km{' '}
+                      {visibleRouteInfo.source === 'osrm' ? 'via road' : 'direct estimate'})
+                    </span>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#6C757D', fontSize: '12px' }}>
                     <Footprints size={14} />
-                    <span>~{Math.round(visibleRouteInfo.distanceKm * 14)} min walk</span>
+                    <span>~{Math.max(1, Math.round(visibleRouteInfo.distanceKm * 14))} min walk</span>
                   </div>
                 </div>
               )}
@@ -480,7 +632,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                 </span>
 
                 <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${activeRouteDestination.latitude},${activeRouteDestination.longitude}`}
+                  href={externalDirectionsUrl}
                   target="_blank"
                   rel="noreferrer"
                   style={{
@@ -510,9 +662,10 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             style={{ height: '100%', width: '100%' }}
           >
             <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              maxZoom={19}
+              key={activeTerrain.id}
+              attribution={activeTerrain.attribution}
+              url={activeTerrain.url}
+              maxZoom={activeTerrain.maxZoom}
             />
 
             <MapViewController
@@ -527,28 +680,28 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             )}
 
             {/* User starting location marker if route is active or user coords exist */}
-            {(activeRouteDestination || (userLocation && userLocation.lat)) && (
+            {(activeRouteDestination || (userLocation && Number.isFinite(userLocation.lat))) && (
               <Marker
                 position={[originLocation.lat, originLocation.lng]}
                 icon={userPinIcon}
               >
                 <Popup>
                   <div style={{ fontSize: '12px', fontWeight: 600, padding: '2px' }}>
-                    📍 Your Starting Location
+                    Starting from: {resolvedOriginText}
                   </div>
                 </Popup>
               </Marker>
             )}
 
-            {/* Uber-like Road Route Polyline: Outer shadow line + inner cyan road line */}
+            {/* High-contrast Route Polyline across Street, Terrain, and Satellite layers */}
             {visibleRouteInfo && visibleRouteInfo.coordinates.length > 0 && (
               <>
                 <Polyline
                   positions={visibleRouteInfo.coordinates}
                   pathOptions={{
-                    color: '#074882',
-                    weight: 8,
-                    opacity: 0.5,
+                    color: isSatellite ? '#FFFFFF' : '#074882',
+                    weight: 9,
+                    opacity: isSatellite ? 0.85 : 0.45,
                     lineCap: 'round',
                     lineJoin: 'round',
                   }}
@@ -556,9 +709,10 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                 <Polyline
                   positions={visibleRouteInfo.coordinates}
                   pathOptions={{
-                    color: '#0B6BCB',
+                    color: isSatellite ? '#00B4D8' : '#0B6BCB',
                     weight: 5,
-                    opacity: 0.95,
+                    opacity: 0.98,
+                    dashArray: visibleRouteInfo.source === 'straight-line' ? '8 8' : undefined,
                     lineCap: 'round',
                     lineJoin: 'round',
                   }}
@@ -635,11 +789,34 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
                       </div>
 
                       {/* Action buttons inside popup */}
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-                        {onSelectPharmacy && (
+                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
+                        {onGetDirections && (
                           <button
                             type="button"
-                            onClick={() => onSelectPharmacy(pharmacy.pharmacyId)}
+                            onClick={() => onGetDirections(pharmacy)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              padding: '5px 8px',
+                              borderRadius: 'var(--radius-sm)',
+                              backgroundColor: '#0B6BCB',
+                              color: '#fff',
+                              border: 'none',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Navigation size={12} aria-hidden="true" />
+                            <span>Route</span>
+                          </button>
+                        )}
+                        {handleViewDetails && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewDetails(pharmacy.pharmacyId)}
                             style={{
                               flex: 1,
                               display: 'inline-flex',
@@ -728,7 +905,29 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {onGetDirections && (
+              <button
+                type="button"
+                onClick={() => onGetDirections(selectedPharmacy)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: '#0B6BCB12',
+                  color: '#0B6BCB',
+                  border: '1px solid #0B6BCB40',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Navigation size={13} aria-hidden="true" />
+                <span>Directions</span>
+              </button>
+            )}
             {selectedPharmacy.phone && onCallPharmacy && (
               <button
                 type="button"
@@ -753,10 +952,10 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
               </button>
             )}
 
-            {onSelectPharmacy && (
+            {handleViewDetails && (
               <button
                 type="button"
-                onClick={() => onSelectPharmacy(selectedPharmacy.pharmacyId)}
+                onClick={() => handleViewDetails(selectedPharmacy.pharmacyId)}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',

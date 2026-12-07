@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
 import { useAuth } from '../../../app/useAuth';
-import { getDirectionsRoute, sanitizePhoneNumber } from '../utils/routingUtils';
+import { isValidCoordinate, sanitizePhoneNumber } from '../utils/routingUtils';
 import {
   Clock,
   Phone,
@@ -23,6 +23,7 @@ interface SelectedPharmacyPanelProps {
   onCall: (phone: string) => void;
   onGetDirections: (pharmacy: NearbyPharmacyResult) => void;
   onReserveClick: (pharmacy: NearbyPharmacyResult, quantity: number) => void;
+  isDirectionsActive?: boolean;
 }
 
 export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
@@ -30,6 +31,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
   onCall,
   onGetDirections,
   onReserveClick,
+  isDirectionsActive = false,
 }) => {
   const { user } = useAuth();
   const [quantity, setQuantity] = useState(1);
@@ -51,23 +53,11 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
   const isOutOfStock = pharmacy.stockStatus === 'out';
 
   const handleDirectionsClick = () => {
-    try {
-      setRoutingError(null);
-      const route = getDirectionsRoute({
-        latitude: pharmacy.latitude,
-        longitude: pharmacy.longitude,
-        address: pharmacy.address,
-        pharmacyName: pharmacy.pharmacyName,
-      });
-
-      if (!route.hasExactCoordinates) {
-        setRoutingError('Exact GPS coordinates not on file. Opening search on Google Maps instead.');
-      }
-
-      onGetDirections(pharmacy);
-    } catch {
-      setRoutingError('Unable to open map routing. Please check your network connection.');
+    setRoutingError(null);
+    if (!isValidCoordinate(pharmacy.latitude, pharmacy.longitude)) {
+      setRoutingError('Exact GPS coordinates not on file; showing approximate area on the map.');
     }
+    onGetDirections(pharmacy);
   };
 
   return (
@@ -270,6 +260,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
           type="button"
           onClick={handleDirectionsClick}
           className="btn-secondary"
+          aria-pressed={isDirectionsActive}
           style={{
             flex: 1,
             minWidth: '120px',
@@ -282,11 +273,14 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
             fontSize: '13px',
             fontWeight: 600,
             cursor: 'pointer',
+            borderColor: isDirectionsActive ? 'var(--color-action-primary)' : undefined,
+            backgroundColor: isDirectionsActive ? 'var(--color-action-subtle)' : undefined,
+            color: isDirectionsActive ? 'var(--color-action-primary)' : undefined,
           }}
-          aria-label={`Get directions to ${pharmacy.pharmacyName}`}
+          aria-label={`Show in-app map directions to ${pharmacy.pharmacyName}`}
         >
           <Navigation size={14} aria-hidden="true" />
-          <span>Get directions</span>
+          <span>{isDirectionsActive ? 'View route map' : 'Get directions'}</span>
         </button>
 
         {cleanPhone ? (

@@ -1,10 +1,13 @@
 // frontend/src/features/customer/hooks/useGeolocation.ts
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
+import { reverseGeocodeLocation } from '../utils/geoUtils';
 
 export interface GeolocationState {
   latitude: number | null;
   longitude: number | null;
   accuracy: number | null;
+  locationName: string | null;
+  isResolvingName: boolean;
   isLoading: boolean;
   error: string | null;
   permissionDenied: boolean;
@@ -15,19 +18,29 @@ export function useGeolocation() {
     latitude: null,
     longitude: null,
     accuracy: null,
+    locationName: null,
+    isResolvingName: false,
     isLoading: false,
     error: null,
     permissionDenied: false,
   });
+  const reqSeqRef = useRef<number>(0);
 
   const requestLocation = useCallback(
-    (onSuccess?: (coords: { lat: number; lng: number }) => void, onError?: (err: string) => void) => {
+    (
+      onSuccess?: (coords: { lat: number; lng: number; locationName?: string }) => void,
+      onError?: (err: string) => void
+    ) => {
+      const seq = ++reqSeqRef.current;
+
       if (!navigator.geolocation) {
         const errMsg = 'Geolocation is not supported by your browser. Please enter your area manually.';
         setState({
           latitude: null,
           longitude: null,
           accuracy: null,
+          locationName: null,
+          isResolvingName: false,
           isLoading: false,
           error: errMsg,
           permissionDenied: false,
@@ -36,10 +49,16 @@ export function useGeolocation() {
         return;
       }
 
-      setState((prev) => ({ ...prev, isLoading: true, error: null, permissionDenied: false }));
+      setState((prev) => ({
+        ...prev,
+        isLoading: true,
+        error: null,
+        permissionDenied: false,
+      }));
 
       navigator.geolocation.getCurrentPosition(
-        (position) => {
+        async (position) => {
+          if (seq !== reqSeqRef.current) return;
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
           const accuracy = position.coords.accuracy;
@@ -48,14 +67,26 @@ export function useGeolocation() {
             latitude: lat,
             longitude: lng,
             accuracy,
+            locationName: null,
+            isResolvingName: true,
             isLoading: false,
             error: null,
             permissionDenied: false,
           });
 
-          if (onSuccess) onSuccess({ lat, lng });
+          const resolvedName = await reverseGeocodeLocation(lat, lng);
+          if (seq !== reqSeqRef.current) return;
+
+          setState((prev) => ({
+            ...prev,
+            locationName: resolvedName,
+            isResolvingName: false,
+          }));
+
+          if (onSuccess) onSuccess({ lat, lng, locationName: resolvedName });
         },
         (error) => {
+          if (seq !== reqSeqRef.current) return;
           let errMsg = 'Unable to determine your location. Please enter your area manually.';
           let isDenied = false;
 
@@ -76,6 +107,8 @@ export function useGeolocation() {
             latitude: null,
             longitude: null,
             accuracy: null,
+            locationName: null,
+            isResolvingName: false,
             isLoading: false,
             error: errMsg,
             permissionDenied: isDenied,
@@ -85,13 +118,27 @@ export function useGeolocation() {
         },
         {
           enableHighAccuracy: true,
-          timeout: 8000,
-          maximumAge: 60000,
+          timeout: 10000,
+          maximumAge: 0,
         }
       );
     },
     []
   );
+
+  const clearLocation = useCallback(() => {
+    reqSeqRef.current += 1;
+    setState({
+      latitude: null,
+      longitude: null,
+      accuracy: null,
+      locationName: null,
+      isResolvingName: false,
+      isLoading: false,
+      error: null,
+      permissionDenied: false,
+    });
+  }, []);
 
   const clearLocationError = useCallback(() => {
     setState((prev) => ({ ...prev, error: null }));
@@ -100,6 +147,7 @@ export function useGeolocation() {
   return {
     ...state,
     requestLocation,
+    clearLocation,
     clearLocationError,
   };
 }

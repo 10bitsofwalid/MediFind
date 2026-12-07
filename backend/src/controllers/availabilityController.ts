@@ -5,6 +5,8 @@ import { availabilityService } from '../services/availabilityService';
 import {
   searchNearbyAvailability,
   getPharmacyPublicAvailability,
+  listRegisteredPharmacies,
+  getPublicPharmacyProfile,
 } from '../services/availabilityService';
 import { wrapEnvelope } from '../utils/responseEnvelope';
 
@@ -135,6 +137,43 @@ export async function getPharmacyAvailabilityHandler(
       : req.params.pharmacyId;
     const results = await getPharmacyPublicAvailability(String(pharmacyId));
     res.status(200).json(wrapEnvelope(results));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listPublicPharmaciesHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const pharmacies = await listRegisteredPharmacies(q);
+    res.status(200).json(wrapEnvelope(pharmacies));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getPublicPharmacyProfileHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const pharmacyId = Array.isArray(req.params.pharmacyId)
+      ? req.params.pharmacyId[0]
+      : req.params.pharmacyId;
+    const profile = await getPublicPharmacyProfile(String(pharmacyId));
+    if (!profile) {
+      res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Registered pharmacy not found.' },
+      });
+      return;
+    }
+    res.status(200).json(wrapEnvelope(profile));
   } catch (err) {
     next(err);
   }
