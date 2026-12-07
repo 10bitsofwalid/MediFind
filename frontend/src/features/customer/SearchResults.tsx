@@ -25,6 +25,8 @@ const INITIAL_FILTERS: FilterState = {
   distanceKm: 15,
   availability: [],
   openNow: false,
+  open24Hours: false,
+  maxPrice: null,
   sortBy: 'distance',
 };
 
@@ -157,9 +159,21 @@ export const SearchResults: React.FC = () => {
       list = list.filter((p) => p.isOpen);
     }
 
+    // 24/7 only
+    if (filters.open24Hours) {
+      list = list.filter((p) => Boolean(p.is24Hours));
+    }
+
+    // Max price
+    if (filters.maxPrice !== null && Number.isFinite(filters.maxPrice)) {
+      list = list.filter((p) => p.price === undefined || p.price <= filters.maxPrice!);
+    }
+
     // Sorting
     if (filters.sortBy === 'distance') {
       list.sort((a, b) => a.distanceKm - b.distanceKm);
+    } else if (filters.sortBy === 'price') {
+      list.sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY));
     } else if (filters.sortBy === 'freshness') {
       list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     } else if (filters.sortBy === 'availability') {

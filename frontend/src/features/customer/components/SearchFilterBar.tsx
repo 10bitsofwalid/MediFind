@@ -7,6 +7,8 @@ export interface FilterState {
   distanceKm: number;
   availability: AvailabilityFilter[];
   openNow: boolean;
+  open24Hours: boolean;
+  maxPrice: number | null;
   sortBy: SortOption;
 }
 
@@ -51,12 +53,16 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     filters.distanceKm !== 15 ||
     filters.availability.length > 0 ||
     filters.openNow ||
+    filters.open24Hours ||
+    filters.maxPrice !== null ||
     filters.sortBy !== 'distance';
 
   const activeFilterCount =
     (filters.distanceKm !== 15 ? 1 : 0) +
     filters.availability.length +
     (filters.openNow ? 1 : 0) +
+    (filters.open24Hours ? 1 : 0) +
+    (filters.maxPrice !== null ? 1 : 0) +
     (filters.sortBy !== 'distance' ? 1 : 0);
 
   const filterContent = (
@@ -236,6 +242,83 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         </button>
       </div>
 
+      {/* 24/7 Pharmacy Toggle */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 0' }}>
+        <div>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', display: 'block' }}>
+            24/7 Pharmacies only
+          </span>
+          <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+            Round-the-clock operating hours
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => onChange({ ...filters, open24Hours: !filters.open24Hours })}
+          role="switch"
+          aria-checked={filters.open24Hours}
+          style={{
+            width: '42px',
+            height: '24px',
+            borderRadius: 'var(--radius-full)',
+            backgroundColor: filters.open24Hours ? 'var(--color-action-primary)' : 'var(--color-border-default)',
+            border: 'none',
+            cursor: 'pointer',
+            position: 'relative',
+            padding: 0,
+            transition: 'background-color 0.2s ease',
+          }}
+        >
+          <span
+            style={{
+              position: 'absolute',
+              top: '2px',
+              left: filters.open24Hours ? '20px' : '2px',
+              width: '20px',
+              height: '20px',
+              borderRadius: '50%',
+              backgroundColor: '#fff',
+              transition: 'left 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {filters.open24Hours && <Check size={12} color="var(--color-action-primary)" />}
+          </span>
+        </button>
+      </div>
+
+      {/* Max Price Filter */}
+      <div>
+        <label
+          htmlFor="max-price-input"
+          style={{
+            display: 'block',
+            fontSize: '12px',
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+            marginBottom: '6px',
+          }}
+        >
+          Max price per unit (BDT)
+        </label>
+        <input
+          id="max-price-input"
+          type="number"
+          min={1}
+          step={1}
+          placeholder="Any price"
+          value={filters.maxPrice ?? ''}
+          onChange={(e) => {
+            const val = e.target.value.trim();
+            onChange({ ...filters, maxPrice: val ? Number(val) : null });
+          }}
+          className="medifind-input"
+          style={{ padding: '7px 10px', fontSize: '13px', backgroundColor: 'var(--color-surface-canvas)' }}
+        />
+      </div>
+
       {/* Sort By Dropdown */}
       <div>
         <label
@@ -262,6 +345,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           }}
         >
           <option value="distance">Distance (Closest first)</option>
+          <option value="price">Price (Lowest first)</option>
           <option value="freshness">Freshness (Recently updated)</option>
           <option value="availability">Availability (In-stock first)</option>
         </select>

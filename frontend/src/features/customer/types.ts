@@ -2,7 +2,7 @@
 import type { StockStatus } from '../../types/pharmacy';
 
 export type AvailabilityFilter = 'all' | 'available' | 'low' | 'out' | 'unverified';
-export type SortOption = 'distance' | 'freshness' | 'availability';
+export type SortOption = 'distance' | 'freshness' | 'availability' | 'price';
 
 export interface CustomerSearchParams {
   query: string; // Brand, generic name, or strength
@@ -12,6 +12,8 @@ export interface CustomerSearchParams {
   distanceKm?: number; // e.g. 5, 10, 25
   availability?: AvailabilityFilter;
   openNow?: boolean;
+  open24Hours?: boolean;
+  maxPrice?: number | null;
   sortBy?: SortOption;
 }
 
@@ -26,9 +28,11 @@ export interface NearbyPharmacyResult {
   longitude: number;
   distanceKm: number;
   isOpen: boolean;
+  is24Hours?: boolean;
   openingHoursText: string;
   stockStatus: StockStatus;
   quantity?: number;
+  price?: number;
   updatedAt: string; // ISO 8601 timestamp
   isStale: boolean;
   medicineId: string;
