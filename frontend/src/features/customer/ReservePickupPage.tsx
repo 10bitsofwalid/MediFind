@@ -8,6 +8,7 @@ import { AvailabilityStatus } from '../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../components/FreshnessBadge';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
+import { ReservationReceiptCard } from './components/ReservationReceiptModal';
 import { useGeolocation } from './hooks/useGeolocation';
 import { resolveAreaCoordinates } from './utils/geoUtils';
 import { sanitizePhoneNumber } from './utils/routingUtils';
@@ -678,103 +679,7 @@ export const ReservePickupPage: React.FC = () => {
               style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
             >
               {/* Printable & Downloadable Receipt Portion Only */}
-              <div
-                id="reservation-receipt-printable"
-                className="reservation-receipt-printable"
-                style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div
-                    style={{
-                      width: '42px',
-                      height: '42px',
-                      borderRadius: '50%',
-                      backgroundColor: 'rgba(10, 126, 81, 0.14)',
-                      color: 'var(--color-status-available)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <CheckCircle2 size={22} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-status-available)' }}>
-                      Pickup Hold Confirmed
-                    </span>
-                    <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--color-text-primary)' }}>
-                      Reservation Receipt
-                    </h3>
-                  </div>
-                </div>
-
-                {/* Prominent Confirmation Code Box */}
-                <div
-                  style={{
-                    backgroundColor: 'var(--color-surface-canvas)',
-                    border: '2px dashed var(--color-action-primary)',
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '14px 16px',
-                    textAlign: 'center',
-                  }}
-                >
-                  <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: 700, color: 'var(--color-text-muted)', display: 'block' }}>
-                    Pickup Confirmation Code
-                  </span>
-                  <span style={{ fontSize: '30px', fontWeight: 800, letterSpacing: '5px', color: 'var(--color-action-primary)' }}>
-                    {createdReservation.pickupCode}
-                  </span>
-                  <div style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-                    Hold valid until {new Date(createdReservation.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (2 hours)
-                  </div>
-                </div>
-
-                {/* Structured Receipt Details */}
-                <div
-                  style={{
-                    backgroundColor: 'var(--color-surface-canvas)',
-                    border: '1px solid var(--color-border-default)',
-                    borderRadius: 'var(--radius-md)',
-                    padding: '12px 14px',
-                    fontSize: '12.5px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '7px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>Receipt ID:</span>
-                    <strong style={{ color: 'var(--color-text-primary)', fontFamily: 'monospace', fontSize: '11.5px' }}>
-                      {createdReservation.id}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>Pharmacy:</span>
-                    <strong style={{ color: 'var(--color-text-primary)', textAlign: 'right' }}>
-                      {createdReservation.pharmacyName}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>Medicine:</span>
-                    <strong style={{ color: 'var(--color-text-primary)', textAlign: 'right' }}>
-                      {createdReservation.medicineName}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>Quantity:</span>
-                    <strong style={{ color: 'var(--color-text-primary)' }}>
-                      {createdReservation.quantity} unit(s)
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>Pickup Name:</span>
-                    <strong style={{ color: 'var(--color-text-primary)' }}>
-                      {createdReservation.customerName || 'Valued Customer'}
-                    </strong>
-                  </div>
-                </div>
-              </div>
+              <ReservationReceiptCard record={createdReservation} />
 
               {/* Download & Print Receipt Actions */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -821,7 +726,7 @@ export const ReservePickupPage: React.FC = () => {
                 </button>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid #e1ebf1', fontSize: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '6px', borderTop: '1px solid #e1ebf1', fontSize: '12px' }}>
                 <button
                   type="button"
                   onClick={() => setCreatedReservation(null)}
@@ -829,6 +734,9 @@ export const ReservePickupPage: React.FC = () => {
                 >
                   Make another hold
                 </button>
+                <Link to="/profile" style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
+                  My Profile &amp; Receipts
+                </Link>
                 <Link to={backToSearchUrl} style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>
                   Back to search
                 </Link>

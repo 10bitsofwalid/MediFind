@@ -1,20 +1,83 @@
 // frontend/src/features/customer/utils/receiptUtils.ts
 import type { ReservationRecord } from '../services/reservationService';
 
-/**
- * Formats a reservation record into a concise plain-text receipt (fallback).
- */
-export function buildReservationReceiptText(record: ReservationRecord): string {
+export interface ReceiptStatusMeta {
+  kicker: string;
+  headline: string;
+  subline: string;
+  accentHex: string;
+  badgeBg: string;
+}
+
+export function getReservationReceiptStatusMeta(
+  record: ReservationRecord,
+  referenceNowMs: number = Date.now()
+): ReceiptStatusMeta {
+  const isExpiredTime =
+    record.status !== 'completed' &&
+    record.status !== 'cancelled' &&
+    new Date(record.expiresAt).getTime() < referenceNowMs;
+
+  if (record.status === 'completed') {
+    const pickedAt = record.collectedAt || record.createdAt;
+    const pickedStr = new Date(pickedAt).toLocaleDateString([], {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return {
+      kicker: 'PICKED UP AT PHARMACY',
+      headline: 'Purchase & Pickup Receipt',
+      subline: `Collected on ${pickedStr}`,
+      accentHex: '#0A7E51',
+      badgeBg: 'rgba(10, 126, 81, 0.14)',
+    };
+  }
+
+  if (record.status === 'cancelled') {
+    return {
+      kicker: 'HOLD CANCELLED',
+      headline: 'Cancelled Reservation Receipt',
+      subline: 'This pickup hold is no longer active',
+      accentHex: '#B4232F',
+      badgeBg: 'rgba(180, 35, 47, 0.12)',
+    };
+  }
+
+  if (record.status === 'expired' || isExpiredTime) {
+    return {
+      kicker: 'HOLD EXPIRED',
+      headline: 'Expired Reservation Receipt',
+      subline: '2-hour hold window has ended',
+      accentHex: '#B45309',
+      badgeBg: 'rgba(180, 83, 9, 0.12)',
+    };
+  }
+
   const expiresTime = new Date(record.expiresAt).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
   });
+  return {
+    kicker: 'PICKUP HOLD CONFIRMED',
+    headline: 'Reservation Receipt',
+    subline: `Hold valid until ${expiresTime} (2 hours)`,
+    accentHex: '#0A7E51',
+    badgeBg: 'rgba(10, 126, 81, 0.14)',
+  };
+}
+
+/**
+ * Formats a reservation record into a concise plain-text receipt (fallback).
+ */
+export function buildReservationReceiptText(record: ReservationRecord): string {
+  const meta = getReservationReceiptStatusMeta(record);
   return [
-    'PICKUP HOLD CONFIRMED',
-    'Reservation Receipt',
+    meta.kicker,
+    meta.headline,
     '',
     `PICKUP CONFIRMATION CODE: ${record.pickupCode.split('').join(' ')}`,
-    `Hold valid until ${expiresTime} (2 hours)`,
+    meta.subline,
     '',
     `Receipt ID:   ${record.id}`,
     `Pharmacy:     ${record.pharmacyName}`,
@@ -62,6 +125,7 @@ function triggerFileDownload(blob: Blob, filename: string): void {
  */
 export function downloadReservationReceipt(record: ReservationRecord): void {
   const safeCode = (record.pickupCode || record.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  const meta = getReservationReceiptStatusMeta(record);
   const canvas = document.createElement('canvas');
   const width = 560;
   const height = 436;
@@ -87,16 +151,15 @@ export function downloadReservationReceipt(record: ReservationRecord): void {
   const pad = 24;
   const innerWidth = width - pad * 2;
 
-  // Header: Checkmark circle + PICKUP HOLD CONFIRMED + Reservation Receipt
+  // Header badge + status kicker + receipt title
   const circleCx = pad + 21;
   const circleCy = pad + 21;
-  ctx.fillStyle = 'rgba(10, 126, 81, 0.14)';
+  ctx.fillStyle = meta.badgeBg;
   ctx.beginPath();
   ctx.arc(circleCx, circleCy, 21, 0, Math.PI * 2);
   ctx.fill();
 
-  // Checkmark icon inside circle
-  ctx.strokeStyle = '#0A7E51';
+  ctx.strokeStyle = meta.accentHex;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(circleCx, circleCy, 10, 0, Math.PI * 2);
@@ -107,14 +170,14 @@ export function downloadReservationReceipt(record: ReservationRecord): void {
   ctx.lineTo(circleCx + 5, circleCy - 3);
   ctx.stroke();
 
-  ctx.fillStyle = '#0A7E51';
+  ctx.fillStyle = meta.accentHex;
   ctx.font = '700 11px system-ui, -apple-system, Segoe UI, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('PICKUP HOLD CONFIRMED', pad + 54, pad + 15);
+  ctx.fillText(meta.kicker, pad + 54, pad + 15);
 
   ctx.fillStyle = '#172B3A';
   ctx.font = '800 20px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText('Reservation Receipt', pad + 54, pad + 38);
+  ctx.fillText(meta.headline, pad + 54, pad + 38);
 
   // Dashed confirmation code box
   const codeBoxY = pad + 60;
@@ -141,13 +204,9 @@ export function downloadReservationReceipt(record: ReservationRecord): void {
   ctx.font = '800 32px system-ui, -apple-system, Segoe UI, sans-serif';
   ctx.fillText(spacedCode, width / 2, codeBoxY + 72);
 
-  const expiresTime = new Date(record.expiresAt).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
   ctx.fillStyle = '#5A6E7C';
   ctx.font = '500 12px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText(`Hold valid until ${expiresTime} (2 hours)`, width / 2, codeBoxY + 100);
+  ctx.fillText(meta.subline, width / 2, codeBoxY + 100);
 
   // Details summary box
   const detailsY = codeBoxY + codeBoxH + 18;

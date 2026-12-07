@@ -60,6 +60,9 @@ const MedicineDetailPage = lazy(() =>
 const ReservePickupPage = lazy(() =>
   import('../features/customer/ReservePickupPage').then((m) => ({ default: m.ReservePickupPage }))
 );
+const CustomerProfilePage = lazy(() =>
+  import('../features/customer/CustomerProfilePage').then((m) => ({ default: m.CustomerProfilePage }))
+);
 
 const RouteLoading: React.FC = () => (
   <div
@@ -179,6 +182,16 @@ export const AppRoutes: React.FC = () => {
             <ProtectedRoute allowedRoles={['CUSTOMER']} requireAuth={false}>
               <ErrorBoundary fallbackTitle="Pickup Reservation Error">
                 <ReservePickupPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']} requireAuth={false}>
+              <ErrorBoundary fallbackTitle="Customer Profile Error">
+                <CustomerProfilePage />
               </ErrorBoundary>
             </ProtectedRoute>
           }

@@ -17,6 +17,7 @@ import {
   ClipboardCheck,
   Pill,
   RefreshCw,
+  User,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -119,12 +120,14 @@ export const Navbar: React.FC = () => {
           { to: '/', label: 'Find Medicine', icon: Search },
           { to: '/search', label: 'Search Stock', icon: Search },
           { to: '/medicine', label: 'Medicine Details', icon: Pill },
+          { to: '/profile', label: 'My Profile', icon: User },
         ];
       }
       return [
         { to: '/', label: 'Find Medicine', icon: Search },
         { to: '/search', label: 'Search Stock', icon: Search },
         { to: '/medicine', label: 'Medicine Details', icon: Pill },
+        { to: '/profile', label: 'My Profile', icon: User },
         { to: '/login', label: 'Sign In', icon: LogIn },
         { to: '/register', label: 'Create Account', icon: UserPlus },
       ];
