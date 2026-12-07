@@ -289,6 +289,18 @@ export const availabilityService = new AvailabilityService();
 // main's standalone functions (used by searchNearbyPharmaciesHandler)
 // ============================================================================
 
+function isPharmacy24Hours(pharmacy: any): boolean {
+  const structured = pharmacy?.structuredHours;
+  if (structured && typeof structured === 'object') {
+    const days = Object.values(structured);
+    if (days.length > 0 && days.every((d: any) => d && d.isOpen && d.is24Hours)) {
+      return true;
+    }
+  }
+  const hoursText = typeof pharmacy?.openingHours === 'string' ? pharmacy.openingHours : '';
+  return /24\s*\/\s*7|24\s*hours|00:00\s*-\s*23:59/i.test(hoursText);
+}
+
 export interface CustomerAvailabilitySearchParams {
   query?: string;
   medicineId?: string;
@@ -297,7 +309,9 @@ export interface CustomerAvailabilitySearchParams {
   radiusKm?: number;
   availability?: string;
   openNow?: boolean;
-  sortBy?: 'distance' | 'freshness' | 'availability';
+  open24Hours?: boolean;
+  maxPrice?: number;
+  sortBy?: 'distance' | 'freshness' | 'availability' | 'price';
 }
 
 export interface NearbyPharmacyResult {
@@ -311,10 +325,12 @@ export interface NearbyPharmacyResult {
   longitude: number;
   distanceKm: number;
   isOpen: boolean;
+  is24Hours?: boolean;
   openingHoursText: string;
   stockStatus: StockStatus;
   status: StockStatus;
   quantity?: number;
+  price?: number;
   updatedAt: string;
   isStale: boolean;
   freshness: 'fresh' | 'stale';
@@ -424,7 +440,19 @@ export async function searchNearbyAvailability(
     }
 
     const { isOpen, hoursText } = getPharmacyOpenState(pharmacy.openingHours || '', now);
+    const is24Hours = isPharmacy24Hours(pharmacy);
     if (params.openNow && !isOpen) continue;
+    if (params.open24Hours && !is24Hours) continue;
+
+    const itemPrice = typeof stock.price === 'number' ? stock.price : undefined;
+    if (
+      typeof params.maxPrice === 'number' &&
+      Number.isFinite(params.maxPrice) &&
+      itemPrice !== undefined &&
+      itemPrice > params.maxPrice
+    ) {
+      continue;
+    }
 
     let med = medicine;
     if (!med || String(med.id || (med as any)._id) !== String(stock.medicineId)) {
@@ -461,10 +489,12 @@ export async function searchNearbyAvailability(
       longitude: pharmLng,
       distanceKm: distance,
       isOpen,
+      is24Hours,
       openingHoursText: hoursText || pharmacy.openingHours || 'Schedule on file',
       stockStatus,
       status: stockStatus,
       quantity: typeof stock.quantity === 'number' ? stock.quantity : undefined,
+      price: itemPrice,
       updatedAt: updatedAtIso,
       isStale: freshResult.isStale,
       freshness: freshResult.freshness,
@@ -479,6 +509,8 @@ export async function searchNearbyAvailability(
 
   if (params.sortBy === 'freshness') {
     results.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  } else if (params.sortBy === 'price') {
+    results.sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY));
   } else if (params.sortBy === 'availability') {
     const priority: Record<StockStatus, number> = {
       available: 0,

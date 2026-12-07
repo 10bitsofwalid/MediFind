@@ -112,10 +112,12 @@ export async function searchNearbyPharmaciesHandler(
     const radiusKm = req.query.radiusKm ? Number(req.query.radiusKm) : undefined;
     const availability = typeof req.query.availability === 'string' ? req.query.availability : undefined;
     const openNow = req.query.openNow === 'true';
+    const open24Hours = req.query.open24Hours === 'true' || req.query.open24Hours === '1';
+    const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : undefined;
     const sortBy = typeof req.query.sortBy === 'string' ? (req.query.sortBy as any) : undefined;
 
     const data = await searchNearbyAvailability({
-      query, medicineId, lat, lng, radiusKm, availability, openNow, sortBy,
+      query, medicineId, lat, lng, radiusKm, availability, openNow, open24Hours, maxPrice, sortBy,
     });
 
     res.status(200).json({ data, medicine: data.medicine, results: data.results });
