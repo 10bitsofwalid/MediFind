@@ -57,6 +57,9 @@ const SearchResults = lazy(() =>
 const MedicineDetailPage = lazy(() =>
   import('../features/customer/MedicineDetailPage').then((m) => ({ default: m.MedicineDetailPage }))
 );
+const CustomerProfilePage = lazy(() =>
+  import('../features/customer/CustomerProfilePage').then((m) => ({ default: m.CustomerProfilePage }))
+);
 
 const RouteLoading: React.FC = () => (
   <div
@@ -156,6 +159,16 @@ export const AppRoutes: React.FC = () => {
             <ProtectedRoute allowedRoles={['CUSTOMER']} requireAuth={false}>
               <ErrorBoundary fallbackTitle="Medicine Details Error">
                 <MedicineDetailPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <ErrorBoundary fallbackTitle="Profile Error">
+                <CustomerProfilePage />
               </ErrorBoundary>
             </ProtectedRoute>
           }

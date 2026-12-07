@@ -5,6 +5,7 @@ import { medicineService, type MedicineCatalogueDetails } from '../../services/m
 import { AvailabilityStatus } from '../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../components/FreshnessBadge';
 import { SelectedPharmacyPanel } from './components/SelectedPharmacyPanel';
+import { PharmacyReviewsSection } from './components/PharmacyReviewsSection';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { ReservationModal } from './components/ReservationModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
@@ -14,13 +15,19 @@ import {
   CheckCircle2,
   AlertCircle,
   Building2,
+  Bookmark,
 } from 'lucide-react';
+import { customerAccountService } from './services/customerAccountService';
+import { useAuth } from '../../app/useAuth';
 import type { NearbyPharmacyResult } from './types';
 
 export const MedicineDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSavingMed, setIsSavingMed] = useState(false);
 
   const pharmacyIdParam = searchParams.get('pharmacyId');
   const initialQuery = id || searchParams.get('q') || 'med-paracetamol-500';
@@ -47,6 +54,17 @@ export const MedicineDetailPage: React.FC = () => {
         const med = await medicineService.getMedicineById(initialQuery);
         if (!active) return;
         setMedicine(med);
+
+        if (med && user?.role === 'CUSTOMER') {
+          customerAccountService
+            .getSavedMedicines()
+            .then((savedList) => {
+              if (active) {
+                setIsSaved(savedList.some((s) => s.medicineId === med.id));
+              }
+            })
+            .catch(() => {});
+        }
 
         const { results } = await medicineService.searchNearbyPharmacies({
           query: med?.name || initialQuery,
@@ -267,15 +285,61 @@ export const MedicineDetailPage: React.FC = () => {
             >
               {medicine.strength}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <h1 style={{ fontSize: 'clamp(21px, 3vw, 27px)', fontWeight: 800, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
-                {medicine.name}
-              </h1>
-              {medicine.isCatalogueVerified && (
-                <span className="customer-trust-badge">
-                  <CheckCircle2 size={12} aria-hidden="true" />
-                  <span>Catalogue Verified</span>
-                </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <h1 style={{ fontSize: 'clamp(21px, 3vw, 27px)', fontWeight: 800, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+                  {medicine.name}
+                </h1>
+                {medicine.isCatalogueVerified && (
+                  <span className="customer-trust-badge">
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    <span>Catalogue Verified</span>
+                  </span>
+                )}
+              </div>
+
+              {user?.role === 'CUSTOMER' && (
+                <button
+                  type="button"
+                  disabled={isSavingMed}
+                  onClick={async () => {
+                    if (!medicine || isSavingMed) return;
+                    setIsSavingMed(true);
+                    try {
+                      if (isSaved) {
+                        await customerAccountService.removeSavedMedicine(medicine.id);
+                        setIsSaved(false);
+                      } else {
+                        await customerAccountService.saveMedicine({
+                          medicineId: medicine.id,
+                          medicineName: medicine.name,
+                          genericName: medicine.genericName,
+                          strength: medicine.strength,
+                          form: medicine.form,
+                        });
+                        setIsSaved(true);
+                      }
+                    } catch {
+                      // Ignore duplicate or network error
+                    } finally {
+                      setIsSavingMed(false);
+                    }
+                  }}
+                  className={isSaved ? 'btn-primary' : 'btn-secondary'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: isSavingMed ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <Bookmark size={14} aria-hidden="true" />
+                  <span>{isSaved ? 'Saved' : 'Save Medicine'}</span>
+                </button>
               )}
             </div>
 
@@ -487,6 +551,14 @@ export const MedicineDetailPage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Selected Pharmacy Reviews */}
+      {selectedPharmacy && (
+        <PharmacyReviewsSection
+          pharmacyId={selectedPharmacy.pharmacyId}
+          pharmacyName={selectedPharmacy.pharmacyName}
+        />
       )}
 
       {/* Stock disclaimer notice */}

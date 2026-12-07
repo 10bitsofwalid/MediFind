@@ -19,7 +19,14 @@ export interface CreateReservationPayload {
   notes?: string;
 }
 
-export type ReservationStatus = 'pending' | 'confirmed' | 'ready_for_pickup' | 'completed' | 'cancelled' | 'expired';
+export type ReservationStatus =
+  | 'active'
+  | 'pending'
+  | 'confirmed'
+  | 'ready_for_pickup'
+  | 'completed'
+  | 'cancelled'
+  | 'expired';
 
 export interface ReservationRecord extends CreateReservationPayload {
   id: string;
@@ -30,6 +37,36 @@ export interface ReservationRecord extends CreateReservationPayload {
 }
 
 const STORAGE_KEY = 'medifind_customer_reservations';
+
+function hasAuthToken(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'));
+  } catch {
+    return false;
+  }
+}
+
+function normalizeServerReservation(raw: any): ReservationRecord {
+  const pharmaObj = typeof raw.pharmacyId === 'object' && raw.pharmacyId ? raw.pharmacyId : null;
+  const medObj = typeof raw.medicineId === 'object' && raw.medicineId ? raw.medicineId : null;
+  return {
+    id: String(raw._id || raw.id),
+    pharmacyId: String(pharmaObj?._id || raw.pharmacyId || ''),
+    pharmacyName: pharmaObj?.name || raw.pharmacyName || 'Verified Pharmacy',
+    pharmacyPhone: pharmaObj?.phone || raw.pharmacyPhone,
+    pharmacyAddress: pharmaObj?.address || raw.pharmacyAddress,
+    medicineId: String(medObj?._id || raw.medicineId || ''),
+    medicineName: medObj?.brandName || raw.medicineName || 'Medicine',
+    genericName: medObj?.genericName || raw.genericName,
+    strength: medObj?.strength || raw.strength,
+    quantity: Number(raw.quantity || 1),
+    status: raw.status || 'active',
+    createdAt: raw.createdAt || new Date().toISOString(),
+    expiresAt: raw.expiresAt || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    pickupCode: String(raw.pickupCode || ''),
+    notes: raw.cancellationReason || raw.notes,
+  };
+}
 
 export const reservationService = {
   /**
@@ -46,48 +83,44 @@ export const reservationService = {
       throw new Error('Reservation quantity must be at least 1.');
     }
 
-    if (!isMockApiEnabled()) {
+    if (!isMockApiEnabled() && hasAuthToken()) {
       try {
         const res = await api.post('/v1/reservations', {
           pharmacyId: payload.pharmacyId,
           medicineId: payload.medicineId,
           quantity: payload.quantity,
         });
-        const serverData = res.data?.data ?? res.data;
-        const record: ReservationRecord = {
-          ...payload,
-          id: String(serverData?._id || serverData?.id || `resv_${Date.now()}`),
-          status: (serverData?.status === 'active' ? 'confirmed' : serverData?.status) || 'confirmed',
-          createdAt: serverData?.createdAt || new Date().toISOString(),
-          expiresAt: serverData?.expiresAt || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
-          pickupCode: String(serverData?.pickupCode || ''),
-        };
-        try {
-          const existing = this.getStoredReservations();
-          existing.unshift(record);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
-          window.dispatchEvent(new CustomEvent('medifind:reservation_created', { detail: record }));
-        } catch {
-          // ignore local cache failure
+        const serverRecord = res.data?.data ? normalizeServerReservation(res.data.data) : null;
+        if (serverRecord) {
+          serverRecord.pharmacyName = serverRecord.pharmacyName || payload.pharmacyName;
+          serverRecord.medicineName = serverRecord.medicineName || payload.medicineName;
+          try {
+            const existing = this.getStoredReservations();
+            existing.unshift(serverRecord);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+          } catch {
+            // ignore local cache failure
+          }
+          window.dispatchEvent(new CustomEvent('medifind:reservation_created', { detail: serverRecord }));
+          return serverRecord;
         }
-        return record;
-      } catch (err: unknown) {
-        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
-          throw new Error(String(err.response.data.error.message), { cause: err });
+      } catch (err: any) {
+        const serverMsg = err?.response?.data?.error?.message;
+        if (err?.response && serverMsg) {
+          throw new Error(serverMsg, { cause: err });
         }
         throw new Error('Unable to submit reservation request. Please try again.', { cause: err });
       }
     }
 
     const now = new Date();
-    // Default expiration is 2 hours from creation
     const expiresAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
     const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
 
     const record: ReservationRecord = {
       ...payload,
       id: `resv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      status: 'pending',
+      status: 'active',
       createdAt: now.toISOString(),
       expiresAt,
       pickupCode,
@@ -97,8 +130,6 @@ export const reservationService = {
       const existing = this.getStoredReservations();
       existing.unshift(record);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
-
-      // Also dispatch a browser custom event so other components can react
       window.dispatchEvent(new CustomEvent('medifind:reservation_created', { detail: record }));
     } catch (e) {
       console.warn('Unable to persist reservation to storage:', e);
@@ -108,7 +139,23 @@ export const reservationService = {
   },
 
   /**
-   * Get all reservations for the current customer session
+   * Fetch reservations from backend when authenticated, merged with any local session holds
+   */
+  async getMyReservations(): Promise<ReservationRecord[]> {
+    if (hasAuthToken()) {
+      try {
+        const res = await api.get('/v1/reservations/me');
+        const list = Array.isArray(res.data?.data) ? res.data.data : [];
+        return list.map(normalizeServerReservation);
+      } catch {
+        // Fallback to localStorage
+      }
+    }
+    return this.getStoredReservations();
+  },
+
+  /**
+   * Get all reservations for the current customer session (sync helper)
    */
   getStoredReservations(): ReservationRecord[] {
     try {
@@ -123,6 +170,24 @@ export const reservationService = {
    * Cancel an active reservation
    */
   async cancelReservation(reservationId: string, reason?: string): Promise<ReservationRecord> {
+    if (hasAuthToken() && !reservationId.startsWith('resv_local_')) {
+      try {
+        const res = await api.patch(`/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
+          reason,
+        });
+        if (res.data?.data) {
+          const updated = normalizeServerReservation(res.data.data);
+          window.dispatchEvent(new CustomEvent('medifind:reservation_updated', { detail: updated }));
+          return updated;
+        }
+      } catch (err: any) {
+        const serverMsg = err?.response?.data?.error?.message;
+        if (err?.response && err.response.status !== 404 && serverMsg) {
+          throw new Error(serverMsg);
+        }
+      }
+    }
+
     const list = this.getStoredReservations();
     const target = list.find((r) => r.id === reservationId);
 

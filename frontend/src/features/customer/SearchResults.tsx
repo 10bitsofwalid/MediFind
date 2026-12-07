@@ -8,11 +8,14 @@ import { SearchFilterBar, type FilterState } from './components/SearchFilterBar'
 import { LocationRequestBanner } from './components/LocationRequestBanner';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { StockAlertModal } from './components/StockAlertModal';
+import { PharmacyComparePanel } from './components/PharmacyComparePanel';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { medicineService, type MedicineCatalogueDetails } from '../../services/medicineService';
 import { useGeolocation } from './hooks/useGeolocation';
 import { sanitizePhoneNumber } from './utils/routingUtils';
 import { ArrowLeft, MapPin, Map, List, X } from 'lucide-react';
+import { customerAccountService } from './services/customerAccountService';
+import { useAuth } from '../../app/useAuth';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
 
 const CustomerMapView = lazy(() =>
@@ -23,6 +26,8 @@ const INITIAL_FILTERS: FilterState = {
   distanceKm: 15,
   availability: [],
   openNow: false,
+  open24Hours: false,
+  maxPrice: null,
   sortBy: 'distance',
 };
 
@@ -49,6 +54,24 @@ export const SearchResults: React.FC = () => {
   const [reportingPharmacy, setReportingPharmacy] = useState<NearbyPharmacyResult | null>(null);
   const [alertTargetMedicine, setAlertTargetMedicine] = useState<string | null>(null);
   const [activeRoutingTarget, setActiveRoutingTarget] = useState<NearbyPharmacyResult | null>(null);
+  const [comparedIds, setComparedIds] = useState<string[]>([]);
+
+  const handleToggleCompare = (pharmacy: NearbyPharmacyResult) => {
+    setComparedIds((prev) => {
+      if (prev.includes(pharmacy.id)) {
+        return prev.filter((id) => id !== pharmacy.id);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), pharmacy.id];
+      }
+      return [...prev, pharmacy.id];
+    });
+  };
+
+  const comparedPharmacies = useMemo(
+    () => results.filter((r) => comparedIds.includes(r.id)),
+    [results, comparedIds]
+  );
 
   // Synchronize view mode with URL search param
   const viewMode: ViewMode = viewParam === 'map' ? 'map' : 'list';
@@ -69,6 +92,7 @@ export const SearchResults: React.FC = () => {
 
   // GPS hook
   const geo = useGeolocation();
+  const { user } = useAuth();
   const fetchSeqRef = useRef<number>(0);
 
   const fetchResults = useCallback(
@@ -88,6 +112,16 @@ export const SearchResults: React.FC = () => {
         if (seq !== fetchSeqRef.current) return;
         setCurrentMedicine(medicine);
         setResults(searchResults);
+
+        if (user?.role === 'CUSTOMER' && medicineQuery.trim()) {
+          void customerAccountService
+            .recordSearch({
+              query: medicineQuery.trim(),
+              area: searchArea,
+              medicineId: medicine?.id,
+            })
+            .catch(() => {});
+        }
       } catch (err: unknown) {
         if (seq !== fetchSeqRef.current) return;
         const message =
@@ -144,9 +178,21 @@ export const SearchResults: React.FC = () => {
       list = list.filter((p) => p.isOpen);
     }
 
+    // 24/7 only
+    if (filters.open24Hours) {
+      list = list.filter((p) => Boolean(p.is24Hours));
+    }
+
+    // Max price
+    if (filters.maxPrice !== null && Number.isFinite(filters.maxPrice)) {
+      list = list.filter((p) => p.price === undefined || p.price <= filters.maxPrice!);
+    }
+
     // Sorting
     if (filters.sortBy === 'distance') {
       list.sort((a, b) => a.distanceKm - b.distanceKm);
+    } else if (filters.sortBy === 'price') {
+      list.sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY));
     } else if (filters.sortBy === 'freshness') {
       list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
     } else if (filters.sortBy === 'availability') {
@@ -212,6 +258,8 @@ export const SearchResults: React.FC = () => {
     filters.distanceKm !== 15 ||
     filters.availability.length > 0 ||
     filters.openNow ||
+    filters.open24Hours ||
+    filters.maxPrice !== null ||
     filters.sortBy !== 'distance';
 
   return (
@@ -260,6 +308,7 @@ export const SearchResults: React.FC = () => {
           error={geo.error}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 
@@ -271,6 +320,7 @@ export const SearchResults: React.FC = () => {
           error={null}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 
@@ -282,6 +332,7 @@ export const SearchResults: React.FC = () => {
           error={geo.error}
           onRequestLocation={handleRequestLocation}
           onDismiss={handleDismissBanner}
+          onSelectArea={(ward) => handleSearchSubmit({ query: queryParam, area: ward })}
         />
       )}
 
@@ -397,6 +448,28 @@ export const SearchResults: React.FC = () => {
                   <X size={12} aria-hidden="true" />
                 </button>
               )}
+              {filters.open24Hours && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, open24Hours: false }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>24/7 Open</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {filters.maxPrice !== null && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, maxPrice: null }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>Max ৳{filters.maxPrice}</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setFilters(INITIAL_FILTERS)}
@@ -414,6 +487,14 @@ export const SearchResults: React.FC = () => {
               </button>
             </div>
           )}
+
+          {/* Pharmacy Comparison Panel */}
+          <PharmacyComparePanel
+            pharmacies={comparedPharmacies}
+            onRemove={(id) => setComparedIds((prev) => prev.filter((item) => item !== id))}
+            onClear={() => setComparedIds([])}
+            onSelectPharmacy={handleSelectPharmacy}
+          />
 
           {/* Content: either List or Map — same filteredAndSortedResults feed */}
           {viewMode === 'list' ? (
@@ -436,6 +517,8 @@ export const SearchResults: React.FC = () => {
               onSelectAlternative={handleSelectAlternative}
               onReportDiscrepancy={(pharmacy) => setReportingPharmacy(pharmacy)}
               onSubscribeAlert={(query) => setAlertTargetMedicine(query)}
+              comparedIds={comparedIds}
+              onToggleCompare={handleToggleCompare}
             />
           ) : (
             <Suspense

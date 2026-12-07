@@ -19,6 +19,26 @@ function isConnected(): boolean {
   return isDatabaseConnected();
 }
 
+export function findInMemoryUserById(userId: string): any | null {
+  for (const u of inMemoryUsers.values()) {
+    if (String(u.id || u._id) === String(userId)) {
+      return u;
+    }
+  }
+  return null;
+}
+
+export function updateInMemoryUser(userId: string, updates: Record<string, any>): any | null {
+  for (const [email, u] of inMemoryUsers.entries()) {
+    if (String(u.id || u._id) === String(userId)) {
+      const updated = { ...u, ...updates, updatedAt: new Date() };
+      inMemoryUsers.set(email, updated);
+      return updated;
+    }
+  }
+  return null;
+}
+
 function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
   if (typeof roleRaw !== 'string' || !roleRaw.trim()) return 'PHARMACY';
   const cleaned = roleRaw.trim().toUpperCase().replace(/[\s-]+/g, '_');

@@ -2,7 +2,7 @@
 import React from 'react';
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
-import { ChevronRight, Phone, PhoneOff, Navigation, CheckCircle2, AlertTriangle, RefreshCw, SearchX, Bell, MapPin, Clock } from 'lucide-react';
+import { ChevronRight, Phone, PhoneOff, Navigation, CheckCircle2, AlertTriangle, RefreshCw, SearchX, Bell, MapPin, Clock, Scale } from 'lucide-react';
 import { getDirectionsRoute, sanitizePhoneNumber } from '../utils/routingUtils';
 import type { NearbyPharmacyResult } from '../types';
 
@@ -18,6 +18,8 @@ interface SearchResultsListProps {
   onSelectAlternative?: (altQuery: string) => void;
   onReportDiscrepancy?: (pharmacy: NearbyPharmacyResult) => void;
   onSubscribeAlert?: (medicineQuery: string) => void;
+  comparedIds?: string[];
+  onToggleCompare?: (pharmacy: NearbyPharmacyResult) => void;
 }
 
 export const SearchResultsList: React.FC<SearchResultsListProps> = ({
@@ -32,6 +34,8 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
   onSelectAlternative,
   onReportDiscrepancy,
   onSubscribeAlert,
+  comparedIds = [],
+  onToggleCompare,
 }) => {
   // 1. Loading State
   if (isLoading) {
@@ -344,6 +348,23 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
                 <span className="customer-distance-pill">
                   <span>{pharmacy.distanceKm} km away</span>
                 </span>
+                {typeof pharmacy.price === 'number' && (
+                  <span className="pharmacy-pill-tag" style={{ fontWeight: 700 }}>
+                    ৳{pharmacy.price.toFixed(2)} / unit
+                  </span>
+                )}
+                {pharmacy.is24Hours && (
+                  <span
+                    className="pharmacy-pill-tag"
+                    style={{
+                      backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                      color: 'var(--color-status-available)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    24/7 Open
+                  </span>
+                )}
                 <span
                   style={{
                     display: 'inline-flex',
@@ -362,11 +383,32 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
               </div>
             </div>
 
-            {pharmacy.isDemoData && (
-              <span className="pharmacy-pill-tag" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
-                Demo Data
-              </span>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {onToggleCompare && (
+                <button
+                  type="button"
+                  onClick={() => onToggleCompare(pharmacy)}
+                  className={comparedIds.includes(pharmacy.id) ? 'btn-primary' : 'btn-secondary'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '11.5px',
+                    padding: '4px 10px',
+                    borderRadius: 'var(--radius-md)',
+                  }}
+                  aria-pressed={comparedIds.includes(pharmacy.id)}
+                >
+                  <Scale size={12} aria-hidden="true" />
+                  <span>{comparedIds.includes(pharmacy.id) ? 'Comparing' : 'Compare'}</span>
+                </button>
+              )}
+              {pharmacy.isDemoData && (
+                <span className="pharmacy-pill-tag" style={{ fontSize: '10px', textTransform: 'uppercase' }}>
+                  Demo Data
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Availability Status & Freshness Badge */}

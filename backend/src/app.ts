@@ -26,6 +26,10 @@ import {
   publicDiscoveryRateLimiter,
   apiWriteRateLimiter,
 } from './middleware/rateLimit';
+import { savedMedicineRouter } from './routes/savedMedicineRoutes';
+import { searchHistoryRouter } from './routes/searchHistoryRoutes';
+import { discrepancyReportRouter } from './routes/discrepancyReportRoutes';
+import { reviewRouter } from './routes/reviewRoutes';
 
 export const app: Application = express();
 app.disable('x-powered-by');
@@ -73,6 +77,10 @@ app.use('/api/v1/medicines', publicDiscoveryRateLimiter, medicineRouter);
 app.use('/api/v1/availability', publicDiscoveryRateLimiter, availabilityRouter);
 app.use('/api/v1/reservations', apiWriteRateLimiter, reservationRouter);
 app.use('/api/v1/subscriptions', apiWriteRateLimiter, alertSubscriptionRouter);
+app.use('/api/v1/saved-medicines', apiWriteRateLimiter, savedMedicineRouter);
+app.use('/api/v1/search-history', apiWriteRateLimiter, searchHistoryRouter);
+app.use('/api/v1/reports', apiWriteRateLimiter, discrepancyReportRouter);
+app.use('/api/v1/reviews', publicDiscoveryRateLimiter, reviewRouter);
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {

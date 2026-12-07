@@ -164,6 +164,8 @@ app.use('/api/v1', customerApp);
 // Curated Catalogue Search
 app.get('/medicines', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
 app.get('/api/medicines', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
+app.get('/medicines/search', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
+app.get('/api/medicines/search', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
 
 // Customer Proximity & Availability Discovery
 app.get('/pharmacies/nearby', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);

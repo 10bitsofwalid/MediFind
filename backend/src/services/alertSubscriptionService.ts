@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import { AlertSubscription, IAlertSubscription } from '../models/AlertSubscription';
 import { Medicine } from '../models/Medicine';
-import { assertDatabaseAvailable } from '../config/database';
+import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { execQuery } from '../utils/queryHelpers';
+import { findMedicineById } from './stockService';
 
 export interface CreateSubscriptionDTO {
   customerId: string;
@@ -12,9 +13,64 @@ export interface CreateSubscriptionDTO {
   searchArea: string;
 }
 
+const inMemorySubscriptions = new Map<string, any>();
+
+function useInMemoryFallback(): boolean {
+  return (
+    !isDatabaseConnected() &&
+    process.env.NODE_ENV !== 'test' &&
+    !process.env.JEST_WORKER_ID
+  );
+}
+
+export function clearInMemorySubscriptions(): void {
+  inMemorySubscriptions.clear();
+}
+
 export class AlertSubscriptionService {
-  async createSubscription(data: CreateSubscriptionDTO): Promise<IAlertSubscription> {
+  async createSubscription(data: CreateSubscriptionDTO): Promise<IAlertSubscription | any> {
     assertDatabaseAvailable();
+
+    if (useInMemoryFallback()) {
+      const medicine = await findMedicineById(String(data.medicineId));
+      if (!medicine || !medicine.active) {
+        const err = new Error('Medicine not found in active catalogue.');
+        (err as any).status = 404;
+        throw err;
+      }
+
+      for (const sub of inMemorySubscriptions.values()) {
+        if (
+          String(sub.customerId) === String(data.customerId) &&
+          String(sub.medicineId) === String(data.medicineId) &&
+          sub.active === true
+        ) {
+          const err = new Error('You already have an active restock alert for this medicine.');
+          (err as any).status = 409;
+          throw err;
+        }
+      }
+
+      const subId = `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const now = new Date();
+      const sub = {
+        _id: subId,
+        id: subId,
+        customerId: data.customerId,
+        medicineId: String(medicine.id),
+        medicineName: `${medicine.name} (${medicine.strength})`,
+        contactMethod: data.contactMethod,
+        contactValue: data.contactValue.trim(),
+        searchArea: data.searchArea.trim(),
+        active: true,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      inMemorySubscriptions.set(subId, sub);
+      return sub;
+    }
+
     if (!mongoose.Types.ObjectId.isValid(data.medicineId)) {
       const err = new Error('Invalid medicine ID format.');
       (err as any).status = 400;
@@ -55,16 +111,40 @@ export class AlertSubscriptionService {
     return sub;
   }
 
-  async getCustomerSubscriptions(customerId: string): Promise<IAlertSubscription[]> {
+  async getCustomerSubscriptions(customerId: string): Promise<IAlertSubscription[] | any[]> {
     assertDatabaseAvailable();
+    if (useInMemoryFallback()) {
+      const list: any[] = [];
+      for (const sub of inMemorySubscriptions.values()) {
+        if (String(sub.customerId) === String(customerId) && sub.active === true) {
+          list.push(sub);
+        }
+      }
+      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return list;
+    }
+
     return execQuery<IAlertSubscription[]>(
       AlertSubscription.find({ customerId, active: true }).sort({ createdAt: -1 }),
       { lean: true }
     );
   }
 
-  async cancelSubscription(customerId: string, subscriptionId: string): Promise<IAlertSubscription> {
+  async cancelSubscription(customerId: string, subscriptionId: string): Promise<IAlertSubscription | any> {
     assertDatabaseAvailable();
+    if (useInMemoryFallback()) {
+      const sub = inMemorySubscriptions.get(subscriptionId);
+      if (!sub || String(sub.customerId) !== String(customerId)) {
+        const err = new Error('Alert subscription not found or access denied.');
+        (err as any).status = 404;
+        throw err;
+      }
+      sub.active = false;
+      sub.status = 'cancelled';
+      sub.updatedAt = new Date();
+      return sub;
+    }
+
     if (!mongoose.Types.ObjectId.isValid(subscriptionId)) {
       const err = new Error('Invalid subscription ID format.');
       (err as any).status = 400;
@@ -81,6 +161,31 @@ export class AlertSubscriptionService {
     sub.active = false;
     await sub.save();
     return sub;
+  }
+
+  async triggerRestockNotifications(medicineId: string): Promise<number> {
+    const now = new Date();
+    if (useInMemoryFallback()) {
+      let count = 0;
+      for (const sub of inMemorySubscriptions.values()) {
+        if (String(sub.medicineId) === String(medicineId) && sub.active === true && !sub.notifiedAt) {
+          sub.notifiedAt = now;
+          sub.status = 'notified';
+          sub.updatedAt = now;
+          count += 1;
+        }
+      }
+      return count;
+    }
+
+    if (!isDatabaseConnected() || !mongoose.Types.ObjectId.isValid(medicineId)) {
+      return 0;
+    }
+    const res = await AlertSubscription.updateMany(
+      { medicineId, active: true, notifiedAt: { $exists: false } },
+      { $set: { notifiedAt: now } }
+    );
+    return res.modifiedCount || 0;
   }
 }
 

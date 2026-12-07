@@ -25,6 +25,12 @@ export interface IUser extends Document {
   disabledReason?: string | null;
   credentialsRotatedAt?: Date | null;
   tokenVersion?: number;
+  notificationPreferences?: {
+    emailAlerts: boolean;
+    smsAlerts: boolean;
+    restockAlerts: boolean;
+    reservationReminders: boolean;
+  };
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;
@@ -112,6 +118,12 @@ export const UserSchema = new Schema<IUser>(
     tokenVersion: {
       type: Number,
       default: 0,
+    },
+    notificationPreferences: {
+      emailAlerts: { type: Boolean, default: true },
+      smsAlerts: { type: Boolean, default: false },
+      restockAlerts: { type: Boolean, default: true },
+      reservationReminders: { type: Boolean, default: true },
     },
   },
   {
