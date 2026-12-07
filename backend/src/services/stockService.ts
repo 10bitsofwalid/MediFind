@@ -481,7 +481,7 @@ export async function searchCatalogue(
   const qClean = (query || '').trim().toLowerCase();
   const formClean = (form || '').trim().toLowerCase();
   const queryTokens = qClean.split(/\s+/).filter(Boolean);
-  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 200));
 
   let pool: Medicine[] = [];
 
@@ -500,15 +500,16 @@ export async function searchCatalogue(
             { genericName: { $regex: escaped, $options: 'i' } },
             { strength: { $regex: escaped, $options: 'i' } },
             { manufacturer: { $regex: escaped, $options: 'i' } },
+            { category: { $regex: escaped, $options: 'i' } },
           ],
         };
       });
     }
     const docs = await MedicineModel.find(filter)
       .select(
-        'id name brandName genericName form dosageForm strength manufacturer description prescriptionRequired active isSynthetic isDemoData demoSeedBatchId seedVersion'
+        'id name brandName genericName form dosageForm strength manufacturer category description prescriptionRequired active isSynthetic isDemoData demoSeedBatchId seedVersion'
       )
-      .sort({ name: 1, brandName: 1 })
+      .sort({ category: 1, name: 1, brandName: 1 })
       .limit(safeLimit)
       .lean();
     pool = docs.map((d: any) => ({
@@ -518,6 +519,7 @@ export async function searchCatalogue(
       form: d.form || d.dosageForm || '',
       strength: d.strength,
       manufacturer: d.manufacturer,
+      category: d.category,
       description: d.description,
       prescriptionRequired: Boolean(d.prescriptionRequired),
       active: d.active !== false,

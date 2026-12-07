@@ -19,7 +19,12 @@ import { BrandLogo } from '../../components/BrandLogo';
 function isReturnPathAllowedForRole(path: string, role: Role): boolean {
   if (role === 'PHARMACY') return path.startsWith('/pharmacy');
   if (role === 'ADMIN') return path.startsWith('/admin');
-  return path === '/' || path.startsWith('/search') || path.startsWith('/medicine');
+  return (
+    path === '/' ||
+    path.startsWith('/search') ||
+    path.startsWith('/medicine') ||
+    path.startsWith('/reserve')
+  );
 }
 
 export const LoginPage: React.FC = () => {

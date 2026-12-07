@@ -69,3 +69,23 @@ export const cancelReservation = async (req: AuthRequest, res: Response, next: N
     next(err);
   }
 };
+
+export const collectReservation = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const customerId = req.user?.userId;
+    if (!customerId) {
+      res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } });
+      return;
+    }
+
+    const reservationId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await reservationService.collectReservation(customerId, reservationId);
+    res.status(200).json({ success: true, message: 'Reservation marked as collected.', data: result });
+  } catch (err: any) {
+    if (err.status) {
+      res.status(err.status).json({ success: false, error: { code: err.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST', message: err.message } });
+      return;
+    }
+    next(err);
+  }
+};

@@ -221,7 +221,7 @@ export class ReservationService {
     return execQuery<IReservation[]>(
       Reservation.find({ customerId })
         .populate('pharmacyId', 'name address phone')
-        .populate('medicineId', 'brandName genericName strength')
+        .populate('medicineId', 'brandName genericName strength form')
         .sort({ createdAt: -1 }),
       { lean: true }
     );
@@ -294,6 +294,31 @@ export class ReservationService {
     return reservation;
   }
 
+  async collectReservation(customerId: string, reservationId: string): Promise<IReservation> {
+    assertDatabaseAvailable();
+    if (!mongoose.Types.ObjectId.isValid(reservationId)) {
+      const err = new Error('Invalid reservation ID format.');
+      (err as any).status = 400;
+      throw err;
+    }
+
+    const reservation = await Reservation.findOne({ _id: reservationId, customerId });
+    if (!reservation) {
+      const err = new Error('Reservation not found or access denied.');
+      (err as any).status = 404;
+      throw err;
+    }
+
+    if (reservation.status !== 'active') {
+      const err = new Error('Only active reservations can be marked as collected.');
+      (err as any).status = 400;
+      throw err;
+    }
+
+    reservation.status = 'collected';
+    await reservation.save();
+    return reservation;
+  }
   async sweepExpiredReservations(referenceDate = new Date()): Promise<number> {
     if (useInMemoryFallback()) {
       let count = 0;

@@ -1,5 +1,6 @@
 // frontend/src/features/customer/components/RegisteredPharmaciesSection.tsx
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
+import { Link } from 'react-router-dom';
 import {
   medicineService,
   type PublicPharmacyProfile,
@@ -658,14 +659,36 @@ export const RegisteredPharmaciesSection: React.FC<RegisteredPharmaciesSectionPr
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onInspectMedicine(item.medicineId || item.medicineName)}
-                        className="customer-quick-chip"
-                        style={{ minHeight: '32px', padding: '4px 10px', fontSize: '11.5px' }}
-                      >
-                        Medicine info
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => onInspectMedicine(item.medicineId || item.medicineName)}
+                          className="customer-quick-chip"
+                          style={{ minHeight: '32px', padding: '4px 10px', fontSize: '11.5px' }}
+                        >
+                          Medicine info
+                        </button>
+                        {item.stockStatus !== 'out' && (
+                          <Link
+                            to={`/reserve/${encodeURIComponent(activeProfile.id)}?q=${encodeURIComponent(
+                              item.medicineName
+                            )}&medicineId=${encodeURIComponent(item.medicineId)}`}
+                            className="btn-primary"
+                            style={{
+                              minHeight: '32px',
+                              padding: '4px 10px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              borderRadius: 'var(--radius-full)',
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            Reserve pickup
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
