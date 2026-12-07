@@ -44,6 +44,8 @@ import { getMedicinesHandler } from './controllers/stockController';
 import {
   searchNearbyPharmaciesHandler,
   getPharmacyAvailabilityHandler,
+  listPublicPharmaciesHandler,
+  getPublicPharmacyProfileHandler,
 } from './controllers/availabilityController';
 import {
   getQualityThresholdsHandler,
@@ -168,8 +170,12 @@ app.get('/medicines/search', publicDiscoveryRateLimiter, requireDatabaseReady, g
 app.get('/api/medicines/search', publicDiscoveryRateLimiter, requireDatabaseReady, getMedicinesHandler);
 
 // Customer Proximity & Availability Discovery
+app.get('/pharmacies', publicDiscoveryRateLimiter, requireDatabaseReady, listPublicPharmaciesHandler);
+app.get('/api/pharmacies', publicDiscoveryRateLimiter, requireDatabaseReady, listPublicPharmaciesHandler);
 app.get('/pharmacies/nearby', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
 app.get('/api/pharmacies/nearby', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
+app.get('/pharmacies/:pharmacyId', publicDiscoveryRateLimiter, requireDatabaseReady, getPublicPharmacyProfileHandler);
+app.get('/api/pharmacies/:pharmacyId', publicDiscoveryRateLimiter, requireDatabaseReady, getPublicPharmacyProfileHandler);
 app.get('/availability/search', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
 app.get('/api/availability/search', publicDiscoveryRateLimiter, requireDatabaseReady, searchNearbyPharmaciesHandler);
 app.get('/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, requireDatabaseReady, getPharmacyAvailabilityHandler);

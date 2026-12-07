@@ -14,7 +14,8 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
 }) => {
   return (
     <section
-      aria-label={`Medicine reference details for ${medicine.name}`}
+      id="medicine-details-section"
+      aria-label={`Medicine reference details and alternatives for ${medicine.name}`}
       className="customer-detail-hero"
       style={{
         display: 'flex',
@@ -22,6 +23,18 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
         gap: '14px',
       }}
     >
+      <div
+        style={{
+          fontSize: '11px',
+          fontWeight: 700,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+          color: 'var(--color-action-primary)',
+        }}
+      >
+        Medicine details &amp; alternatives
+      </div>
+
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', minWidth: 0, flex: '1 1 260px' }}>
           <div
@@ -56,6 +69,19 @@ export const MedicineCatalogueCard: React.FC<MedicineCatalogueCardProps> = ({
                 </span>
               )}
             </div>
+
+            {medicine.description && (
+              <p
+                style={{
+                  margin: '6px 0 0',
+                  fontSize: '13px',
+                  color: 'var(--color-text-secondary)',
+                  lineHeight: 1.45,
+                }}
+              >
+                {medicine.description}
+              </p>
+            )}
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
               <span className="pharmacy-pill-tag">Generic: {medicine.genericName}</span>

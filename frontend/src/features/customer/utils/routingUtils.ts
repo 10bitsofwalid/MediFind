@@ -4,6 +4,8 @@
 export interface NavigationRouteOptions {
   latitude?: number | null;
   longitude?: number | null;
+  originLatitude?: number | null;
+  originLongitude?: number | null;
   address?: string;
   pharmacyName: string;
 }
@@ -34,11 +36,14 @@ export function isValidCoordinate(lat?: number | null, lng?: number | null): boo
  * When coordinates are missing or zero, falls back to encoded address & pharmacy name search
  */
 export function getDirectionsRoute(options: NavigationRouteOptions): NavigationRouteResult {
-  const { latitude, longitude, address, pharmacyName } = options;
+  const { latitude, longitude, originLatitude, originLongitude, address, pharmacyName } = options;
 
   if (isValidCoordinate(latitude, longitude)) {
+    const originParam = isValidCoordinate(originLatitude, originLongitude)
+      ? `&origin=${originLatitude},${originLongitude}`
+      : '';
     return {
-      url: `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`,
+      url: `https://www.google.com/maps/dir/?api=1${originParam}&destination=${latitude},${longitude}`,
       mode: 'coordinates',
       hasExactCoordinates: true,
       label: `Directions to ${pharmacyName} (via GPS coordinates)`,

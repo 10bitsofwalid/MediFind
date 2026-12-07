@@ -4,13 +4,22 @@ import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
 import { ChevronRight, Phone, PhoneOff, Navigation, CheckCircle2, AlertTriangle, RefreshCw, SearchX, Bell, MapPin, Clock, Scale } from 'lucide-react';
 import { getDirectionsRoute, sanitizePhoneNumber } from '../utils/routingUtils';
-import type { NearbyPharmacyResult } from '../types';
+import type { NearbyPharmacyResult, SortOption } from '../types';
+
+const SORT_LABELS: Record<SortOption, string> = {
+  distance: 'Sorted by distance',
+  price: 'Sorted by price',
+  freshness: 'Sorted by freshness',
+  availability: 'Sorted by availability',
+};
 
 interface SearchResultsListProps {
   results: NearbyPharmacyResult[];
   isLoading: boolean;
   errorMessage: string | null;
   searchQuery: string;
+  medicineName?: string;
+  sortBy?: SortOption;
   onRetry: () => void;
   onSelectPharmacy?: (pharmacyId: string) => void;
   onCallPharmacy?: (phone: string) => void;
@@ -27,6 +36,8 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
   isLoading,
   errorMessage,
   searchQuery,
+  medicineName,
+  sortBy = 'distance',
   onRetry,
   onSelectPharmacy,
   onCallPharmacy,
@@ -279,14 +290,25 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
   }
 
   // 4. Success State (Render List of Pharmacy Results)
+  const displayMedicine = medicineName || searchQuery;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '8px',
+          padding: '0 4px',
+        }}
+      >
         <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-          {results.length} {results.length === 1 ? 'pharmacy' : 'pharmacies'} reporting this medicine
+          {results.length} {results.length === 1 ? 'pharmacy' : 'pharmacies'} reporting{' '}
+          <strong style={{ color: 'var(--color-text-primary)' }}>{displayMedicine}</strong>
         </span>
         <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-          Sorted by distance
+          {SORT_LABELS[sortBy]}
         </span>
       </div>
 
@@ -564,20 +586,6 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
           </div>
         </article>
       ))}
-
-      <div
-        role="note"
-        aria-label="Stock disclaimer"
-        style={{
-          fontSize: '12px',
-          color: 'var(--color-text-secondary)',
-          textAlign: 'center',
-          marginTop: '8px',
-          lineHeight: 1.4,
-        }}
-      >
-        Availability is pharmacy-reported and can change. Always check the last-updated timestamp and call ahead before travelling.
-      </div>
     </div>
   );
 };

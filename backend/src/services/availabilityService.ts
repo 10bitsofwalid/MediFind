@@ -678,3 +678,210 @@ export async function getPharmacyPublicAvailability(pharmacyId: string): Promise
     ...buildSyntheticDisplayMetadata(s),
   }));
 }
+
+export interface PublicPharmacyProfile {
+  id: string;
+  name: string;
+  phone?: string;
+  address: string;
+  formattedAddress: string;
+  area?: string;
+  city?: string;
+  latitude: number;
+  longitude: number;
+  openingHours: string;
+  structuredHours?: Record<string, unknown>;
+  isOpen: boolean;
+  openingHoursText: string;
+  status: 'verified' | 'pending';
+  isVerified: boolean;
+  licenseNo?: string;
+  issuingAuthority?: string;
+  licenseType?: string;
+  isSynthetic?: boolean;
+  isDemoData?: boolean;
+}
+
+function toPublicPharmacyProfile(pharmacy: any, now: Date): PublicPharmacyProfile {
+  const isVerified =
+    pharmacy.status === 'verified' || pharmacy.verificationStatus === 'Verified';
+  const coords = pharmacy.location?.coordinates;
+  const lng = coords?.[0] ?? pharmacy.longitude ?? 90.3742;
+  const lat = coords?.[1] ?? pharmacy.latitude ?? 23.7461;
+  const { isOpen, hoursText } = getPharmacyOpenState(pharmacy.openingHours || '', now);
+  const syntheticMeta = buildSyntheticDisplayMetadata(pharmacy);
+
+  return {
+    id: String(pharmacy._id || pharmacy.id),
+    name: pharmacy.name,
+    phone: pharmacy.phone,
+    address: pharmacy.address || pharmacy.formattedAddress || '',
+    formattedAddress: pharmacy.formattedAddress || pharmacy.address || '',
+    area: pharmacy.area || undefined,
+    city: pharmacy.city || undefined,
+    latitude: lat,
+    longitude: lng,
+    openingHours: pharmacy.openingHours || '',
+    structuredHours: pharmacy.structuredHours,
+    isOpen,
+    openingHoursText: hoursText || pharmacy.openingHours || 'Schedule on file',
+    status: isVerified ? 'verified' : 'pending',
+    isVerified,
+    // Only expose regulatory license fields for verified pharmacies
+    licenseNo: isVerified ? pharmacy.licenseNo : undefined,
+    issuingAuthority: isVerified ? pharmacy.issuingAuthority : undefined,
+    licenseType: isVerified ? pharmacy.licenseType : undefined,
+    isSynthetic: syntheticMeta.isSynthetic,
+    isDemoData: syntheticMeta.isDemoData,
+  };
+}
+
+export async function listRegisteredPharmacies(query?: string): Promise<PublicPharmacyProfile[]> {
+  assertDatabaseAvailable();
+  const now = new Date();
+  let rawList: any[] = [];
+
+  if (isConnected()) {
+    rawList = await execQuery<any[]>(
+      Pharmacy.find({
+        $or: [
+          { status: { $in: ['verified', 'pending'] } },
+          { verificationStatus: 'Verified' },
+        ],
+      }),
+      {
+        select:
+          'name phone address formattedAddress area city location latitude longitude openingHours structuredHours status verificationStatus licenseNo issuingAuthority licenseType isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
+  } else {
+    rawList = getAllInMemoryPharmacies().filter(
+      (p: any) =>
+        p.status === 'verified' ||
+        p.status === 'pending' ||
+        p.verificationStatus === 'Verified'
+    );
+  }
+
+  let profiles = rawList.map((p) => toPublicPharmacyProfile(p, now));
+
+  const trimmed = (query || '').trim().toLowerCase();
+  if (trimmed) {
+    profiles = profiles.filter((p) =>
+      `${p.name} ${p.address} ${p.formattedAddress} ${p.area || ''} ${p.city || ''}`
+        .toLowerCase()
+        .includes(trimmed)
+    );
+  }
+
+  profiles.sort((a, b) => {
+    if (a.isVerified !== b.isVerified) return a.isVerified ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return profiles;
+}
+
+export async function getPublicPharmacyProfile(pharmacyId: string): Promise<{
+  pharmacy: PublicPharmacyProfile;
+  inventory: Array<{
+    medicineId: string;
+    medicineName: string;
+    genericName: string;
+    strength: string;
+    form: string;
+    stockStatus: StockStatus;
+    quantity?: number;
+    updatedAt: string;
+    isStale: boolean;
+  }>;
+} | null> {
+  assertDatabaseAvailable();
+  const id = String(pharmacyId || '').trim();
+  if (!id) return null;
+
+  let rawPharmacy: any = null;
+  if (isConnected()) {
+    const queryFilter: Record<string, unknown> = Types.ObjectId.isValid(id)
+      ? { _id: new Types.ObjectId(id) }
+      : { id };
+    rawPharmacy = await execQuery<any>(
+      Pharmacy.findOne({
+        ...queryFilter,
+        $or: [
+          { status: { $in: ['verified', 'pending'] } },
+          { verificationStatus: 'Verified' },
+        ],
+      }),
+      {
+        select:
+          'name phone address formattedAddress area city location latitude longitude openingHours structuredHours status verificationStatus licenseNo issuingAuthority licenseType isSynthetic isDemoData demoSeedBatchId seedVersion',
+        lean: true,
+      }
+    );
+  } else {
+    rawPharmacy =
+      getAllInMemoryPharmacies().find(
+        (p: any) =>
+          (String(p._id || p.id) === id) &&
+          (p.status === 'verified' || p.status === 'pending' || p.verificationStatus === 'Verified')
+      ) || null;
+  }
+
+  if (!rawPharmacy) return null;
+
+  const now = new Date();
+  const pharmacy = toPublicPharmacyProfile(rawPharmacy, now);
+  const pharmaIdCandidates: Array<string | Types.ObjectId> = [pharmacy.id];
+  if (Types.ObjectId.isValid(pharmacy.id)) {
+    pharmaIdCandidates.push(new Types.ObjectId(pharmacy.id));
+  }
+
+  const rawStocks = isConnected()
+    ? await execQuery<any[]>(
+        Stock.find({ pharmacyId: { $in: pharmaIdCandidates } }),
+        {
+          select: 'medicineId status stockStatus quantity updatedAt medicineName genericName strength form',
+          lean: true,
+        }
+      )
+    : getAllInMemoryStocks().filter((s: any) => String(s.pharmacyId) === pharmacy.id);
+
+  const inventory: Array<{
+    medicineId: string;
+    medicineName: string;
+    genericName: string;
+    strength: string;
+    form: string;
+    stockStatus: StockStatus;
+    quantity?: number;
+    updatedAt: string;
+    isStale: boolean;
+  }> = [];
+
+  for (const s of rawStocks) {
+    const medId = String(s.medicineId);
+    const med = !isConnected() ? await findMedicineById(medId) : null;
+    const updatedAtIso =
+      s.updatedAt instanceof Date
+        ? s.updatedAt.toISOString()
+        : String(s.updatedAt || now.toISOString());
+    const fresh = calculateFreshness(updatedAtIso);
+    const stockStatus: StockStatus = s.status || s.stockStatus || 'out';
+
+    inventory.push({
+      medicineId: medId,
+      medicineName: s.medicineName || med?.name || (med as any)?.brandName || 'Medicine',
+      genericName: s.genericName || med?.genericName || '',
+      strength: s.strength || med?.strength || '',
+      form: s.form || med?.form || (med as any)?.dosageForm || '',
+      stockStatus,
+      quantity: typeof s.quantity === 'number' ? s.quantity : undefined,
+      updatedAt: updatedAtIso,
+      isStale: fresh.isStale,
+    });
+  }
+
+  return { pharmacy, inventory };
+}
