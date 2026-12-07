@@ -258,6 +258,8 @@ export const SearchResults: React.FC = () => {
     filters.distanceKm !== 15 ||
     filters.availability.length > 0 ||
     filters.openNow ||
+    filters.open24Hours ||
+    filters.maxPrice !== null ||
     filters.sortBy !== 'distance';
 
   return (
@@ -443,6 +445,28 @@ export const SearchResults: React.FC = () => {
                   style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
                 >
                   <span>Open now</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {filters.open24Hours && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, open24Hours: false }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>24/7 Open</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {filters.maxPrice !== null && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, maxPrice: null }))}
+                  className="customer-quick-chip"
+                  style={{ minHeight: '32px', padding: '4px 10px', fontSize: '12px' }}
+                >
+                  <span>Max ৳{filters.maxPrice}</span>
                   <X size={12} aria-hidden="true" />
                 </button>
               )}
