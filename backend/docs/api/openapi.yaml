@@ -252,3 +252,77 @@ paths:
           description: Validation error (e.g. missing reason for rejection or suspension)
         '403':
           description: Admin role required
+
+  /admin/medicines:
+    get:
+      tags: [Admin Catalogue]
+      summary: List curated catalogue medicines (active and inactive)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Paginated list of medicines
+    post:
+      tags: [Admin Catalogue]
+      summary: Create a curated medicine entry
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, genericName, form, strength]
+              properties:
+                name:
+                  type: string
+                genericName:
+                  type: string
+                form:
+                  type: string
+                strength:
+                  type: string
+                source:
+                  type: string
+                  enum: [dgda, medex, admin_curated, who_essential, national_formulary, manual_verified]
+                active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Medicine created and audit event recorded
+        '422':
+          description: Validation error
+
+  /admin/medicines/{id}:
+    patch:
+      tags: [Admin Catalogue]
+      summary: Update curated medicine metadata
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine updated
+
+  /admin/medicines/{id}/deactivate:
+    patch:
+      tags: [Admin Catalogue]
+      summary: Soft-deactivate a medicine without deleting historical stock/reservation references
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine soft-deactivated

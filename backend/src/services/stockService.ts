@@ -383,6 +383,11 @@ export async function findStockRecord(stockId: string): Promise<any | null> {
   return null;
 }
 
+export function getInMemoryMedicinesStore(): Map<string, any> {
+  ensureSyntheticFixtures();
+  return inMemoryMedicines;
+}
+
 /**
  * Manually seeds a medicine into active catalogue storage (for test setup).
  */

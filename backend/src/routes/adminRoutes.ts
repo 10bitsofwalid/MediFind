@@ -10,6 +10,10 @@ import {
   suspendPharmacyHandler,
   reactivatePharmacyHandler,
   updatePharmacyStatusHandler,
+  listAdminMedicinesHandler,
+  createAdminMedicineHandler,
+  updateAdminMedicineHandler,
+  toggleAdminMedicineActiveHandler,
 } from '../controllers/adminController';
 
 const adminRouter = Router();
@@ -24,6 +28,15 @@ adminRouter.post('/pharmacy-applications/:applicationId/reject', rejectPharmacyA
 adminRouter.post('/pharmacies/:pharmacyId/suspend', suspendPharmacyHandler);
 adminRouter.post('/pharmacies/:pharmacyId/reactivate', reactivatePharmacyHandler);
 adminRouter.patch('/pharmacies/:id/status', updatePharmacyStatusHandler);
+
+// Medicine Catalogue Management (soft deactivation only)
+adminRouter.get('/medicines', listAdminMedicinesHandler);
+adminRouter.post('/medicines', createAdminMedicineHandler);
+adminRouter.patch('/medicines/:id', updateAdminMedicineHandler);
+adminRouter.post('/medicines/:id/activate', toggleAdminMedicineActiveHandler(true));
+adminRouter.patch('/medicines/:id/activate', toggleAdminMedicineActiveHandler(true));
+adminRouter.post('/medicines/:id/deactivate', toggleAdminMedicineActiveHandler(false));
+adminRouter.patch('/medicines/:id/deactivate', toggleAdminMedicineActiveHandler(false));
 
 // Settings / Quality Thresholds
 adminRouter.get('/settings/quality-thresholds', getQualityThresholdsHandler);

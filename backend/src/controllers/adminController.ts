@@ -13,10 +13,13 @@ import {
   syncPharmacyVerificationStatus,
 } from '../services/pharmacyService';
 import { recordAuditEvent } from '../services/auditService';
+import { medicineService } from '../services/medicineService';
 import {
   parsePaginationParams,
   sanitizeQueryString,
   validatePharmacyStatusDecision,
+  validateMedicineCreatePayload,
+  validateMedicineUpdatePayload,
 } from '../validators/adminValidators';
 import { wrapEnvelope, formatApplicationResponse } from '../utils/responseEnvelope';
 import type { VerificationStatus } from '../types/pharmacy';
@@ -296,3 +299,124 @@ export async function updatePharmacyStatusHandler(
     next(err);
   }
 }
+
+/**
+ * Handles GET /admin/medicines
+ */
+export async function listAdminMedicinesHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = sanitizeQueryString(req.query.query || req.query.search, 100);
+    const active = sanitizeQueryString(req.query.active, 10);
+    const source = sanitizeQueryString(req.query.source, 50);
+    const { page, limit } = parsePaginationParams(req.query as Record<string, unknown>, 50);
+
+    const result = await medicineService.listAdminMedicines({ query, active, source, page, limit });
+    res.status(200).json({
+      data: result.items,
+      pagination: result.pagination,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles POST /admin/medicines
+ */
+export async function createAdminMedicineHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const payload = validateMedicineCreatePayload(req.body);
+    const created = await medicineService.createAdminMedicine(payload);
+    const { actor, actorId, actorRole } = getActorInfo(req);
+
+    await recordAuditEvent({
+      actor,
+      actorId,
+      actorRole,
+      action: 'CREATE_MEDICINE',
+      actionLabel: `Added medicine ${created.name}`,
+      target: `${created.name} (${created.strength})`,
+      targetId: created.id,
+      targetType: 'medicine',
+      outcome: created.active ? 'Active in curated catalogue' : 'Created as inactive',
+    });
+
+    res.status(201).json(wrapEnvelope(created));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles PATCH /admin/medicines/:id
+ */
+export async function updateAdminMedicineHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const rawId = req.params.id;
+    const medicineId = Array.isArray(rawId) ? rawId[0] : rawId;
+    const payload = validateMedicineUpdatePayload(req.body);
+    const updated = await medicineService.updateAdminMedicine(String(medicineId), payload);
+    const { actor, actorId, actorRole } = getActorInfo(req);
+
+    await recordAuditEvent({
+      actor,
+      actorId,
+      actorRole,
+      action: 'UPDATE_MEDICINE',
+      actionLabel: `Updated medicine ${updated.name}`,
+      target: `${updated.name} (${updated.strength})`,
+      targetId: updated.id,
+      targetType: 'medicine',
+      outcome: 'Catalogue metadata updated',
+    });
+
+    res.status(200).json(wrapEnvelope(updated));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles POST/PATCH /admin/medicines/:id/activate and /deactivate
+ */
+export function toggleAdminMedicineActiveHandler(
+  active: boolean
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const rawId = req.params.id;
+      const medicineId = Array.isArray(rawId) ? rawId[0] : rawId;
+      const updated = await medicineService.setAdminMedicineActiveState(String(medicineId), active);
+      const { actor, actorId, actorRole } = getActorInfo(req);
+
+      await recordAuditEvent({
+        actor,
+        actorId,
+        actorRole,
+        action: active ? 'ACTIVATE_MEDICINE' : 'DEACTIVATE_MEDICINE',
+        actionLabel: `${active ? 'Activated' : 'Deactivated'} medicine ${updated.name}`,
+        target: updated.name,
+        targetId: updated.id,
+        targetType: 'medicine',
+        outcome: active ? 'Included in customer search' : 'Excluded from customer search',
+      });
+
+      res.status(200).json(wrapEnvelope(updated));
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
