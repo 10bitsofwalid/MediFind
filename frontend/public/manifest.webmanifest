@@ -1,0 +1,16 @@
+{
+  "name": "MediFind — Medicine Discovery & Pharmacy Availability",
+  "short_name": "MediFind",
+  "description": "Find nearby verified pharmacies and real-time medicine availability in Dhaka.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#176B87",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
