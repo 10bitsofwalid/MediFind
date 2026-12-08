@@ -241,10 +241,10 @@ export async function connectAndVerifyDatabase(
 
   const nodeEnv = normalizeNodeEnv(process.env.NODE_ENV);
   const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const defaultMaxPool = isVercel ? '10' : '20';
+  const defaultMaxPool = isVercel ? '5' : '20';
   const envMaxPool = Number.parseInt(process.env.MONGO_MAX_POOL_SIZE || defaultMaxPool, 10);
   const maxPoolSize =
-    options.maxPoolSize ?? (Number.isFinite(envMaxPool) && envMaxPool > 0 ? envMaxPool : 10);
+    options.maxPoolSize ?? (Number.isFinite(envMaxPool) && envMaxPool > 0 ? envMaxPool : 5);
   const envMinPool = Number.parseInt(
     process.env.MONGO_MIN_POOL_SIZE || (nodeEnv === 'test' || isVercel ? '0' : '2'),
     10
@@ -259,7 +259,7 @@ export async function connectAndVerifyDatabase(
     socketTimeoutMS: 45000,
     maxPoolSize,
     minPoolSize,
-    maxIdleTimeMS: 30000,
+    maxIdleTimeMS: isVercel ? 15000 : 30000,
     heartbeatFrequencyMS: 10000,
     compressors: ['zlib'],
     autoIndex: nodeEnv !== 'production',

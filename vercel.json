@@ -12,11 +12,19 @@
   },
   "rewrites": [
     {
+      "source": "/api",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     },
     {
       "source": "/health",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/health/ready",
       "destination": "/api/index"
     },
     {
@@ -30,6 +38,12 @@
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/expire-reservations",
+      "schedule": "0 0 * * *"
     }
   ],
   "headers": [

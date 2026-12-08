@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import {
+  getCorsOrigins,
   hasMongoUriPlaceholder,
   isFailClosedEnvironment,
   sanitizeConnectionError,
@@ -64,7 +65,33 @@ dotenv.config({ quiet: true } as any);
 
 export { validateEnvironment };
 
-const envConfig = validateEnvironment();
+const isServerlessRuntime =
+  process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+
+function resolveInitialEnvConfig() {
+  try {
+    return validateEnvironment();
+  } catch (err) {
+    if (!isServerlessRuntime) {
+      throw err;
+    }
+    console.error(
+      `[Serverless Config] Environment validation deferred: ${sanitizeConnectionError(err)}`
+    );
+    return {
+      port: Number.parseInt(process.env.PORT || '5000', 10) || 5000,
+      nodeEnv: process.env.NODE_ENV || 'production',
+      mongoUri: (process.env.MONGODB_URI || '').trim(),
+      databaseName: 'medifind',
+      jwtSecret: '',
+      corsOrigins: getCorsOrigins(),
+      allowSyntheticFallback: false,
+      isFailClosed: isFailClosedEnvironment(),
+    };
+  }
+}
+
+const envConfig = resolveInitialEnvConfig();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -80,13 +107,48 @@ app.use(
         callback(null, true);
         return;
       }
-      callback(null, envConfig.corsOrigins.includes(origin));
+      callback(null, getCorsOrigins().includes(origin));
     },
     credentials: true,
   })
 );
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// Edge CDN & browser caching directives (public catalog vs private/auth endpoints)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const pathLower = req.path.toLowerCase();
+  if (
+    req.method === 'GET' &&
+    (pathLower === '/medicines' ||
+      pathLower === '/api/medicines' ||
+      pathLower === '/medicines/search' ||
+      pathLower === '/api/medicines/search' ||
+      pathLower === '/config/thresholds' ||
+      pathLower === '/api/config/thresholds' ||
+      pathLower === '/api/v1/medicines' ||
+      pathLower === '/api/v1/config/thresholds')
+  ) {
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+  } else if (
+    pathLower.startsWith('/auth') ||
+    pathLower.startsWith('/api/auth') ||
+    pathLower.startsWith('/owner') ||
+    pathLower.startsWith('/api/owner') ||
+    pathLower.startsWith('/admin') ||
+    pathLower.startsWith('/api/admin') ||
+    pathLower.startsWith('/api/v1/auth') ||
+    pathLower.startsWith('/api/v1/users') ||
+    pathLower.startsWith('/api/v1/reservations') ||
+    pathLower.startsWith('/api/v1/subscriptions') ||
+    pathLower.startsWith('/api/v1/saved-medicines') ||
+    pathLower.startsWith('/api/v1/search-history') ||
+    pathLower.startsWith('/api/v1/reports')
+  ) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+  next();
+});
 
 // Privacy-Preserving Structured Request Logging
 app.use((req: Request, res: Response, next: NextFunction) => {
