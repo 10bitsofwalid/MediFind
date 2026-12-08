@@ -10,6 +10,7 @@ import type {
   InventorySortOption,
 } from '../../types/medicine';
 import { stockService, StockServiceError } from '../../services/stockService';
+import { useRealtime } from '../../app/useRealtime';
 import { AvailabilityStatus } from '../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../components/FreshnessBadge';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
@@ -130,6 +131,20 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
     item: StockInventoryRecord | null;
   }>({ isOpen: false, mode: 'add', item: null });
   const [historyItem, setHistoryItem] = useState<StockInventoryRecord | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshInventorySilently = useCallback(async () => {
+    if (isFetchingRef.current || inFlightStockIdsRef.current.size > 0) return;
+    isFetchingRef.current = true;
+    try {
+      const items = await stockService.getInventory(pharmacyId);
+      setInventory(items);
+    } catch {
+      // Preserve visible inventory and row feedback on background sync error
+    } finally {
+      isFetchingRef.current = false;
+    }
+  }, [pharmacyId]);
 
   const fetchInventory = useCallback(async (preserveVisibleList = false) => {
     if (isFetchingRef.current) return;
@@ -188,6 +203,36 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
       isMounted = false;
     };
   }, [pharmacyId, externalRefreshNonce]);
+
+  useEffect(() => {
+    const unsubEvents = subscribe(
+      [
+        'inventory.updated',
+        'reservation.created',
+        'reservation.updated',
+        'stock_report.created',
+        'stock_report.updated',
+      ],
+      () => {
+        void refreshInventorySilently();
+      }
+    );
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshInventorySilently();
+    });
+    return () => {
+      unsubEvents();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshInventorySilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshInventorySilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshInventorySilently]);
 
   useEffect(() => {
     if (!isLoading && !loadError && onInventoryChange) {

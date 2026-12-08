@@ -53,6 +53,7 @@ import { ReservationQueue } from './ReservationQueue';
 import { StockReminderSettings } from './StockReminderSettings';
 import { DeleteApplicationModal } from '../../components/DeleteApplicationModal';
 import type { OwnerReservationSummary } from '../../services/ownerReservationService';
+import { useRealtime } from '../../app/useRealtime';
 import {
   reportService,
   type AvailabilityReportRecord,
@@ -85,8 +86,9 @@ export const PharmacyDashboard: React.FC = () => {
 
   const isFetchingStatusRef = useRef<boolean>(false);
   const isDeletingRef = useRef<boolean>(false);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
 
-  const syncFirstApprovalNotice = (
+  const syncFirstApprovalNotice = useCallback((
     appRes: PharmacyApplicationResponse | null,
     profileRes: Pharmacy | null
   ) => {
@@ -110,7 +112,7 @@ export const PharmacyDashboard: React.FC = () => {
       localStorage.removeItem(seenKey);
       setShowFirstApprovalNotice(false);
     }
-  };
+  }, []);
 
   const dismissFirstApprovalNotice = () => {
     const entityId = application?.applicationId || pharmacy?._id;
@@ -130,7 +132,7 @@ export const PharmacyDashboard: React.FC = () => {
       .catch(() => {});
   };
 
-  const fetchStatus = async (showRefreshingIndicator = false) => {
+  const fetchStatus = useCallback(async (showRefreshingIndicator = false) => {
     if (isFetchingStatusRef.current) return;
     isFetchingStatusRef.current = true;
     if (showRefreshingIndicator) setIsRefreshing(true);
@@ -171,7 +173,7 @@ export const PharmacyDashboard: React.FC = () => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  };
+  }, [syncFirstApprovalNotice]);
 
   useEffect(() => {
     let isMounted = true;
@@ -210,7 +212,7 @@ export const PharmacyDashboard: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncFirstApprovalNotice]);
 
   useEffect(() => {
     if (!showFirstApprovalNotice) return;
@@ -286,6 +288,54 @@ export const PharmacyDashboard: React.FC = () => {
       active = false;
     };
   }, [pharmacy?._id, pharmacy?.id, pharmacy?.status, application?.pharmacyId, application?.status]);
+
+  const refreshOwnerReportsSilently = useCallback(() => {
+    const pId = pharmacy?._id || pharmacy?.id || application?.pharmacyId || '';
+    const st = application?.status || pharmacy?.status;
+    if (!pId || st !== 'verified') return;
+    reportService
+      .getOwnerReports(pId)
+      .then((list) => setCustomerReports(list))
+      .catch(() => undefined);
+  }, [pharmacy?._id, pharmacy?.id, pharmacy?.status, application?.pharmacyId, application?.status]);
+
+  useEffect(() => {
+    const unsubStatus = subscribe(
+      ['pharmacy_application.status_changed', 'pharmacy.status_changed', 'pharmacy.updated'],
+      () => {
+        void fetchStatus(false);
+        refreshOwnerReportsSilently();
+        setInventoryRefreshNonce((n) => n + 1);
+      }
+    );
+    const unsubReports = subscribe(['stock_report.created', 'stock_report.updated'], () => {
+      refreshOwnerReportsSilently();
+      setInventoryRefreshNonce((n) => n + 1);
+    });
+    const unsubInventory = subscribe('inventory.updated', () => {
+      setInventoryRefreshNonce((n) => n + 1);
+    });
+    const unsubReconnect = subscribeReconnect(() => {
+      void fetchStatus(false);
+      refreshOwnerReportsSilently();
+      setInventoryRefreshNonce((n) => n + 1);
+    });
+    return () => {
+      unsubStatus();
+      unsubReports();
+      unsubInventory();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, fetchStatus, refreshOwnerReportsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void fetchStatus(false);
+      refreshOwnerReportsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, fetchStatus, refreshOwnerReportsSilently]);
 
   const handleAcknowledgeReport = async (report: AvailabilityReportRecord) => {
     try {

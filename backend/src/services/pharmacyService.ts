@@ -30,6 +30,7 @@ import type {
 } from '../types/pharmacy';
 import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 // In-memory store for development fallback and unit tests when MongoDB is offline
 const inMemoryPharmacies = new Map<string, any>();
@@ -563,6 +564,25 @@ export async function updatePharmacyProfile(
     recordIdempotentResponse(ownerId, idempotencyKey, 200, formatPharmacyResponse(pharmacy, true));
   }
 
+  const pharmacyIdStr = String(pharmacy._id || pharmacy.id);
+  publishRealtimeEvent({
+    event: 'pharmacy.updated',
+    resourceId: pharmacyIdStr,
+    resourceType: 'pharmacy',
+    data: {
+      pharmacyId: pharmacyIdStr,
+      pharmacyName: pharmacy.name,
+      status: pharmacy.status,
+      updatedAt: pharmacy.updatedAt instanceof Date ? pharmacy.updatedAt.toISOString() : new Date().toISOString(),
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [String(ownerId)],
+      pharmacyIds: [pharmacyIdStr],
+      publicVerifiedCustomerSignal: pharmacy.status === 'verified',
+    },
+  });
+
   return pharmacy;
 }
 
@@ -664,6 +684,26 @@ export async function updateOpeningHours(
   } catch {
     // Non-blocking sync
   }
+
+  const pharmacyIdStr = String(pharmacy._id || pharmacy.id);
+  publishRealtimeEvent({
+    event: 'pharmacy.updated',
+    resourceId: pharmacyIdStr,
+    resourceType: 'pharmacy',
+    data: {
+      pharmacyId: pharmacyIdStr,
+      pharmacyName: pharmacy.name,
+      status: pharmacy.status,
+      openingHours: derivedOpeningHours,
+      updatedAt: new Date().toISOString(),
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [String(ownerId)],
+      pharmacyIds: [pharmacyIdStr],
+      publicVerifiedCustomerSignal: pharmacy.status === 'verified',
+    },
+  });
 
   return {
     structuredHours: typedHours,

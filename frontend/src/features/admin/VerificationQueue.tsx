@@ -1,10 +1,11 @@
 // src/features/admin/VerificationQueue.tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminService, type AdminPharmacyApplicationItem } from '../../services/adminService';
 import type { VerificationStatus } from '../../types/pharmacy';
 import { AdminLayout } from './components/AdminLayout';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { useRealtime } from '../../app/useRealtime';
 import {
   Search,
   CheckCircle2,
@@ -41,6 +42,23 @@ export const VerificationQueue: React.FC = () => {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<AdminPharmacyApplicationItem | null>(null);
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshApplicationsSilently = useCallback(async () => {
+    try {
+      const list = await adminService.getPharmacyApplications();
+      setItems(list);
+      setSelectedItem((prev) => {
+        if (!prev) return null;
+        return (
+          list.find((entry) => entry.application.applicationId === prev.application.applicationId) ||
+          prev
+        );
+      });
+    } catch {
+      // Keep current list visible if background sync fails
+    }
+  }, []);
 
   const loadApplications = async () => {
     setIsLoading(true);
@@ -82,6 +100,35 @@ export const VerificationQueue: React.FC = () => {
       isMounted = false;
     };
   }, [searchParams]);
+
+  useEffect(() => {
+    const unsubEvents = subscribe(
+      [
+        'pharmacy_application.submitted',
+        'pharmacy_application.updated',
+        'pharmacy_application.withdrawn',
+        'pharmacy_application.status_changed',
+      ],
+      () => {
+        void refreshApplicationsSilently();
+      }
+    );
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshApplicationsSilently();
+    });
+    return () => {
+      unsubEvents();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshApplicationsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshApplicationsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshApplicationsSilently]);
 
   const pendingCount = useMemo(
     () => items.filter((entry) => entry.application.status === 'pending').length,

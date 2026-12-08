@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api } from '../../services/api';
 import { useAuth } from '../../app/useAuth';
+import { useRealtime } from '../../app/useRealtime';
 import {
   customerAccountService,
   type SavedMedicineItem,
@@ -276,6 +277,7 @@ export const CustomerProfilePage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [busyRecordId, setBusyRecordId] = useState<string | null>(null);
   const [receiptRecord, setReceiptRecord] = useState<ReservationRecord | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
 
   const loadReservations = useCallback(async () => {
     if (!user || user.role !== 'CUSTOMER') {
@@ -312,12 +314,33 @@ export const CustomerProfilePage: React.FC = () => {
     };
     window.addEventListener('medifind:reservation_created', handleChange);
     window.addEventListener('medifind:reservation_updated', handleChange);
+    const unsubReports = subscribe('stock_report.updated', () => {
+      if (isCustomerSignedIn) {
+        void loadAccountHub();
+      }
+    });
+    const unsubReconnect = subscribeReconnect(() => {
+      void loadReservations();
+      if (isCustomerSignedIn) {
+        void loadAccountHub();
+      }
+    });
     return () => {
       window.clearTimeout(initTimer);
       window.removeEventListener('medifind:reservation_created', handleChange);
       window.removeEventListener('medifind:reservation_updated', handleChange);
+      unsubReports();
+      unsubReconnect();
     };
-  }, [loadReservations]);
+  }, [loadReservations, loadAccountHub, isCustomerSignedIn, subscribe, subscribeReconnect]);
+
+  useEffect(() => {
+    if (!isFallbackActive || !isCustomerSignedIn) return;
+    const pollId = window.setInterval(() => {
+      void loadReservations();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, isCustomerSignedIn, loadReservations]);
 
   const counts = useMemo(() => {
     let pending = 0;

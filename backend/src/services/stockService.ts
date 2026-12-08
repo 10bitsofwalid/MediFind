@@ -47,6 +47,7 @@ import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database
 import { escapeRegex } from '../utils/queryHelpers';
 import { alertSubscriptionService } from './alertSubscriptionService';
 import { getStaleThresholdHours } from './systemSettingService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -1069,6 +1070,26 @@ export async function addOwnerInventoryItem(
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 201, wrapEnvelope(result));
   }
+  publishRealtimeEvent({
+    event: 'inventory.updated',
+    resourceId: persistedStockId,
+    resourceType: 'inventory',
+    data: {
+      stockId: persistedStockId,
+      pharmacyId,
+      medicineId,
+      medicineName: medicine.name,
+      status: result.status,
+      quantity: result.quantity,
+      updatedAt: result.updatedAt,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [ownerId],
+      pharmacyIds: [pharmacyId],
+      publicVerifiedCustomerSignal: pharmacy.status === 'verified',
+    },
+  });
   return result;
 }
 
@@ -1350,6 +1371,26 @@ export async function updateOwnerInventoryItem(
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 200, wrapEnvelope(result));
   }
+  publishRealtimeEvent({
+    event: 'inventory.updated',
+    resourceId: actualStockId,
+    resourceType: 'inventory',
+    data: {
+      stockId: actualStockId,
+      pharmacyId,
+      medicineId: actualMedicineId,
+      medicineName: existing.medicineName,
+      status: result.status,
+      quantity: result.quantity,
+      updatedAt: result.updatedAt,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [ownerId],
+      pharmacyIds: [pharmacyId],
+      publicVerifiedCustomerSignal: pharmacy.status === 'verified',
+    },
+  });
   return result;
 }
 
@@ -1603,6 +1644,27 @@ export async function reconfirmOwnerInventoryItem(
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 200, wrapEnvelope(result));
   }
+  publishRealtimeEvent({
+    event: 'inventory.updated',
+    resourceId: actualStockId,
+    resourceType: 'inventory',
+    data: {
+      stockId: actualStockId,
+      pharmacyId,
+      medicineId: actualMedicineId,
+      medicineName: existing.medicineName,
+      status: result.status,
+      quantity: result.quantity,
+      updatedAt: result.updatedAt,
+      reconfirmed: true,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [ownerId],
+      pharmacyIds: [pharmacyId],
+      publicVerifiedCustomerSignal: pharmacy.status === 'verified',
+    },
+  });
   return result;
 }
 

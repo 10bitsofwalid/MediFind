@@ -1,9 +1,11 @@
 // src/app/App.tsx
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './AuthProvider';
+import { RealtimeProvider } from './RealtimeProvider';
 import { Navbar } from '../components/Navbar';
 import { WelcomeRoleModal } from '../components/WelcomeRoleModal';
 import { PharmacyStockReminderManager } from '../components/PharmacyStockReminderManager';
+import { RealtimeToastRegion } from '../components/RealtimeNotificationBar';
 import { AppRoutes } from './routes';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import '../index.css';
@@ -13,6 +15,7 @@ export function App() {
     <ErrorBoundary fallbackTitle="MediFind Application Error">
       <BrowserRouter>
         <AuthProvider>
+          <RealtimeProvider>
           <div
             style={{
               minHeight: '100vh',
@@ -35,6 +38,9 @@ export function App() {
 
             {/* Pharmacy Owner Stock Reminder Pop-ups */}
             <PharmacyStockReminderManager />
+
+            {/* Real-Time Update Toast Notifications */}
+            <RealtimeToastRegion />
 
             {/* Main Application Content */}
             <main id="main-content" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
@@ -65,6 +71,7 @@ export function App() {
               </div>
             </footer>
           </div>
+          </RealtimeProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

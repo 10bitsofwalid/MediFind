@@ -24,6 +24,7 @@ import { LocationPicker } from '../../components/LocationPicker';
 import { OpeningHoursBuilder } from '../../components/OpeningHoursBuilder';
 import { DeleteApplicationModal } from '../../components/DeleteApplicationModal';
 import { DEFAULT_LATITUDE, DEFAULT_LONGITUDE } from '../../config/constants';
+import { useRealtime } from '../../app/useRealtime';
 import {
   Building2,
   MapPin,
@@ -145,6 +146,7 @@ export const PharmacyRegisterPage: React.FC = () => {
 
   const isSubmittingRef = useRef<boolean>(false);
   const isDeletingRef = useRef<boolean>(false);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
 
   const hydrateFromExisting = useCallback((existing: PharmacyApplicationResponse) => {
     setSubmittedApplication(existing);
@@ -223,6 +225,45 @@ export const PharmacyRegisterPage: React.FC = () => {
       isMounted = false;
     };
   }, [hydrateFromExisting, isAuthenticated]);
+
+  useEffect(() => {
+    if (!submittedApplication || isResubmittingExisting) return;
+
+    const refreshSubmittedStatus = () => {
+      getPharmacyApplication()
+        .then((latest) => {
+          if (latest && latest.data) {
+            hydrateFromExisting(latest);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const unsub = subscribe(
+      ['pharmacy_application.status_changed', 'pharmacy.status_changed'],
+      refreshSubmittedStatus
+    );
+    const unsubReconnect = subscribeReconnect(refreshSubmittedStatus);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [submittedApplication, isResubmittingExisting, subscribe, subscribeReconnect, hydrateFromExisting]);
+
+  useEffect(() => {
+    if (!isFallbackActive || !submittedApplication || isResubmittingExisting) return;
+    if (submittedApplication.status !== 'pending') return;
+    const pollId = window.setInterval(() => {
+      getPharmacyApplication()
+        .then((latest) => {
+          if (latest && latest.data && latest.status !== submittedApplication.status) {
+            hydrateFromExisting(latest);
+          }
+        })
+        .catch(() => undefined);
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, submittedApplication, isResubmittingExisting, hydrateFromExisting]);
 
   // Auto-save form draft to sessionStorage on changes
   useEffect(() => {

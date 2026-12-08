@@ -12,6 +12,7 @@ import {
 } from '../../services/pharmacyService';
 import { OneTapStockControl } from './OneTapStockControl';
 import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
+import { useRealtime } from '../../app/useRealtime';
 import {
   Building2,
   Lock,
@@ -25,6 +26,7 @@ export const PharmacyInventoryPage: React.FC = () => {
   const [pharmacy, setPharmacy] = useState<Pharmacy | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect } = useRealtime();
 
   const loadPharmacyContext = useCallback(async () => {
     setIsLoading(true);
@@ -103,6 +105,30 @@ export const PharmacyInventoryPage: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const refreshSilently = () => {
+      Promise.allSettled([getPharmacyApplication(), getPharmacyProfile()])
+        .then(([appResult, profileResult]) => {
+          const appRes = appResult.status === 'fulfilled' ? appResult.value : null;
+          const profileRes = profileResult.status === 'fulfilled' ? profileResult.value : null;
+          if (appRes || profileRes) {
+            setApplication(appRes);
+            setPharmacy(profileRes);
+          }
+        })
+        .catch(() => undefined);
+    };
+    const unsub = subscribe(
+      ['pharmacy_application.status_changed', 'pharmacy.status_changed', 'pharmacy.updated'],
+      refreshSilently
+    );
+    const unsubReconnect = subscribeReconnect(refreshSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect]);
 
   if (isLoading) {
     return (

@@ -21,6 +21,8 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { RealtimeNotificationBell } from './RealtimeNotificationBar';
+import { useRealtime } from '../app/useRealtime';
 
 const USER_TYPE_LABELS: Record<Role, string> = {
   CUSTOMER: 'Customer',
@@ -38,6 +40,7 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, selectedUserType, openWelcomeModal, logout } = useAuth();
+  const { unreadReservationsCount, unreadApplicationsCount } = useRealtime();
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -192,6 +195,12 @@ export const Navbar: React.FC = () => {
             <nav className="desktop-nav" aria-label="Main Navigation">
               {navLinks.map(({ to, label, icon: Icon }) => {
                 const isActive = location.pathname === to;
+                const badgeCount =
+                  to === '/pharmacy/reservations'
+                    ? unreadReservationsCount
+                    : to === '/admin/verification'
+                    ? unreadApplicationsCount
+                    : 0;
                 return (
                   <Link
                     key={to}
@@ -201,13 +210,34 @@ export const Navbar: React.FC = () => {
                   >
                     <Icon size={15} aria-hidden="true" />
                     <span>{label}</span>
+                    {badgeCount > 0 && (
+                      <span
+                        aria-label={`${badgeCount} unread updates`}
+                        style={{
+                          minWidth: '17px',
+                          height: '17px',
+                          padding: '0 5px',
+                          borderRadius: 'var(--radius-full)',
+                          backgroundColor: isActive ? '#ffffff' : 'var(--color-action-primary)',
+                          color: isActive ? 'var(--color-action-primary)' : '#ffffff',
+                          fontSize: '10.5px',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
             </nav>
 
-            {/* User Type Switcher, Sign Out & Mobile Menu Toggle */}
+            {/* User Type Switcher, Notifications, Sign Out & Mobile Menu Toggle */}
             <div className="navbar-actions">
+              <RealtimeNotificationBell />
               <button
                 type="button"
                 onClick={openWelcomeModal}

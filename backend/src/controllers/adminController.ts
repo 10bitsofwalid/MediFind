@@ -38,6 +38,7 @@ import {
 } from '../validators/adminValidators';
 import { wrapEnvelope, formatApplicationResponse } from '../utils/responseEnvelope';
 import type { VerificationStatus } from '../types/pharmacy';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 function getActorInfo(req: Request): { actor: string; actorId: string | null; actorRole: string } {
   const actorId = req.user?.userId ? String(req.user.userId) : null;
@@ -162,6 +163,46 @@ async function applyPharmacyDecision(
     reason: defaultReason,
     outcome: `Status changed to ${status}`,
   });
+
+  const ownerIdStr = updatedApp?.ownerId ? String(updatedApp.ownerId) : '';
+  publishRealtimeEvent({
+    event: 'pharmacy_application.status_changed',
+    resourceId: String(updatedApp._id),
+    resourceType: 'pharmacy_application',
+    data: {
+      applicationId: String(updatedApp._id),
+      pharmacyId: pharmacyIdStr,
+      pharmacyName,
+      status,
+      reason: defaultReason,
+      nextStep,
+      reviewedAt: updatedApp.reviewedAt ? new Date(updatedApp.reviewedAt).toISOString() : now.toISOString(),
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: ownerIdStr ? [ownerIdStr] : [],
+      pharmacyIds: [pharmacyIdStr],
+    },
+  });
+
+  if (status === 'verified' || status === 'suspended') {
+    publishRealtimeEvent({
+      event: 'pharmacy.status_changed',
+      resourceId: pharmacyIdStr,
+      resourceType: 'pharmacy',
+      data: {
+        pharmacyId: pharmacyIdStr,
+        pharmacyName,
+        status,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerIdStr ? [ownerIdStr] : [],
+        pharmacyIds: [pharmacyIdStr],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+  }
 
   return updatedApp;
 }
@@ -530,6 +571,25 @@ export async function resolveAdminReportHandler(
       targetType: 'report',
       reason: validated.reason,
       outcome: validated.outcome,
+    });
+
+    publishRealtimeEvent({
+      event: 'stock_report.updated',
+      resourceId: updated.id,
+      resourceType: 'stock_report',
+      data: {
+        reportId: updated.id,
+        pharmacyId: updated.pharmacyId,
+        pharmacyName: updated.pharmacyName,
+        medicineId: updated.medicineId,
+        medicineName: updated.medicineName,
+        status: updated.status,
+      },
+      target: {
+        roles: ['ADMIN'],
+        pharmacyIds: [String(updated.pharmacyId)],
+        userIds: updated.customerId ? [String(updated.customerId)] : [],
+      },
     });
 
     res.status(200).json(wrapEnvelope(updated));

@@ -1,9 +1,10 @@
 // src/features/admin/AdminDashboard.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { adminService, type AdminPharmacyApplicationItem } from '../../services/adminService';
 import type { AdminOverviewStats, AuditLogEntry, TrustQualitySignal } from '../../types/admin';
 import { AdminLayout } from './components/AdminLayout';
+import { useRealtime } from '../../app/useRealtime';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 
 function formatRelativeOrTime(iso: string): string {
@@ -31,6 +32,24 @@ export const AdminDashboard: React.FC = () => {
   const [recentActivity, setRecentActivity] = useState<AuditLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshOverviewSilently = useCallback(async () => {
+    try {
+      const [nextStats, apps, signals, logs] = await Promise.all([
+        adminService.getOverviewStats(),
+        adminService.getPharmacyApplications(),
+        adminService.getTrustQualitySignals(),
+        adminService.getAuditLogs(),
+      ]);
+      setStats(nextStats);
+      setQueueItems(apps.filter((a) => a.application.status === 'pending'));
+      setTrustSignals(signals);
+      setRecentActivity(logs.slice(0, 4));
+    } catch {
+      // Keep current dashboard data visible if background refresh fails
+    }
+  }, []);
 
   const loadOverview = async () => {
     setIsLoading(true);
@@ -79,6 +98,41 @@ export const AdminDashboard: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const unsubEvents = subscribe(
+      [
+        'pharmacy_application.submitted',
+        'pharmacy_application.updated',
+        'pharmacy_application.withdrawn',
+        'pharmacy_application.status_changed',
+        'reservation.created',
+        'reservation.updated',
+        'stock_report.created',
+        'stock_report.updated',
+        'inventory.updated',
+        'pharmacy.status_changed',
+      ],
+      () => {
+        void refreshOverviewSilently();
+      }
+    );
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshOverviewSilently();
+    });
+    return () => {
+      unsubEvents();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshOverviewSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshOverviewSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshOverviewSilently]);
 
   const pendingCount = stats?.pendingPharmacies ?? queueItems.length;
 

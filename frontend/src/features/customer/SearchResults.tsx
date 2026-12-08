@@ -21,6 +21,7 @@ import { sanitizePhoneNumber } from './utils/routingUtils';
 import { ArrowLeft, MapPin, Map, List, X, ArrowDown } from 'lucide-react';
 import { customerAccountService } from './services/customerAccountService';
 import { useAuth } from '../../app/useAuth';
+import { useRealtime } from '../../app/useRealtime';
 import type { NearbyPharmacyResult, AvailabilityFilter } from './types';
 
 const AVAILABILITY_RANK: Record<string, number> = {
@@ -109,6 +110,7 @@ export const SearchResults: React.FC = () => {
   // GPS hook
   const geo = useGeolocation();
   const { user } = useAuth();
+  const { subscribe, subscribeReconnect } = useRealtime();
   const fetchSeqRef = useRef<number>(0);
 
   const fetchResults = useCallback(
@@ -199,6 +201,41 @@ export const SearchResults: React.FC = () => {
       clearTimeout(timer);
     };
   }, [queryParam, fetchAreaKey, searchOrigin.lat, searchOrigin.lng, fetchResults]);
+
+  const refreshSearchResultsSilently = useCallback(async () => {
+    const effectiveArea = fetchAreaKey === '__GPS__' ? 'Current Location (GPS)' : fetchAreaKey;
+    const seq = ++fetchSeqRef.current;
+    try {
+      const { medicine, results: searchResults } = await medicineService.searchNearbyPharmacies({
+        query: queryParam,
+        area: effectiveArea,
+        latitude: searchOrigin.lat,
+        longitude: searchOrigin.lng,
+        radiusKm: 25,
+      });
+      if (seq !== fetchSeqRef.current) return;
+      setCurrentMedicine(medicine);
+      setResults(searchResults);
+    } catch {
+      // Keep current search results visible if background refresh fails
+    }
+  }, [queryParam, fetchAreaKey, searchOrigin.lat, searchOrigin.lng]);
+
+  useEffect(() => {
+    const unsubEvents = subscribe(
+      ['inventory.updated', 'pharmacy.status_changed', 'pharmacy.updated'],
+      () => {
+        void refreshSearchResultsSilently();
+      }
+    );
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshSearchResultsSilently();
+    });
+    return () => {
+      unsubEvents();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshSearchResultsSilently]);
 
   // Client-side filtering & sorting
   const filteredAndSortedResults = useMemo(() => {

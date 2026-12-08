@@ -1,8 +1,9 @@
 // src/features/admin/AvailabilityReportsPage.tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { adminService } from '../../services/adminService';
 import type { AdminAvailabilityReport, AvailabilityReportStatus } from '../../types/admin';
 import { AdminLayout } from './components/AdminLayout';
+import { useRealtime } from '../../app/useRealtime';
 import {
   Search,
   AlertCircle,
@@ -43,6 +44,16 @@ export const AvailabilityReportsPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshReportsSilently = useCallback(async () => {
+    try {
+      const list = await adminService.getAvailabilityReports();
+      setReports(list);
+    } catch {
+      // Preserve current reports list on background sync failure
+    }
+  }, []);
 
   const loadReports = async () => {
     setIsLoading(true);
@@ -77,6 +88,27 @@ export const AvailabilityReportsPage: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const unsubEvents = subscribe(['stock_report.created', 'stock_report.updated'], () => {
+      void refreshReportsSilently();
+    });
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshReportsSilently();
+    });
+    return () => {
+      unsubEvents();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshReportsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshReportsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshReportsSilently]);
 
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

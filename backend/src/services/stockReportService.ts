@@ -10,6 +10,20 @@ import { findPharmacyByOwner } from './pharmacyService';
 import { assertPharmacyOwnership } from '../auth/ownership';
 import { ApplicationError } from '../utils/errors';
 import { generateHistoryId, getAllInMemoryStocks } from './stockService';
+import { getAllInMemoryPharmacies } from './pharmacyService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
+
+async function resolveOwnerIdForReport(pharmacyId: string): Promise<string | null> {
+  if (!pharmacyId) return null;
+  if (isDatabaseConnected() && Types.ObjectId.isValid(pharmacyId)) {
+    const ph = await Pharmacy.findById(pharmacyId).select('ownerId').lean().catch(() => null);
+    if (ph && (ph as any).ownerId) return String((ph as any).ownerId);
+  }
+  const mem = getAllInMemoryPharmacies().find(
+    (p: any) => String(p._id || p.id) === String(pharmacyId)
+  );
+  return mem?.ownerId ? String(mem.ownerId) : null;
+}
 
 export interface SubmitStockReportDTO {
   pharmacyId: string;
@@ -429,7 +443,48 @@ export async function submitStockReport(
   }
 
   const flagged = await flagStockUnverifiedIfThresholdReached(pharmacyId, medicineId);
-  return formatReport(saved, flagged);
+  const formatted = formatReport(saved, flagged);
+  const ownerId = await resolveOwnerIdForReport(pharmacyId);
+  publishRealtimeEvent({
+    event: 'stock_report.created',
+    resourceId: formatted.id,
+    resourceType: 'stock_report',
+    data: {
+      reportId: formatted.id,
+      pharmacyId: formatted.pharmacyId,
+      pharmacyName: formatted.pharmacyName,
+      medicineId: formatted.medicineId,
+      medicineName: formatted.medicineName,
+      issueType: formatted.issueType,
+      status: formatted.status,
+      flaggedUnverified: flagged,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: ownerId ? [ownerId] : [],
+      pharmacyIds: [pharmacyId],
+    },
+  });
+  if (flagged) {
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${pharmacyId}:${medicineId}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId,
+        medicineId,
+        status: 'unverified',
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerId ? [ownerId] : [],
+        pharmacyIds: [pharmacyId],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+  }
+  return formatted;
 }
 
 export async function getOwnerStockReports(ownerId: string): Promise<StockReportRecordDTO[]> {
@@ -493,7 +548,25 @@ export async function acknowledgeOwnerStockReport(
       report.status = 'acknowledged';
       await report.save();
     }
-    return formatReport(report);
+    const formatted = formatReport(report);
+    publishRealtimeEvent({
+      event: 'stock_report.updated',
+      resourceId: formatted.id,
+      resourceType: 'stock_report',
+      data: {
+        reportId: formatted.id,
+        pharmacyId: formatted.pharmacyId,
+        medicineId: formatted.medicineId,
+        medicineName: formatted.medicineName,
+        status: formatted.status,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [ownerId, ...(formatted.customerId ? [formatted.customerId] : [])],
+        pharmacyIds: [pharmacyId],
+      },
+    });
+    return formatted;
   }
 
   const mem = inMemoryStockReports.get(reportId);
@@ -504,7 +577,25 @@ export async function acknowledgeOwnerStockReport(
     mem.status = 'acknowledged';
     mem.updatedAt = new Date();
   }
-  return formatReport(mem);
+  const formatted = formatReport(mem);
+  publishRealtimeEvent({
+    event: 'stock_report.updated',
+    resourceId: formatted.id,
+    resourceType: 'stock_report',
+    data: {
+      reportId: formatted.id,
+      pharmacyId: formatted.pharmacyId,
+      medicineId: formatted.medicineId,
+      medicineName: formatted.medicineName,
+      status: formatted.status,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [ownerId, ...(formatted.customerId ? [formatted.customerId] : [])],
+      pharmacyIds: [pharmacyId],
+    },
+  });
+  return formatted;
 }
 
 export async function listAdminStockReports(
@@ -578,7 +669,45 @@ export async function resolveAdminStockReport(
       outcome: options?.outcome || resolutionNotes,
       actorName: options?.resolvedByName,
     });
-    return formatReport(report);
+    const formatted = formatReport(report);
+    const ownerId = await resolveOwnerIdForReport(String(report.pharmacyId));
+    publishRealtimeEvent({
+      event: 'stock_report.updated',
+      resourceId: formatted.id,
+      resourceType: 'stock_report',
+      data: {
+        reportId: formatted.id,
+        pharmacyId: formatted.pharmacyId,
+        medicineId: formatted.medicineId,
+        medicineName: formatted.medicineName,
+        status: formatted.status,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [
+          ...(ownerId ? [ownerId] : []),
+          ...(formatted.customerId ? [formatted.customerId] : []),
+        ],
+        pharmacyIds: [String(report.pharmacyId)],
+      },
+    });
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${String(report.pharmacyId)}:${String(report.medicineId)}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId: String(report.pharmacyId),
+        medicineId: String(report.medicineId),
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerId ? [ownerId] : [],
+        pharmacyIds: [String(report.pharmacyId)],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+    return formatted;
   }
 
   const mem = inMemoryStockReports.get(reportId);
@@ -600,5 +729,43 @@ export async function resolveAdminStockReport(
     outcome: options?.outcome || resolutionNotes,
     actorName: options?.resolvedByName,
   });
-  return formatReport(mem);
+  const formatted = formatReport(mem);
+  const ownerId = await resolveOwnerIdForReport(String(mem.pharmacyId));
+  publishRealtimeEvent({
+    event: 'stock_report.updated',
+    resourceId: formatted.id,
+    resourceType: 'stock_report',
+    data: {
+      reportId: formatted.id,
+      pharmacyId: formatted.pharmacyId,
+      medicineId: formatted.medicineId,
+      medicineName: formatted.medicineName,
+      status: formatted.status,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [
+        ...(ownerId ? [ownerId] : []),
+        ...(formatted.customerId ? [formatted.customerId] : []),
+      ],
+      pharmacyIds: [String(mem.pharmacyId)],
+    },
+  });
+  publishRealtimeEvent({
+    event: 'inventory.updated',
+    resourceId: `${String(mem.pharmacyId)}:${String(mem.medicineId)}`,
+    resourceType: 'inventory',
+    data: {
+      pharmacyId: String(mem.pharmacyId),
+      medicineId: String(mem.medicineId),
+      updatedAt: new Date().toISOString(),
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: ownerId ? [ownerId] : [],
+      pharmacyIds: [String(mem.pharmacyId)],
+      publicVerifiedCustomerSignal: true,
+    },
+  });
+  return formatted;
 }

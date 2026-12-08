@@ -15,6 +15,23 @@ import {
 } from '../auth/ownership';
 import { ApplicationError } from '../utils/errors';
 import { getQualityThresholds } from './systemSettingService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
+
+async function resolvePharmacyOwnerId(pharmacyId: string): Promise<string | null> {
+  if (!pharmacyId) return null;
+  if (isDatabaseConnected()) {
+    try {
+      const ph = await Pharmacy.findById(pharmacyId).select('ownerId').lean();
+      if (ph && (ph as any).ownerId) return String((ph as any).ownerId);
+    } catch {
+      // ignore lookup error
+    }
+  }
+  const mem = getAllInMemoryPharmacies().find(
+    (p: any) => String(p._id || p.id) === String(pharmacyId)
+  );
+  return mem?.ownerId ? String(mem.ownerId) : null;
+}
 
 export interface CreateReservationDTO {
   customerId: string;
@@ -341,6 +358,47 @@ export class ReservationService {
         updatedAt: now,
       };
       inMemoryReservations.set(resId, record);
+      const ownerId = pharmacy.ownerId ? String(pharmacy.ownerId) : null;
+      const pharmIdStr = String(pharmacy._id || pharmacy.id);
+      const medIdStr = String(medicine.id);
+      publishRealtimeEvent({
+        event: 'reservation.created',
+        resourceId: resId,
+        resourceType: 'reservation',
+        data: {
+          reservationId: resId,
+          pharmacyId: pharmIdStr,
+          pharmacyName: pharmacy.name,
+          medicineId: medIdStr,
+          medicineName: medicine.name,
+          quantity: requestedQty,
+          status: 'active',
+          expiresAt: expiresAt.toISOString(),
+        },
+        target: {
+          roles: ['ADMIN'],
+          userIds: [String(data.customerId), ...(ownerId ? [ownerId] : [])],
+          pharmacyIds: [pharmIdStr],
+        },
+      });
+      publishRealtimeEvent({
+        event: 'inventory.updated',
+        resourceId: `${pharmIdStr}:${medIdStr}`,
+        resourceType: 'inventory',
+        data: {
+          pharmacyId: pharmIdStr,
+          medicineId: medIdStr,
+          status: stock.status,
+          quantity: stock.quantity,
+          updatedAt: now.toISOString(),
+        },
+        target: {
+          roles: ['ADMIN'],
+          userIds: ownerId ? [ownerId] : [],
+          pharmacyIds: [pharmIdStr],
+          publicVerifiedCustomerSignal: true,
+        },
+      });
       return record;
     }
 
@@ -380,6 +438,8 @@ export class ReservationService {
       throw err;
     }
 
+    let savedStockStatus: string | undefined;
+    let savedStockQty: number | undefined;
     if (isDatabaseConnected()) {
       const pharmFilter = Types.ObjectId.isValid(data.pharmacyId)
         ? { $in: [data.pharmacyId, new Types.ObjectId(data.pharmacyId)] }
@@ -405,7 +465,10 @@ export class ReservationService {
         (err as any).status = 409;
         throw err;
       }
+      savedStockQty = typeof updatedStock.quantity === 'number' ? Math.max(0, updatedStock.quantity) : undefined;
+      savedStockStatus = updatedStock.status || updatedStock.stockStatus;
       if (typeof updatedStock.quantity === 'number' && updatedStock.quantity <= 0) {
+        savedStockStatus = 'out';
         await Stock.updateOne(
           { _id: updatedStock._id },
           { $set: { status: 'out', stockStatus: 'out', quantity: 0 } }
@@ -418,6 +481,8 @@ export class ReservationService {
         (err as any).status = 409;
         throw err;
       }
+      savedStockStatus = stock.status || stock.stockStatus;
+      savedStockQty = stock.quantity;
     }
 
     const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
@@ -438,6 +503,52 @@ export class ReservationService {
     });
 
     await reservation.save();
+
+    const pharmIdStr = String(pharmacy._id || pharmacy.id || data.pharmacyId);
+    const ownerId = (pharmacy as any).ownerId ? String((pharmacy as any).ownerId) : null;
+    const medIdStr = String(medicine._id || medicine.id || data.medicineId);
+    const resIdStr = String(reservation._id || reservation.id);
+    const medDisplayName = (medicine as any).brandName || (medicine as any).name || 'Medicine';
+
+    publishRealtimeEvent({
+      event: 'reservation.created',
+      resourceId: resIdStr,
+      resourceType: 'reservation',
+      data: {
+        reservationId: resIdStr,
+        pharmacyId: pharmIdStr,
+        pharmacyName: pharmacy.name,
+        medicineId: medIdStr,
+        medicineName: medDisplayName,
+        quantity: requestedQty,
+        status: 'active',
+        expiresAt: expiresAt.toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [String(data.customerId), ...(ownerId ? [ownerId] : [])],
+        pharmacyIds: [pharmIdStr],
+      },
+    });
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${pharmIdStr}:${medIdStr}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId: pharmIdStr,
+        medicineId: medIdStr,
+        status: savedStockStatus,
+        quantity: savedStockQty,
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerId ? [ownerId] : [],
+        pharmacyIds: [pharmIdStr],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+
     return reservation;
   }
 
@@ -513,6 +624,42 @@ export class ReservationService {
           stock.status = 'available';
         }
       }
+      const ownerId = await resolvePharmacyOwnerId(pharmacyId);
+      publishRealtimeEvent({
+        event: 'reservation.updated',
+        resourceId: String(reservation.id || reservation._id),
+        resourceType: 'reservation',
+        data: {
+          reservationId: String(reservation.id || reservation._id),
+          pharmacyId,
+          medicineId,
+          status: 'cancelled',
+          reason: reservation.cancellationReason,
+        },
+        target: {
+          roles: ['ADMIN'],
+          userIds: [String(customerId), ...(ownerId ? [ownerId] : [])],
+          pharmacyIds: [pharmacyId],
+        },
+      });
+      publishRealtimeEvent({
+        event: 'inventory.updated',
+        resourceId: `${pharmacyId}:${medicineId}`,
+        resourceType: 'inventory',
+        data: {
+          pharmacyId,
+          medicineId,
+          status: stock?.status,
+          quantity: stock?.quantity,
+          updatedAt: new Date().toISOString(),
+        },
+        target: {
+          roles: ['ADMIN'],
+          userIds: ownerId ? [ownerId] : [],
+          pharmacyIds: [pharmacyId],
+          publicVerifiedCustomerSignal: true,
+        },
+      });
       return reservation;
     }
 
@@ -548,6 +695,43 @@ export class ReservationService {
         },
       ]);
     }
+
+    const pharmIdStr = String(reservation.pharmacyId);
+    const medIdStr = String(reservation.medicineId);
+    const ownerId = await resolvePharmacyOwnerId(pharmIdStr);
+    publishRealtimeEvent({
+      event: 'reservation.updated',
+      resourceId: String(reservation._id),
+      resourceType: 'reservation',
+      data: {
+        reservationId: String(reservation._id),
+        pharmacyId: pharmIdStr,
+        medicineId: medIdStr,
+        status: 'cancelled',
+        reason: reservation.cancellationReason,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [String(customerId), ...(ownerId ? [ownerId] : [])],
+        pharmacyIds: [pharmIdStr],
+      },
+    });
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${pharmIdStr}:${medIdStr}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId: pharmIdStr,
+        medicineId: medIdStr,
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerId ? [ownerId] : [],
+        pharmacyIds: [pharmIdStr],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
 
     return reservation;
   }
@@ -586,6 +770,27 @@ export class ReservationService {
       actorName: reservation.customerName || 'Customer Pickup',
     });
 
+    const pharmIdStr = String(reservation.pharmacyId);
+    const medIdStr = String(reservation.medicineId);
+    const ownerId = await resolvePharmacyOwnerId(pharmIdStr);
+    publishRealtimeEvent({
+      event: 'reservation.updated',
+      resourceId: String(reservation._id),
+      resourceType: 'reservation',
+      data: {
+        reservationId: String(reservation._id),
+        pharmacyId: pharmIdStr,
+        medicineId: medIdStr,
+        status: 'collected',
+        collectedAt: reservation.collectedAt?.toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [String(customerId), ...(ownerId ? [ownerId] : [])],
+        pharmacyIds: [pharmIdStr],
+      },
+    });
+
     return reservation;
   }
 
@@ -611,6 +816,31 @@ export class ReservationService {
           count += 1;
         }
       }
+      if (count > 0) {
+        for (const r of inMemoryReservations.values()) {
+          if (r.status === 'expired' && r.updatedAt === referenceDate) {
+            const pharmIdStr = String(r.pharmacyId?._id || r.pharmacyId);
+            const medIdStr = String(r.medicineId?._id || r.medicineId);
+            const ownerId = await resolvePharmacyOwnerId(pharmIdStr);
+            publishRealtimeEvent({
+              event: 'reservation.updated',
+              resourceId: String(r._id || r.id),
+              resourceType: 'reservation',
+              data: {
+                reservationId: String(r._id || r.id),
+                pharmacyId: pharmIdStr,
+                medicineId: medIdStr,
+                status: 'expired',
+              },
+              target: {
+                roles: ['ADMIN'],
+                userIds: [String(r.customerId), ...(ownerId ? [ownerId] : [])],
+                pharmacyIds: [pharmIdStr],
+              },
+            });
+          }
+        }
+      }
       return count;
     }
 
@@ -619,7 +849,7 @@ export class ReservationService {
           status: 'active',
           expiresAt: { [String.fromCharCode(36) + 'lte']: referenceDate },
         })
-          .select('pharmacyId medicineId quantity')
+          .select('_id customerId pharmacyId medicineId quantity')
           .lean()
           .catch(() => [])
       : [];
@@ -638,6 +868,29 @@ export class ReservationService {
 
     if (expiredDocs.length > 0) {
       await restoreStockForReservations(expiredDocs);
+      if ((result.modifiedCount || 0) > 0) {
+        for (const doc of expiredDocs as any[]) {
+          const pharmIdStr = String(doc.pharmacyId);
+          const medIdStr = String(doc.medicineId);
+          const ownerId = await resolvePharmacyOwnerId(pharmIdStr);
+          publishRealtimeEvent({
+            event: 'reservation.updated',
+            resourceId: String(doc._id),
+            resourceType: 'reservation',
+            data: {
+              reservationId: String(doc._id),
+              pharmacyId: pharmIdStr,
+              medicineId: medIdStr,
+              status: 'expired',
+            },
+            target: {
+              roles: ['ADMIN'],
+              userIds: [String(doc.customerId), ...(ownerId ? [ownerId] : [])],
+              pharmacyIds: [pharmIdStr],
+            },
+          });
+        }
+      }
     }
     return result.modifiedCount || 0;
   }
@@ -801,7 +1054,29 @@ export class ReservationService {
       .populate('customerId', 'name email phone')
       .populate('medicineId', 'brandName name genericName strength dosageForm form')
       .lean();
-    return normalizeOwnerReservation(populated || reservation);
+    const normalized = normalizeOwnerReservation(populated || reservation);
+    publishRealtimeEvent({
+      event: 'reservation.updated',
+      resourceId: normalized.id,
+      resourceType: 'reservation',
+      data: {
+        reservationId: normalized.id,
+        pharmacyId: normalized.pharmacyId,
+        pharmacyName: pharmacy.name,
+        medicineId: normalized.medicineId,
+        medicineName: normalized.medicineName,
+        status: normalized.status,
+        rawStatus: normalized.rawStatus,
+        isConfirmed: normalized.isConfirmed,
+        confirmedAt: normalized.confirmedAt,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [normalized.customerId, ownerId],
+        pharmacyIds: [normalized.pharmacyId],
+      },
+    });
+    return normalized;
   }
 
   async collectOwnerReservation(
@@ -870,7 +1145,28 @@ export class ReservationService {
       .populate('customerId', 'name email phone')
       .populate('medicineId', 'brandName name genericName strength dosageForm form')
       .lean();
-    return normalizeOwnerReservation(populated || reservation);
+    const normalized = normalizeOwnerReservation(populated || reservation);
+    publishRealtimeEvent({
+      event: 'reservation.updated',
+      resourceId: normalized.id,
+      resourceType: 'reservation',
+      data: {
+        reservationId: normalized.id,
+        pharmacyId: normalized.pharmacyId,
+        pharmacyName: pharmacy.name,
+        medicineId: normalized.medicineId,
+        medicineName: normalized.medicineName,
+        status: normalized.status,
+        rawStatus: normalized.rawStatus,
+        collectedAt: normalized.collectedAt,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [normalized.customerId, ownerId],
+        pharmacyIds: [normalized.pharmacyId],
+      },
+    });
+    return normalized;
   }
 
   async releaseOwnerReservation(
@@ -932,7 +1228,44 @@ export class ReservationService {
       .populate('customerId', 'name email phone')
       .populate('medicineId', 'brandName name genericName strength dosageForm form')
       .lean();
-    return normalizeOwnerReservation(populated || reservation);
+    const normalized = normalizeOwnerReservation(populated || reservation);
+    publishRealtimeEvent({
+      event: 'reservation.updated',
+      resourceId: normalized.id,
+      resourceType: 'reservation',
+      data: {
+        reservationId: normalized.id,
+        pharmacyId: normalized.pharmacyId,
+        pharmacyName: pharmacy.name,
+        medicineId: normalized.medicineId,
+        medicineName: normalized.medicineName,
+        status: normalized.status,
+        rawStatus: normalized.rawStatus,
+        reason: normalized.cancellationReason,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [normalized.customerId, ownerId],
+        pharmacyIds: [normalized.pharmacyId],
+      },
+    });
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${normalized.pharmacyId}:${normalized.medicineId}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId: normalized.pharmacyId,
+        medicineId: normalized.medicineId,
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [ownerId],
+        pharmacyIds: [normalized.pharmacyId],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+    return normalized;
   }
 }
 

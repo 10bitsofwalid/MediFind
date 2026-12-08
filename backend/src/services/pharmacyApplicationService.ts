@@ -17,6 +17,7 @@ import {
 } from '../utils/idempotency';
 import { formatApplicationResponse } from '../utils/responseEnvelope';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 // In-memory store for development fallback when MongoDB is not connected
 const inMemoryApplications = new Map<string, IPharmacyApplication>();
@@ -245,6 +246,24 @@ export async function submitApplication(
       if (idempotencyKey) {
         recordIdempotentResponse(ownerId, idempotencyKey, 200, formatApplicationResponse(existingApp, true));
       }
+      publishRealtimeEvent({
+        event: 'pharmacy_application.submitted',
+        resourceId: String(existingApp._id),
+        resourceType: 'pharmacy_application',
+        data: {
+          applicationId: String(existingApp._id),
+          status: existingApp.status,
+          pharmacyName: existingApp.data?.name,
+          area: existingApp.data?.area,
+          city: existingApp.data?.city,
+          submittedAt: existingApp.submittedAt,
+          resubmitted: true,
+        },
+        target: {
+          roles: ['ADMIN'],
+          userIds: [String(ownerId)],
+        },
+      });
       return existingApp;
     }
   }
@@ -290,6 +309,24 @@ export async function submitApplication(
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 201, formatApplicationResponse(newApp, true));
   }
+
+  publishRealtimeEvent({
+    event: 'pharmacy_application.submitted',
+    resourceId: String(newApp._id),
+    resourceType: 'pharmacy_application',
+    data: {
+      applicationId: String(newApp._id),
+      status: newApp.status,
+      pharmacyName: newApp.data?.name,
+      area: newApp.data?.area,
+      city: newApp.data?.city,
+      submittedAt: newApp.submittedAt,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [String(ownerId)],
+    },
+  });
 
   return newApp;
 }
@@ -373,6 +410,24 @@ export async function updateApplication(
     inMemoryApplications.set(String(existingApp._id), existingApp);
   }
 
+  publishRealtimeEvent({
+    event: 'pharmacy_application.updated',
+    resourceId: String(existingApp._id),
+    resourceType: 'pharmacy_application',
+    data: {
+      applicationId: String(existingApp._id),
+      status: existingApp.status,
+      pharmacyName: existingApp.data?.name,
+      area: existingApp.data?.area,
+      city: existingApp.data?.city,
+      submittedAt: existingApp.submittedAt,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [String(ownerId)],
+    },
+  });
+
   return existingApp;
 }
 
@@ -440,6 +495,20 @@ export async function deleteApplication(
   } else {
     inMemoryApplications.delete(String(app._id));
   }
+
+  publishRealtimeEvent({
+    event: 'pharmacy_application.withdrawn',
+    resourceId: String(app._id),
+    resourceType: 'pharmacy_application',
+    data: {
+      applicationId: String(app._id),
+      pharmacyName: app.data?.name,
+    },
+    target: {
+      roles: ['ADMIN'],
+      userIds: [String(ownerId)],
+    },
+  });
 
   return { message: 'Pharmacy application deleted successfully.' };
 }

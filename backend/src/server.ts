@@ -29,6 +29,8 @@ import { AuthorizationError } from './auth/ownership';
 import { ApplicationError } from './utils/errors';
 import ownerRouter from './routes/ownerRoutes';
 import adminRouter from './routes/adminRoutes';
+import realtimeRouter from './routes/realtimeRoutes';
+import { closeAllRealtimeClients } from './realtime/realtimeService';
 import { requireAuth, requireAdminRole } from './middleware/authMiddleware';
 import {
   authRateLimiter,
@@ -164,7 +166,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     pathLower.startsWith('/api/v1/subscriptions') ||
     pathLower.startsWith('/api/v1/saved-medicines') ||
     pathLower.startsWith('/api/v1/search-history') ||
-    pathLower.startsWith('/api/v1/reports')
+    pathLower.startsWith('/api/v1/reports') ||
+    pathLower.startsWith('/realtime') ||
+    pathLower.startsWith('/api/realtime')
   ) {
     res.setHeader('Cache-Control', 'no-store');
   }
@@ -207,6 +211,7 @@ app.get('/', (_req: Request, res: Response) => {
       application: '/api/owner/pharmacy-application',
       medicines: '/api/medicines',
       adminVerification: '/api/admin/pharmacy-applications',
+      realtimeStream: '/api/realtime/stream',
     },
   });
 });
@@ -325,6 +330,10 @@ app.get('/api/me', requireDatabaseReady, requireAuth, meHandler);
 // Pharmacy Owner Operations Namespace
 app.use('/api/owner', apiWriteRateLimiter, requireDatabaseReady, ownerRouter);
 app.use('/owner', apiWriteRateLimiter, requireDatabaseReady, ownerRouter);
+
+// Authenticated Real-Time SSE Event Stream
+app.use('/api/realtime', requireDatabaseReady, realtimeRouter);
+app.use('/realtime', requireDatabaseReady, realtimeRouter);
 
 // Standard 404 Handler
 app.use((req: Request, res: Response) => {
@@ -502,6 +511,7 @@ async function startServer() {
       reconnectTimer = null;
     }
     clearInterval(expiryInterval);
+    closeAllRealtimeClients();
 
     const forceExitTimer = setTimeout(() => {
       console.error('[Server] Forced shutdown after timeout.');

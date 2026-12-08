@@ -5,6 +5,7 @@ import {
   type OwnerReservationRecord,
   type OwnerReservationSummary,
 } from '../../services/ownerReservationService';
+import { useRealtime } from '../../app/useRealtime';
 import {
   CheckCircle2,
   Clock,
@@ -106,6 +107,7 @@ export const ReservationQueue: React.FC<ReservationQueueProps> = ({
   const [releaseTargetId, setReleaseTargetId] = useState<string | null>(null);
   const [releaseReason, setReleaseReason] = useState<string>('');
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const { subscribeReconnect, isFallbackActive } = useRealtime();
 
   const loadReservations = useCallback(
     async (background = false) => {
@@ -167,13 +169,25 @@ export const ReservationQueue: React.FC<ReservationQueueProps> = ({
     };
     window.addEventListener('medifind:reservation_created', handleEvent);
     window.addEventListener('medifind:reservation_updated', handleEvent);
+    const unsubReconnect = subscribeReconnect(() => {
+      void loadReservations(true);
+    });
     return () => {
       active = false;
       window.clearInterval(interval);
       window.removeEventListener('medifind:reservation_created', handleEvent);
       window.removeEventListener('medifind:reservation_updated', handleEvent);
+      unsubReconnect();
     };
-  }, [pharmacyId, loadReservations, onSummaryChange]);
+  }, [pharmacyId, loadReservations, onSummaryChange, subscribeReconnect]);
+
+  useEffect(() => {
+    if (!isFallbackActive || !pharmacyId) return;
+    const pollId = window.setInterval(() => {
+      void loadReservations(true);
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, pharmacyId, loadReservations]);
 
   const filteredList = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();

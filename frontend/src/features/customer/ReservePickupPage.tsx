@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import { useParams, useSearchParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../app/useAuth';
+import { useRealtime } from '../../app/useRealtime';
 import { medicineService, type MedicineCatalogueDetails } from '../../services/medicineService';
 import { reservationService, type ReservationRecord } from './services/reservationService';
 import { AvailabilityStatus } from '../../components/AvailabilityStatus';
@@ -51,6 +52,7 @@ export const ReservePickupPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { subscribe, subscribeReconnect } = useRealtime();
   const geo = useGeolocation();
 
   const routeState = (location.state as ReserveLocationState | null) || null;
@@ -229,6 +231,58 @@ export const ReservePickupPage: React.FC = () => {
   const displayStrength = medicine?.strength || pharmacy?.strength;
   const displayForm = medicine?.form || pharmacy?.form;
   const resolvedMedicineId = medicine?.id || pharmacy?.medicineId || medicineIdParam || 'med-custom';
+
+  useEffect(() => {
+    if (!pharmacy?.pharmacyId || createdReservation) return;
+
+    const refreshPharmacyStockSilently = () => {
+      medicineService
+        .getRegisteredPharmacyProfile(pharmacy.pharmacyId)
+        .then((profileDetail) => {
+          if (!profileDetail) return;
+          const p = profileDetail.pharmacy;
+          const matchedInv = profileDetail.inventory.find(
+            (item) =>
+              item.medicineId === resolvedMedicineId ||
+              item.medicineName.toLowerCase().includes(displayMedicineName.toLowerCase())
+          );
+          setPharmacy((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  isVerified: p.isVerified,
+                  isOpen: p.isOpen,
+                  openingHoursText: p.openingHoursText,
+                  stockStatus: matchedInv?.stockStatus ?? prev.stockStatus,
+                  quantity: matchedInv?.quantity ?? prev.quantity,
+                  updatedAt: matchedInv?.updatedAt ?? prev.updatedAt,
+                  isStale: matchedInv?.isStale ?? !p.isVerified,
+                }
+              : prev
+          );
+        })
+        .catch(() => undefined);
+    };
+
+    const unsub = subscribe(['inventory.updated', 'pharmacy.status_changed'], (env) => {
+      const eventPharmId = typeof env.data?.pharmacyId === 'string' ? env.data.pharmacyId : '';
+      if (!eventPharmId || eventPharmId === pharmacy.pharmacyId) {
+        refreshPharmacyStockSilently();
+      }
+    });
+    const unsubReconnect = subscribeReconnect(refreshPharmacyStockSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [
+    pharmacy?.pharmacyId,
+    createdReservation,
+    resolvedMedicineId,
+    displayMedicineName,
+    subscribe,
+    subscribeReconnect,
+  ]);
 
   const handleCall = (phone: string) => {
     const clean = sanitizePhoneNumber(phone) || phone;
