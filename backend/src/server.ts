@@ -100,7 +100,11 @@ const PORT = envConfig.port;
 const MONGODB_URI = envConfig.mongoUri;
 
 // Core Security & Request Parsing Middleware
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 app.use(
   cors({
     origin: (origin, callback) => {

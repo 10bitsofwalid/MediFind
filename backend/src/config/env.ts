@@ -606,9 +606,19 @@ export function validateEnvironment(
  * Resolves allowed CORS origins for the active environment.
  * Fail-closed environments default to [] (deny cross-origin) when CORS_ORIGIN is unset.
  */
+function normalizeCorsOrigin(raw: string): string {
+  const cleaned = raw.trim().replace(/^['"]+|['"]+$/g, '').trim().replace(/\/+$/, '');
+  if (!cleaned) return '';
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(cleaned)) {
+    return `http://${cleaned}`;
+  }
+  return `https://${cleaned}`;
+}
+
 export function getCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   const envCors = env.CORS_ORIGIN
-    ? env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    ? env.CORS_ORIGIN.split(',').map(normalizeCorsOrigin).filter(Boolean)
     : [];
 
   const vercelHosts = [
@@ -616,7 +626,7 @@ export function getCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
     env.VERCEL_BRANCH_URL,
     env.VERCEL_PROJECT_PRODUCTION_URL,
   ]
-    .map((h) => (h || '').trim().replace(/^https?:\/\//i, ''))
+    .map((h) => (h || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
     .filter(Boolean)
     .map((h) => `https://${h}`);
 
