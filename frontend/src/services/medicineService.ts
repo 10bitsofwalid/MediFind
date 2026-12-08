@@ -704,6 +704,7 @@ export const medicineService = {
    */
   async searchNearbyPharmacies(params: {
     query: string;
+    medicineId?: string;
     area?: string;
     latitude?: number;
     longitude?: number;
@@ -728,18 +729,18 @@ export const medicineService = {
 
     // Live API path (production and when VITE_USE_MOCK_API=false): never fall back to fake pharmacies
     if (!isMockApiEnabled()) {
-      const medicine = await this.getMedicineById(queryTrimmed);
+      const explicitMedId = params.medicineId?.trim() || undefined;
       try {
         const response = await api.get('/pharmacies/nearby', {
           params: {
             q: queryTrimmed,
-            medicineId: medicine?.id,
+            ...(explicitMedId ? { medicineId: explicitMedId } : {}),
             lat: coords.lat,
             lng: coords.lng,
             radiusKm: radius,
           },
         });
-        const apiMedicine = normalizeBackendMedicine(response.data?.medicine) || medicine;
+        const apiMedicine = normalizeBackendMedicine(response.data?.medicine) || (await this.getMedicineById(explicitMedId || queryTrimmed).catch(() => null));
         const rawResults = response.data?.results ?? response.data?.data?.results;
         return {
           medicine: apiMedicine,

@@ -1,10 +1,7 @@
 // backend/src/services/stockReportService.ts
 import { Types } from 'mongoose';
-import {
-  StockReport,
-  type StockReportIssueType,
-  type StockReportStatus,
-} from '../models/StockReport';
+import { Pharmacy } from '../models/Pharmacy';
+import { StockReport, type StockReportIssueType, type StockReportStatus } from '../models/StockReport';
 import { Stock } from '../models/Stock';
 import { StockHistory } from '../models/StockHistory';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
@@ -28,6 +25,7 @@ export interface SubmitStockReportDTO {
 
 export interface StockReportRecordDTO {
   id: string;
+  customerId?: string | null;
   pharmacyId: string;
   pharmacyName?: string;
   medicineId: string;
@@ -37,6 +35,9 @@ export interface StockReportRecordDTO {
   notes?: string;
   status: StockReportStatus;
   resolutionNotes?: string;
+  resolutionOutcome?: string;
+  resolutionReason?: string;
+  resolvedBy?: string | null;
   resolvedAt?: string;
   createdAt: string;
   flaggedUnverified?: boolean;
@@ -60,9 +61,14 @@ export function clearInMemoryStockReports(): void {
   inMemoryStockReports.clear();
 }
 
+export function getInMemoryStockReportsStore(): Map<string, any> {
+  return inMemoryStockReports;
+}
+
 function formatReport(raw: any, includeFlagged?: boolean): StockReportRecordDTO {
   return {
     id: String(raw._id || raw.id),
+    ...(raw.reporterId ? { customerId: String(raw.reporterId) } : {}),
     pharmacyId: String(raw.pharmacyId),
     pharmacyName: raw.pharmacyName,
     medicineId: String(raw.medicineId),
@@ -72,10 +78,149 @@ function formatReport(raw: any, includeFlagged?: boolean): StockReportRecordDTO 
     notes: raw.notes,
     status: raw.status || 'pending_review',
     resolutionNotes: raw.resolutionNotes,
+    resolutionOutcome: raw.resolutionOutcome || raw.resolutionNotes || undefined,
+    resolutionReason: raw.resolutionReason || undefined,
+    resolvedBy: raw.resolvedByName || (raw.resolvedBy ? String(raw.resolvedBy) : undefined),
     resolvedAt: raw.resolvedAt ? new Date(raw.resolvedAt).toISOString() : undefined,
     createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : new Date().toISOString(),
     ...(includeFlagged !== undefined ? { flaggedUnverified: includeFlagged } : {}),
   };
+}
+
+/**
+ * Re-evaluates stock verification status after a report is resolved or flagged by Admin.
+ * Clears 'unverified' back to 'available'/'low'/'out' when open reports drop below threshold
+ * and the resolution confirms the pharmacy's stock, or marks 'unverified' when flagged.
+ */
+export async function syncStockVerificationAfterModeration(params: {
+  pharmacyId: string;
+  medicineId: string;
+  outcome?: string;
+  actorName?: string;
+}): Promise<void> {
+  const outcomeLower = (params.outcome || '').toLowerCase();
+  const shouldFlagUnverified =
+    outcomeLower.includes('flagged') || outcomeLower.includes('unverified') || outcomeLower.includes('stale');
+  const shouldRestoreVerified =
+    outcomeLower.includes('confirmed') || outcomeLower.includes('dismissed') || outcomeLower.includes('invalid');
+
+  let threshold = 3;
+  try {
+    const q = await getQualityThresholds();
+    threshold = q.unverifiedReportThreshold || 3;
+  } catch {
+    threshold = 3;
+  }
+
+  if (isConnected()) {
+    const pharmFilter = Types.ObjectId.isValid(params.pharmacyId)
+      ? { $in: [params.pharmacyId, new Types.ObjectId(params.pharmacyId)] }
+      : params.pharmacyId;
+    const medFilter = Types.ObjectId.isValid(params.medicineId)
+      ? { $in: [params.medicineId, new Types.ObjectId(params.medicineId)] }
+      : params.medicineId;
+
+    const stock = await Stock.findOne({ pharmacyId: pharmFilter, medicineId: medFilter });
+    if (!stock || typeof stock.save !== 'function') return;
+
+    const oldStatus = stock.status || stock.stockStatus || 'available';
+    if (shouldFlagUnverified && oldStatus !== 'unverified') {
+      stock.status = 'unverified';
+      stock.stockStatus = 'unverified';
+      stock.updatedAt = new Date();
+      await stock.save();
+      await new StockHistory({
+        historyId: generateHistoryId(),
+        stockId: stock._id,
+        pharmacyId: stock.pharmacyId,
+        medicineId: stock.medicineId,
+        oldStatus,
+        newStatus: 'unverified',
+        oldQuantity: stock.quantity ?? null,
+        newQuantity: stock.quantity ?? null,
+        changedBy: null,
+        changedByName: params.actorName || 'Admin Report Review',
+        changedAt: new Date(),
+      })
+        .save()
+        .catch(() => undefined);
+      return;
+    }
+
+    if (shouldRestoreVerified && oldStatus === 'unverified') {
+      const openCount = await StockReport.countDocuments({
+        pharmacyId: pharmFilter,
+        medicineId: medFilter,
+        status: 'pending_review',
+      });
+      if (openCount < threshold) {
+        const nextStatus =
+          typeof stock.quantity === 'number'
+            ? stock.quantity === 0
+              ? 'out'
+              : stock.quantity <= 3
+              ? 'low'
+              : 'available'
+            : 'available';
+        stock.status = nextStatus;
+        stock.stockStatus = nextStatus;
+        stock.updatedAt = new Date();
+        await stock.save();
+        await new StockHistory({
+          historyId: generateHistoryId(),
+          stockId: stock._id,
+          pharmacyId: stock.pharmacyId,
+          medicineId: stock.medicineId,
+          oldStatus,
+          newStatus: nextStatus,
+          oldQuantity: stock.quantity ?? null,
+          newQuantity: stock.quantity ?? null,
+          changedBy: null,
+          changedByName: params.actorName || 'Admin Report Resolution',
+          changedAt: new Date(),
+        })
+          .save()
+          .catch(() => undefined);
+      }
+    }
+    return;
+  }
+
+  const memStocks = getAllInMemoryStocks();
+  const target = memStocks.find(
+    (s) => String(s.pharmacyId) === params.pharmacyId && String(s.medicineId) === params.medicineId
+  );
+  if (!target) return;
+
+  if (shouldFlagUnverified && target.status !== 'unverified') {
+    target.status = 'unverified';
+    target.stockStatus = 'unverified';
+    target.updatedAt = new Date();
+  } else if (shouldRestoreVerified && target.status === 'unverified') {
+    let openCount = 0;
+    for (const r of inMemoryStockReports.values()) {
+      if (
+        String(r.pharmacyId) === params.pharmacyId &&
+        String(r.medicineId) === params.medicineId &&
+        r.status === 'pending_review'
+      ) {
+        openCount += 1;
+      }
+    }
+    if (openCount < threshold) {
+      const nextStatus =
+        typeof target.quantity === 'number'
+          ? target.quantity === 0
+            ? 'out'
+            : target.quantity <= 3
+            ? 'low'
+            : 'available'
+          : 'available';
+      target.status = nextStatus;
+      target.stockStatus = nextStatus;
+      target.updatedAt = new Date();
+    }
+  }
 }
 
 async function flagStockUnverifiedIfThresholdReached(
@@ -241,11 +386,17 @@ export async function submitStockReport(
   }
 
   const now = new Date();
+  let resolvedPharmacyName = payload.pharmacyName?.trim() || undefined;
+  if (!resolvedPharmacyName && isConnected() && Types.ObjectId.isValid(pharmacyId)) {
+    const pharm = await Pharmacy.findById(pharmacyId).select('name').lean().catch(() => null);
+    if (pharm?.name) resolvedPharmacyName = pharm.name;
+  }
+
   let saved: any;
   if (isConnected()) {
     const doc = new StockReport({
       pharmacyId: Types.ObjectId.isValid(pharmacyId) ? new Types.ObjectId(pharmacyId) : pharmacyId,
-      pharmacyName: payload.pharmacyName?.trim() || undefined,
+      pharmacyName: resolvedPharmacyName,
       medicineId: Types.ObjectId.isValid(medicineId) ? new Types.ObjectId(medicineId) : medicineId,
       medicineName,
       issueType,
@@ -262,7 +413,7 @@ export async function submitStockReport(
       _id: id,
       id,
       pharmacyId,
-      pharmacyName: payload.pharmacyName?.trim() || undefined,
+      pharmacyName: resolvedPharmacyName,
       medicineId,
       medicineName,
       issueType,
@@ -374,11 +525,33 @@ export async function listAdminStockReports(
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
+export async function getCustomerStockReports(
+  customerId: string
+): Promise<StockReportRecordDTO[]> {
+  assertDatabaseAvailable();
+  if (!customerId) return [];
+  if (isConnected()) {
+    const list = await StockReport.find({ reporterId: customerId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    return list.map((r) => formatReport(r));
+  }
+  const results: StockReportRecordDTO[] = [];
+  for (const r of inMemoryStockReports.values()) {
+    if (r.reporterId && String(r.reporterId) === String(customerId)) {
+      results.push(formatReport(r));
+    }
+  }
+  return results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
 export async function resolveAdminStockReport(
   reportId: string,
   status: StockReportStatus,
   resolutionNotes?: string,
-  adminUserId?: string
+  adminUserId?: string,
+  options?: { outcome?: string; reason?: string; resolvedByName?: string }
 ): Promise<StockReportRecordDTO> {
   assertDatabaseAvailable();
   if (isConnected()) {
@@ -391,11 +564,20 @@ export async function resolveAdminStockReport(
     }
     report.status = status;
     if (resolutionNotes) report.resolutionNotes = resolutionNotes.trim();
-    if (status === 'resolved') {
-      report.resolvedBy = adminUserId || null;
+    if (options?.outcome) report.resolutionOutcome = options.outcome.trim();
+    if (options?.reason) report.resolutionReason = options.reason.trim();
+    if (status === 'resolved' || status === 'acknowledged') {
+      report.resolvedBy = adminUserId || report.resolvedBy || null;
+      report.resolvedByName = options?.resolvedByName || report.resolvedByName || null;
       report.resolvedAt = new Date();
     }
     await report.save();
+    await syncStockVerificationAfterModeration({
+      pharmacyId: String(report.pharmacyId),
+      medicineId: String(report.medicineId),
+      outcome: options?.outcome || resolutionNotes,
+      actorName: options?.resolvedByName,
+    });
     return formatReport(report);
   }
 
@@ -405,9 +587,18 @@ export async function resolveAdminStockReport(
   }
   mem.status = status;
   if (resolutionNotes) mem.resolutionNotes = resolutionNotes.trim();
-  if (status === 'resolved') {
-    mem.resolvedBy = adminUserId || null;
+  if (options?.outcome) mem.resolutionOutcome = options.outcome.trim();
+  if (options?.reason) mem.resolutionReason = options.reason.trim();
+  if (status === 'resolved' || status === 'acknowledged') {
+    mem.resolvedBy = adminUserId || mem.resolvedBy || null;
+    mem.resolvedByName = options?.resolvedByName || mem.resolvedByName || null;
     mem.resolvedAt = new Date();
   }
+  await syncStockVerificationAfterModeration({
+    pharmacyId: String(mem.pharmacyId),
+    medicineId: String(mem.medicineId),
+    outcome: options?.outcome || resolutionNotes,
+    actorName: options?.resolvedByName,
+  });
   return formatReport(mem);
 }

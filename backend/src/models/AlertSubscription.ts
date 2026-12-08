@@ -10,6 +10,8 @@ export interface IAlertSubscription extends Document {
   searchArea: string;
   active: boolean;
   notifiedAt?: Date;
+  notifiedPharmacyId?: string;
+  notifiedPharmacyName?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,6 +56,8 @@ const AlertSubscriptionSchema = new Schema<IAlertSubscription>(
       index: true,
     },
     notifiedAt: Date,
+    notifiedPharmacyId: { type: String, trim: true },
+    notifiedPharmacyName: { type: String, trim: true },
   },
   {
     timestamps: true,

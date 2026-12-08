@@ -65,6 +65,36 @@ export class MedicineCatalogueService {
    */
   async searchMedicines(filters: MedicineQueryFilters): Promise<IMedicine[]> {
     assertDatabaseAvailable();
+    const useDevFallback =
+      !isDatabaseConnected() &&
+      !isFailClosedEnvironment() &&
+      process.env.NODE_ENV !== 'test' &&
+      !process.env.JEST_WORKER_ID;
+
+    if (useDevFallback) {
+      const store = getInMemoryMedicinesStore();
+      let items = Array.from(store.values()).filter((m: any) => m.active !== false);
+      if (filters.strength && filters.strength.trim()) {
+        const s = filters.strength.trim().toLowerCase();
+        items = items.filter((m: any) => String(m.strength || '').toLowerCase().includes(s));
+      }
+      if (filters.dosageForm && filters.dosageForm.trim()) {
+        const df = filters.dosageForm.trim().toLowerCase();
+        items = items.filter((m: any) =>
+          String(m.dosageForm || m.form || '').toLowerCase().includes(df)
+        );
+      }
+      if (filters.query && filters.query.trim()) {
+        const tokens = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        items = items.filter((m: any) => {
+          const text = `${m.brandName || ''} ${m.name || ''} ${m.genericName || ''} ${m.strength || ''}`.toLowerCase();
+          return tokens.every((t) => text.includes(t));
+        });
+      }
+      const limit = Math.min(Math.max(filters.limit || 50, 1), 100);
+      return items.slice(0, limit);
+    }
+
     const filterObj: Record<string, any> = { active: true };
 
     if (filters.strength && filters.strength.trim()) {
@@ -72,7 +102,11 @@ export class MedicineCatalogueService {
     }
 
     if (filters.dosageForm && filters.dosageForm.trim()) {
-      filterObj.dosageForm = new RegExp(escapeRegex(filters.dosageForm.trim()), 'i');
+      const rx = new RegExp(escapeRegex(filters.dosageForm.trim()), 'i');
+      filterObj.$and = [
+        ...(Array.isArray(filterObj.$and) ? filterObj.$and : []),
+        { $or: [{ dosageForm: rx }, { form: rx }] },
+      ];
     }
 
     if (filters.query && filters.query.trim()) {
@@ -82,19 +116,23 @@ export class MedicineCatalogueService {
         .split(/\s+/)
         .filter((t) => t.length > 0);
 
-      // Deterministic multi-token matching: each token must match brandName, genericName, or strength
+      // Deterministic multi-token matching: each token must match brandName, name, genericName, or strength
       const tokenConditions = tokens.map((token) => {
         const escaped = escapeRegex(token);
         return {
           $or: [
             { brandName: { $regex: escaped, $options: 'i' } },
+            { name: { $regex: escaped, $options: 'i' } },
             { genericName: { $regex: escaped, $options: 'i' } },
             { strength: { $regex: escaped, $options: 'i' } },
           ],
         };
       });
 
-      filterObj.$and = tokenConditions;
+      filterObj.$and = [
+        ...(Array.isArray(filterObj.$and) ? filterObj.$and : []),
+        ...tokenConditions,
+      ];
     }
 
     const limit = Math.min(Math.max(filters.limit || 50, 1), 100);
@@ -112,8 +150,34 @@ export class MedicineCatalogueService {
     sameGenericAlternatives: IMedicine[];
   } | null> {
     assertDatabaseAvailable();
+    const useDevFallback =
+      !isDatabaseConnected() &&
+      !isFailClosedEnvironment() &&
+      process.env.NODE_ENV !== 'test' &&
+      !process.env.JEST_WORKER_ID;
+
+    if (useDevFallback) {
+      const store = getInMemoryMedicinesStore();
+      const target = store.get(id) || Array.from(store.values()).find((m: any) => String(m.id || m._id) === id);
+      if (!target || target.active === false) return null;
+      const alternatives = Array.from(store.values())
+        .filter((m: any) => m.active !== false && m.genericName === target.genericName && String(m.id || m._id) !== String(target.id || target._id))
+        .slice(0, 6);
+      return { medicine: target, sameGenericAlternatives: alternatives };
+    }
+
+    const findQuery = isDatabaseConnected()
+      ? {
+          active: true,
+          $or: [
+            { id },
+            ...(Types.ObjectId.isValid(id) ? [{ _id: new Types.ObjectId(id) }] : []),
+          ],
+        }
+      : { _id: id, active: true };
+
     const medicine = await execQuery<IMedicine | null>(
-      Medicine.findOne({ _id: id, active: true }),
+      Medicine.findOne(findQuery),
       { lean: true }
     );
     if (!medicine) return null;

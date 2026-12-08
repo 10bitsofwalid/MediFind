@@ -81,14 +81,20 @@ export async function findApplicationById(
     if (Types.ObjectId.isValid(trimmedId)) {
       const app = await PharmacyApplication.findById(trimmedId);
       if (app) return app;
+      const byPharm = await PharmacyApplication.findOne({
+        $or: [{ pharmacyId: new Types.ObjectId(trimmedId) }, { pharmacyId: trimmedId }],
+      }).catch(() => null);
+      if (byPharm) return byPharm;
     }
-    const app = await PharmacyApplication.findOne({ _id: trimmedId }).catch(() => null);
+    const app = await PharmacyApplication.findOne({
+      $or: [{ _id: trimmedId }, { pharmacyId: trimmedId }],
+    }).catch(() => null);
     return app;
   }
 
   assertDatabaseAvailable();
   for (const app of inMemoryApplications.values()) {
-    if (String(app._id) === trimmedId) {
+    if (String(app._id) === trimmedId || (app.pharmacyId && String(app.pharmacyId) === trimmedId)) {
       return app;
     }
   }

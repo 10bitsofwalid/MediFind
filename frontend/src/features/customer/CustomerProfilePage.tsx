@@ -8,12 +8,14 @@ import {
   customerAccountService,
   type SavedMedicineItem,
   type SearchHistoryItem,
+  type CustomerPrivacyRequest,
 } from './services/customerAccountService';
 import {
   reservationService,
   type ReservationRecord,
 } from './services/reservationService';
 import { alertService, type StockAlertSubscription } from './services/alertService';
+import { reportService, type AvailabilityReportRecord } from './services/reportService';
 import { downloadReservationReceipt } from './utils/receiptUtils';
 import { ReservationReceiptModal } from './components/ReservationReceiptModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
@@ -29,6 +31,7 @@ import {
   Clock,
   Download,
   Eye,
+  Flag,
   Lock,
   Mail,
   MapPin,
@@ -38,6 +41,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Shield,
   ShoppingBag,
   Trash2,
   User as UserIcon,
@@ -108,6 +112,12 @@ export const CustomerProfilePage: React.FC = () => {
   const [savedMedicines, setSavedMedicines] = useState<SavedMedicineItem[]>([]);
   const [alerts, setAlerts] = useState<StockAlertSubscription[]>([]);
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
+  const [myReports, setMyReports] = useState<AvailabilityReportRecord[]>([]);
+  const [privacyRequests, setPrivacyRequests] = useState<CustomerPrivacyRequest[]>([]);
+  const [privacyType, setPrivacyType] = useState<'data_export' | 'account_deletion' | 'data_correction'>('data_export');
+  const [privacyNotes, setPrivacyNotes] = useState('');
+  const [isSubmittingPrivacy, setIsSubmittingPrivacy] = useState(false);
+  const [privacyMessage, setPrivacyMessage] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<NotificationPreferences>({
     emailAlerts: true,
     smsAlerts: false,
@@ -117,14 +127,18 @@ export const CustomerProfilePage: React.FC = () => {
   const [prefsSaved, setPrefsSaved] = useState(false);
 
   const loadAccountHub = useCallback(async () => {
-    const [saved, subs, history] = await Promise.all([
+    const [saved, subs, history, reports, privs] = await Promise.all([
       customerAccountService.getSavedMedicines().catch(() => []),
       alertService.getMyAlerts().catch(() => []),
       customerAccountService.getSearchHistory(15).catch(() => []),
+      reportService.getMyReports().catch(() => []),
+      customerAccountService.getMyPrivacyRequests().catch(() => []),
     ]);
     setSavedMedicines(saved);
     setAlerts(subs);
     setSearchHistory(history);
+    setMyReports(reports);
+    setPrivacyRequests(privs);
   }, []);
 
   const fetchProfile = useCallback(async () => {
@@ -815,7 +829,7 @@ export const CustomerProfilePage: React.FC = () => {
                   </span>
                   <span>
                     {entry.totalUnits} unit(s) across {entry.purchaseCount}{' '}
-                    {entry.purchaseCount === 1 ? 'pickup' : 'pickups'} â€¢{' '}
+                    {entry.purchaseCount === 1 ? 'pickup' : 'pickups'} •{' '}
                     {new Date(entry.lastPurchasedAt).toLocaleDateString()}
                   </span>
                 </div>
@@ -851,7 +865,7 @@ export const CustomerProfilePage: React.FC = () => {
                       borderColor: 'rgba(23, 107, 135, 0.35)',
                     }}
                   >
-                    <span>Buy Again â†’</span>
+                    <span>Buy Again →</span>
                   </button>
                 </div>
               </div>
@@ -1051,7 +1065,7 @@ export const CustomerProfilePage: React.FC = () => {
                       <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--color-text-primary)' }}>
                         {record.medicineName}{' '}
                         <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-                          Ã— {record.quantity} unit(s)
+                          × {record.quantity} unit(s)
                         </span>
                       </h3>
 
@@ -1214,7 +1228,7 @@ export const CustomerProfilePage: React.FC = () => {
                             color: 'var(--color-action-primary)',
                           }}
                         >
-                          <span>Check Stock Again â†’</span>
+                          <span>Check Stock Again →</span>
                         </button>
                       )}
                     </div>
@@ -1271,7 +1285,7 @@ export const CustomerProfilePage: React.FC = () => {
                     {item.medicineName}
                   </Link>
                   <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                    {item.genericName} {item.strength ? `Â· ${item.strength}` : ''}
+                    {item.genericName} {item.strength ? `· ${item.strength}` : ''}
                   </div>
                 </div>
                 <button
@@ -1334,22 +1348,39 @@ export const CustomerProfilePage: React.FC = () => {
                     {a.medicineName} ({a.area})
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                    Notify via: {a.emailOrPhone} Â· Status: <strong style={{ textTransform: 'uppercase' }}>{a.status}</strong>
+                    Notify via: {a.emailOrPhone} · Status: <strong style={{ textTransform: 'uppercase' }}>{a.status}</strong>
+                    {a.status === 'notified' && a.notifiedPharmacyName && (
+                      <span style={{ color: 'var(--color-status-available)', fontWeight: 600 }}>
+                        {' '}· Restocked at {a.notifiedPharmacyName}
+                      </span>
+                    )}
                   </div>
                 </div>
-                {a.status === 'active' && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={async () => {
-                      await alertService.cancelAlert(a.id).catch(() => {});
-                      setAlerts((prev) => prev.filter((item) => item.id !== a.id));
-                    }}
-                    style={{ fontSize: '12px', padding: '6px 12px', borderRadius: 'var(--radius-md)' }}
-                  >
-                    Cancel Alert
-                  </button>
-                )}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {a.status === 'notified' && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => navigate(`/search?q=${encodeURIComponent(a.medicineName)}&area=${encodeURIComponent(a.area)}`)}
+                      style={{ fontSize: '12px', padding: '6px 12px', borderRadius: 'var(--radius-md)' }}
+                    >
+                      Check Stock &amp; Reserve
+                    </button>
+                  )}
+                  {a.status === 'active' && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        await alertService.cancelAlert(a.id).catch(() => {});
+                        setAlerts((prev) => prev.filter((item) => item.id !== a.id));
+                      }}
+                      style={{ fontSize: '12px', padding: '6px 12px', borderRadius: 'var(--radius-md)' }}
+                    >
+                      Cancel Alert
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -1423,7 +1454,7 @@ export const CustomerProfilePage: React.FC = () => {
                   aria-label={`Delete search ${item.query}`}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)', padding: 0 }}
                 >
-                  Ã—
+                  ×
                 </button>
               </div>
             ))}
@@ -1697,6 +1728,188 @@ export const CustomerProfilePage: React.FC = () => {
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Submitted Stock Discrepancy Reports */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <Flag size={18} color="var(--color-action-primary)" aria-hidden="true" />
+          <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+            My Discrepancy Reports ({myReports.length})
+          </h2>
+        </div>
+
+        {myReports.length === 0 ? (
+          <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)', margin: 0 }}>
+            No discrepancy reports submitted yet. You can report inaccurate pharmacy stock directly from search results.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {myReports.map((rep) => (
+              <div
+                key={rep.id}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-canvas)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '13.5px', color: 'var(--color-text-primary)' }}>
+                    {rep.pharmacyName} · {rep.medicineName}
+                  </strong>
+                  <span
+                    className="pharmacy-pill-tag"
+                    style={{ fontSize: '11px', textTransform: 'uppercase' }}
+                  >
+                    {rep.status.replace('_', ' ')}
+                  </span>
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                  Issue: {rep.issueType.replace(/_/g, ' ')} · Reported {new Date(rep.createdAt).toLocaleDateString()}
+                </div>
+                {(rep as AvailabilityReportRecord & { resolutionOutcome?: string }).resolutionOutcome && (
+                  <div style={{ fontSize: '12px', color: 'var(--color-status-available)', fontWeight: 600 }}>
+                    Outcome: {(rep as AvailabilityReportRecord & { resolutionOutcome?: string }).resolutionOutcome}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Privacy & Data Governance Requests */}
+      <section
+        className="card"
+        style={{
+          padding: '22px',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'var(--color-surface-panel)',
+          border: '1px solid var(--color-border-default)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <Shield size={18} color="var(--color-action-primary)" aria-hidden="true" />
+          <h2 style={{ fontSize: '17px', fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>
+            Privacy &amp; Data Requests
+          </h2>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setIsSubmittingPrivacy(true);
+            setPrivacyMessage(null);
+            try {
+              const created = await customerAccountService.submitPrivacyRequest({
+                requestType: privacyType,
+                notes: privacyNotes.trim() || undefined,
+              });
+              if (created) {
+                setPrivacyRequests((prev) => [created, ...prev]);
+              }
+              setPrivacyNotes('');
+              setPrivacyMessage('Privacy request submitted for administrator review.');
+            } catch {
+              setPrivacyMessage('Unable to submit privacy request right now.');
+            } finally {
+              setIsSubmittingPrivacy(false);
+            }
+          }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end', marginBottom: '14px' }}
+        >
+          <div style={{ flex: '1 1 200px' }}>
+            <label htmlFor="privacy-req-type" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px' }}>
+              Request Type
+            </label>
+            <select
+              id="privacy-req-type"
+              value={privacyType}
+              onChange={(e) => setPrivacyType(e.target.value as 'data_export' | 'account_deletion' | 'data_correction')}
+              className="medifind-input"
+              style={{ padding: '8px 10px' }}
+            >
+              <option value="data_export">Data Export (Copy of my data)</option>
+              <option value="data_correction">Data Correction</option>
+              <option value="account_deletion">Account Deletion Request</option>
+            </select>
+          </div>
+          <div style={{ flex: '2 1 260px' }}>
+            <label htmlFor="privacy-req-notes" style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px' }}>
+              Details (optional)
+            </label>
+            <input
+              id="privacy-req-notes"
+              type="text"
+              value={privacyNotes}
+              onChange={(e) => setPrivacyNotes(e.target.value)}
+              placeholder="Specify details for our compliance team..."
+              className="medifind-input"
+              style={{ padding: '8px 10px' }}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSubmittingPrivacy}
+            className="btn-secondary"
+            style={{ padding: '9px 16px', borderRadius: 'var(--radius-md)', fontWeight: 600 }}
+          >
+            {isSubmittingPrivacy ? 'Submitting...' : 'Submit Request'}
+          </button>
+        </form>
+
+        {privacyMessage && (
+          <div role="status" style={{ fontSize: '12.5px', color: 'var(--color-action-primary)', marginBottom: '10px' }}>
+            {privacyMessage}
+          </div>
+        )}
+
+        {privacyRequests.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {privacyRequests.map((reqItem) => (
+              <div
+                key={reqItem.id}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-surface-canvas)',
+                  fontSize: '12.5px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                }}
+              >
+                <div>
+                  <strong>{reqItem.requestType.replace(/_/g, ' ')}</strong>
+                  {reqItem.reviewNotes && (
+                    <div style={{ color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                      Review note: {reqItem.reviewNotes}
+                    </div>
+                  )}
+                </div>
+                <span className="pharmacy-pill-tag" style={{ fontSize: '11px', textTransform: 'uppercase' }}>
+                  {reqItem.status.replace(/_/g, ' ')}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <DisclaimerBanner variant="banner" />

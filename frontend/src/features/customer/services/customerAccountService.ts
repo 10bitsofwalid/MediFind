@@ -21,6 +21,16 @@ export interface SearchHistoryItem {
   searchedAt: string;
 }
 
+export interface CustomerPrivacyRequest {
+  id: string;
+  requestType: 'data_export' | 'account_deletion' | 'data_correction';
+  status: 'pending' | 'under_review' | 'approved_for_retention' | 'completed' | 'rejected';
+  notes?: string;
+  reviewNotes?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+}
+
 export const customerAccountService = {
   // Saved Medicines
   async getSavedMedicines(): Promise<SavedMedicineItem[]> {
@@ -65,5 +75,19 @@ export const customerAccountService = {
 
   async clearSearchHistory(): Promise<void> {
     await api.delete('/v1/search-history');
+  },
+
+  // Privacy & Data Requests
+  async getMyPrivacyRequests(): Promise<CustomerPrivacyRequest[]> {
+    const res = await api.get('/v1/users/me/privacy-requests');
+    return Array.isArray(res.data?.data) ? res.data.data : [];
+  },
+
+  async submitPrivacyRequest(payload: {
+    requestType: 'data_export' | 'account_deletion' | 'data_correction';
+    notes?: string;
+  }): Promise<CustomerPrivacyRequest> {
+    const res = await api.post('/v1/users/me/privacy-requests', payload);
+    return res.data?.data;
   },
 };

@@ -1,5 +1,5 @@
 // backend/src/app.ts
-import express, { Application, Request, Response, NextFunction } from 'express';
+import express, { Application, Router, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import {
@@ -31,6 +31,7 @@ import { savedMedicineRouter } from './routes/savedMedicineRoutes';
 import { searchHistoryRouter } from './routes/searchHistoryRoutes';
 import { discrepancyReportRouter } from './routes/discrepancyReportRoutes';
 import { reviewRouter } from './routes/reviewRoutes';
+import { getQualityThresholds } from './services/systemSettingService';
 
 export const app: Application = express();
 app.disable('x-powered-by');
@@ -71,18 +72,31 @@ app.get('/ready', async (_req: Request, res: Response) => {
 // Fail-closed database guard for all database-dependent /api/v1 routes in staging/production
 app.use(requireDatabaseReady);
 
-// API Routes
-app.use('/api/v1/auth', authRateLimiter, authRouter);
-app.use('/api/v1/users', authRateLimiter, userRouter);
-app.use('/api/v1/medicines', publicDiscoveryRateLimiter, medicineRouter);
-app.use('/api/v1/availability', publicDiscoveryRateLimiter, availabilityRouter);
-app.use('/api/v1/reservations', apiWriteRateLimiter, reservationRouter);
-app.use('/api/v1/subscriptions', apiWriteRateLimiter, alertSubscriptionRouter);
-app.use('/api/v1/saved-medicines', apiWriteRateLimiter, savedMedicineRouter);
-app.use('/api/v1/search-history', apiWriteRateLimiter, searchHistoryRouter);
-app.use('/api/v1/reports', apiWriteRateLimiter, discrepancyReportRouter);
-app.use('/api/v1/reviews', publicDiscoveryRateLimiter, reviewRouter);
-app.post('/api/v1/stock-reports', apiWriteRateLimiter, submitStockReportHandler);
+export const customerV1Router = Router();
+
+customerV1Router.get('/config/thresholds', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const thresholds = await getQualityThresholds();
+    res.status(200).json({ success: true, data: thresholds });
+  } catch (err) {
+    next(err);
+  }
+});
+
+customerV1Router.use('/auth', authRateLimiter, authRouter);
+customerV1Router.use('/users', authRateLimiter, userRouter);
+customerV1Router.use('/medicines', publicDiscoveryRateLimiter, medicineRouter);
+customerV1Router.use('/availability', publicDiscoveryRateLimiter, availabilityRouter);
+customerV1Router.use('/reservations', apiWriteRateLimiter, reservationRouter);
+customerV1Router.use('/subscriptions', apiWriteRateLimiter, alertSubscriptionRouter);
+customerV1Router.use('/saved-medicines', apiWriteRateLimiter, savedMedicineRouter);
+customerV1Router.use('/search-history', apiWriteRateLimiter, searchHistoryRouter);
+customerV1Router.use('/reports', apiWriteRateLimiter, discrepancyReportRouter);
+customerV1Router.use('/reviews', publicDiscoveryRateLimiter, reviewRouter);
+customerV1Router.post('/stock-reports', apiWriteRateLimiter, submitStockReportHandler);
+
+// API Routes (mounted at /api/v1 for standalone app usage in tests)
+app.use('/api/v1', customerV1Router);
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {

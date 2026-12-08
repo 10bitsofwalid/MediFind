@@ -35,6 +35,7 @@ import {
   apiWriteRateLimiter,
 } from './middleware/rateLimit';
 import { runReservationExpiryCheck } from './jobs/expiryJob';
+import { getQualityThresholds } from './services/systemSettingService';
 import {
   meHandler,
   registerHandler,
@@ -55,8 +56,8 @@ import {
   resolveAdminStockReportHandler,
 } from './controllers/stockReportController';
 
-// Customer API app (Jawad) — mounted under /api/v1
-import { app as customerApp } from './app';
+// Customer API router (Jawad) — mounted directly under /api/v1
+import { customerV1Router } from './app';
 
 // Load environment variables
 dotenv.config({ quiet: true } as any);
@@ -152,10 +153,45 @@ app.get('/api/ready', readinessHandler);
 app.get('/health/ready', readinessHandler);
 app.get('/api/health/ready', readinessHandler);
 
+app.get('/config/thresholds', requireDatabaseReady, async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const thresholds = await getQualityThresholds();
+    res.status(200).json({ data: thresholds });
+  } catch (err) {
+    next(err);
+  }
+});
+app.get('/api/config/thresholds', requireDatabaseReady, async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const thresholds = await getQualityThresholds();
+    res.status(200).json({ data: thresholds });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Optional Vercel Cron / Scheduler endpoint for reservation expiry sweeps
+app.get('/api/cron/expire-reservations', requireDatabaseReady, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    if (cronSecret) {
+      const auth = req.headers.authorization || '';
+      if (auth !== `Bearer ${cronSecret}`) {
+        res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid cron authorization.' } });
+        return;
+      }
+    }
+    const expiredCount = await runReservationExpiryCheck();
+    res.status(200).json({ ok: true, expiredCount, timestamp: new Date().toISOString() });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // =========================================================================
 // Jawad's Customer API (mounted under /api/v1)
 // =========================================================================
-app.use('/api/v1', customerApp);
+app.use('/api/v1', requireDatabaseReady, customerV1Router);
 
 // =========================================================================
 // main's Pharmacy-Ops Routes (guarded fail-closed when DB is unavailable in staging/production)

@@ -16,6 +16,13 @@ import { StockHistory } from '../models/StockHistory';
 import { SystemSetting } from '../models/SystemSetting';
 import { Reservation } from '../models/Reservation';
 import { AlertSubscription } from '../models/AlertSubscription';
+import { DiscrepancyReport } from '../models/DiscrepancyReport';
+import { StockReport } from '../models/StockReport';
+import { AuditLog } from '../models/AuditLog';
+import { PharmacyReview } from '../models/PharmacyReview';
+import { SavedMedicine } from '../models/SavedMedicine';
+import { SearchHistory } from '../models/SearchHistory';
+import { PrivacyRequest } from '../models/PrivacyRequest';
 
 let indexesSynchronized = false;
 let startupChecksCompleted = false;
@@ -88,6 +95,13 @@ export async function syncAllDatabaseIndexes(): Promise<void> {
     SystemSetting.init(),
     Reservation.init(),
     AlertSubscription.init(),
+    DiscrepancyReport.init(),
+    StockReport.init(),
+    AuditLog.init(),
+    PharmacyReview.init(),
+    SavedMedicine.init(),
+    SearchHistory.init(),
+    PrivacyRequest.init(),
   ]);
 }
 
@@ -226,16 +240,18 @@ export async function connectAndVerifyDatabase(
   resetDatabaseReadiness();
 
   const nodeEnv = normalizeNodeEnv(process.env.NODE_ENV);
-  const envMaxPool = Number.parseInt(process.env.MONGO_MAX_POOL_SIZE || '20', 10);
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  const defaultMaxPool = isVercel ? '10' : '20';
+  const envMaxPool = Number.parseInt(process.env.MONGO_MAX_POOL_SIZE || defaultMaxPool, 10);
   const maxPoolSize =
-    options.maxPoolSize ?? (Number.isFinite(envMaxPool) && envMaxPool > 0 ? envMaxPool : 20);
+    options.maxPoolSize ?? (Number.isFinite(envMaxPool) && envMaxPool > 0 ? envMaxPool : 10);
   const envMinPool = Number.parseInt(
-    process.env.MONGO_MIN_POOL_SIZE || (nodeEnv === 'test' ? '0' : '2'),
+    process.env.MONGO_MIN_POOL_SIZE || (nodeEnv === 'test' || isVercel ? '0' : '2'),
     10
   );
   const minPoolSize =
     options.minPoolSize ??
-    (Number.isFinite(envMinPool) && envMinPool >= 0 ? Math.min(envMinPool, maxPoolSize) : 2);
+    (Number.isFinite(envMinPool) && envMinPool >= 0 ? Math.min(envMinPool, maxPoolSize) : 0);
 
   await mongoose.connect(mongoUri, {
     serverSelectionTimeoutMS: options.serverSelectionTimeoutMS ?? 10000,

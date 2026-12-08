@@ -8,6 +8,7 @@ import {
 } from '../../../services/medicineService';
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
+import { PharmacyReviewsSection } from './PharmacyReviewsSection';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { resolveAreaCoordinates } from '../utils/geoUtils';
 import { sanitizePhoneNumber } from '../utils/routingUtils';
@@ -698,6 +699,10 @@ export const RegisteredPharmaciesSection: React.FC<RegisteredPharmaciesSectionPr
                   ))}
                 </div>
               )}
+              <PharmacyReviewsSection
+                pharmacyId={activeProfile.id}
+                pharmacyName={activeProfile.name}
+              />
             </div>
           </aside>
         )}

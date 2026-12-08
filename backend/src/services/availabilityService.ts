@@ -638,6 +638,10 @@ export async function searchNearbyAvailability(
       med = await findMedicineById(stockMedKey);
       if (med) medicineCache.set(stockMedKey, med);
     }
+    // Exclude stock for deactivated medicines from public customer discovery
+    if (med && med.active === false) {
+      continue;
+    }
 
     const updatedAtIso =
       stock.updatedAt instanceof Date
@@ -930,9 +934,28 @@ export async function getPublicPharmacyProfile(pharmacyId: string): Promise<{
     isStale: boolean;
   }> = [];
 
+  const activeMedIds = new Set<string>();
+  if (isConnected() && rawStocks.length > 0) {
+    const medIds = Array.from(new Set(rawStocks.map((s) => String(s.medicineId))));
+    const medObjectIds = medIds.filter((m) => Types.ObjectId.isValid(m)).map((m) => new Types.ObjectId(m));
+    const activeMeds = await execQuery<any[]>(
+      Medicine.find({
+        active: { $ne: false },
+        $or: [{ id: { $in: medIds } }, ...(medObjectIds.length > 0 ? [{ _id: { $in: medObjectIds } }] : [])],
+      }),
+      { select: '_id id', lean: true }
+    );
+    for (const m of activeMeds) {
+      if (m._id) activeMedIds.add(String(m._id));
+      if (m.id) activeMedIds.add(String(m.id));
+    }
+  }
+
   for (const s of rawStocks) {
     const medId = String(s.medicineId);
+    if (isConnected() && activeMedIds.size > 0 && !activeMedIds.has(medId)) continue;
     const med = !isConnected() ? await findMedicineById(medId) : null;
+    if (med && med.active === false) continue;
     const updatedAtIso =
       s.updatedAt instanceof Date
         ? s.updatedAt.toISOString()

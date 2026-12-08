@@ -106,9 +106,6 @@ export const reportService = {
     if (!isMockApiEnabled()) {
       try {
         const res = await api.post('/v1/stock-reports', payload);
-        if (hasAuthToken()) {
-          void api.post('/v1/reports', payload).catch(() => undefined);
-        }
         const serverData = res.data?.data ?? res.data;
         const record: AvailabilityReportRecord = {
           ...payload,

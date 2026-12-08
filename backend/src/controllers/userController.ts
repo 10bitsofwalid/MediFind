@@ -1,4 +1,5 @@
 // backend/src/controllers/userController.ts
+import { Types } from 'mongoose';
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { User } from '../models/User';
@@ -7,6 +8,10 @@ import { execQuery } from '../utils/queryHelpers';
 import { invalidateUserAuthCache } from '../utils/authCache';
 import { isDatabaseConnected } from '../config/database';
 import { findInMemoryUserById, updateInMemoryUser } from './authController';
+import {
+  createPrivacyRequest,
+  listMyPrivacyRequests,
+} from '../services/privacyRequestService';
 
 function useInMemoryUserFallback(): boolean {
   return (
@@ -214,6 +219,61 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
       success: true,
       message: 'Password changed successfully.',
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const submitMyPrivacyRequest = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required.' },
+      });
+      return;
+    }
+
+    const user =
+      isDatabaseConnected() && Types.ObjectId.isValid(String(userId))
+        ? await execQuery<any>(User.findById(userId), { select: 'name email', lean: true })
+        : findInMemoryUserById(String(userId));
+
+    const created = await createPrivacyRequest({
+      requesterId: String(userId),
+      requesterName: user?.name || req.user?.name || 'Customer',
+      requesterEmail: user?.email || req.user?.email || 'user@medifind.example',
+      requestType: req.body?.requestType,
+      notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+    });
+
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getMyPrivacyRequests = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) {
+      res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required.' },
+      });
+      return;
+    }
+    const items = await listMyPrivacyRequests(String(userId));
+    res.status(200).json({ success: true, data: items });
   } catch (err) {
     next(err);
   }

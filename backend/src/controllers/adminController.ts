@@ -1,5 +1,6 @@
 // backend/src/controllers/adminController.ts
 import { Request, Response, NextFunction } from 'express';
+import { Types } from 'mongoose';
 import {
   getQualityThresholds,
   setQualityThresholds,
@@ -11,10 +12,21 @@ import {
 import {
   seedPharmacy,
   syncPharmacyVerificationStatus,
+  getAllInMemoryPharmacies,
 } from '../services/pharmacyService';
 import { recordAuditEvent, listAuditEvents } from '../services/auditService';
 import { medicineService } from '../services/medicineService';
 import { discrepancyReportService } from '../services/discrepancyReportService';
+import {
+  listAllPrivacyRequests,
+  reviewPrivacyRequest,
+} from '../services/privacyRequestService';
+import { User } from '../models/User';
+import { Pharmacy } from '../models/Pharmacy';
+import { PharmacyApplication } from '../models/PharmacyApplication';
+import { Reservation } from '../models/Reservation';
+import { SearchHistory } from '../models/SearchHistory';
+import { isDatabaseConnected } from '../config/database';
 import {
   parsePaginationParams,
   sanitizeQueryString,
@@ -73,10 +85,10 @@ async function applyPharmacyDecision(
   );
 
   const pharmacyName = updatedApp?.data?.name || `Pharmacy ${targetId}`;
-  const pharmacyIdStr = updatedApp?.pharmacyId ? String(updatedApp.pharmacyId) : String(updatedApp._id);
+  let pharmacyIdStr = updatedApp?.pharmacyId ? String(updatedApp.pharmacyId) : String(updatedApp._id);
 
   if (status === 'verified' && updatedApp?.data) {
-    await seedPharmacy({
+    const seededPharmacy = await seedPharmacy({
       _id: pharmacyIdStr,
       ownerId: String(updatedApp.ownerId),
       name: updatedApp.data.name,
@@ -108,6 +120,24 @@ async function applyPharmacyDecision(
       demoSeedBatchId: (updatedApp as any).demoSeedBatchId ?? null,
       seedVersion: (updatedApp as any).seedVersion ?? null,
     } as any);
+    if (seededPharmacy?._id) {
+      pharmacyIdStr = String(seededPharmacy._id);
+    }
+    if (updatedApp) {
+      updatedApp.pharmacyId = pharmacyIdStr as any;
+      if (isDatabaseConnected() && typeof updatedApp.save === 'function') {
+        await PharmacyApplication.updateOne(
+          { _id: updatedApp._id },
+          { $set: { pharmacyId: pharmacyIdStr } }
+        ).catch(() => undefined);
+      }
+      if (isDatabaseConnected() && updatedApp.ownerId && Types.ObjectId.isValid(String(updatedApp.ownerId))) {
+        await User.updateOne(
+          { _id: String(updatedApp.ownerId) },
+          { $set: { pharmacyId: pharmacyIdStr } }
+        ).catch(() => undefined);
+      }
+    }
   } else {
     await syncPharmacyVerificationStatus({
       pharmacyId: pharmacyIdStr,
@@ -536,6 +566,172 @@ export async function listAdminAuditLogsHandler(
       data: result.items,
       pagination: result.pagination,
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles GET /admin/overview
+ * Returns real-time platform statistics across users, pharmacies, searches, and reservations.
+ */
+export async function getAdminOverviewHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const now = new Date();
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const soonThreshold = new Date(now.getTime() + 60 * 60 * 1000);
+
+    if (isDatabaseConnected()) {
+      const [
+        usersTotal,
+        usersWeeklyDelta,
+        verifiedPharmacies,
+        pendingPharmacies,
+        searchesToday,
+        activeReservations,
+        expiringReservationsSoon,
+      ] = await Promise.all([
+        User.countDocuments({ status: { $ne: 'disabled' } }),
+        User.countDocuments({ createdAt: { $gte: weekAgo }, status: { $ne: 'disabled' } }),
+        Pharmacy.countDocuments({ $or: [{ status: 'verified' }, { verificationStatus: 'Verified' }] }),
+        PharmacyApplication.countDocuments({ status: 'pending' }),
+        SearchHistory.countDocuments({ searchedAt: { $gte: startOfToday } }),
+        Reservation.countDocuments({ status: 'active', expiresAt: { $gt: now } }),
+        Reservation.countDocuments({ status: 'active', expiresAt: { $gt: now, $lte: soonThreshold } }),
+      ]);
+
+      res.status(200).json(
+        wrapEnvelope({
+          usersTotal,
+          usersWeeklyDelta,
+          verifiedPharmacies,
+          pendingPharmacies,
+          searchesToday,
+          peakSearchTime: null,
+          activeReservations,
+          expiringReservationsSoon,
+          isDemoMetrics: false,
+        })
+      );
+      return;
+    }
+
+    const apps = await findAllApplications();
+    const verifiedFromApps = apps.filter((a) => a.status === 'verified').length;
+    const verifiedFromStore = getAllInMemoryPharmacies().filter(
+      (p) => p.status === 'verified' || p.verificationStatus === 'Verified'
+    ).length;
+    const pendingPharmacies = apps.filter((a) => a.status === 'pending').length;
+
+    res.status(200).json(
+      wrapEnvelope({
+        usersTotal: 0,
+        usersWeeklyDelta: null,
+        verifiedPharmacies: Math.max(verifiedFromApps, verifiedFromStore),
+        pendingPharmacies,
+        searchesToday: null,
+        peakSearchTime: null,
+        activeReservations: 0,
+        expiringReservationsSoon: null,
+        isDemoMetrics: false,
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles GET /admin/reservations
+ * Lists platform reservations for Admin CSV export & oversight.
+ */
+export async function listAdminReservationsHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!isDatabaseConnected()) {
+      res.status(200).json(wrapEnvelope([]));
+      return;
+    }
+    const docs = await Reservation.find({})
+      .populate('pharmacyId', 'name')
+      .populate('medicineId', 'name brandName strength')
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    const rows = docs.map((r: any) => ({
+      reservationId: String(r._id),
+      pharmacyName: r.pharmacyId?.name || 'Pharmacy',
+      medicineName: r.medicineId?.brandName || r.medicineId?.name || 'Medicine',
+      quantity: r.quantity || 1,
+      status: r.status,
+      createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : '',
+      expiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : '',
+    }));
+
+    res.status(200).json(wrapEnvelope(rows));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles GET /admin/privacy-requests
+ */
+export async function listAdminPrivacyRequestsHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const items = await listAllPrivacyRequests();
+    res.status(200).json(wrapEnvelope(items));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Handles PATCH /admin/privacy-requests/:id
+ */
+export async function reviewAdminPrivacyRequestHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const rawId = req.params.id;
+    const requestId = Array.isArray(rawId) ? rawId[0] : rawId;
+    const { actor, actorId, actorRole } = getActorInfo(req);
+    const updated = await reviewPrivacyRequest({
+      requestId: String(requestId),
+      status: req.body?.status,
+      reviewNotes: String(req.body?.reviewNotes || ''),
+      reviewedBy: actor,
+    });
+
+    await recordAuditEvent({
+      actor,
+      actorId,
+      actorRole,
+      action: 'REVIEW_PRIVACY_REQUEST',
+      actionLabel: `Reviewed privacy request (${updated.requestType})`,
+      target: updated.requesterEmail,
+      targetId: updated.id,
+      targetType: 'privacy_request',
+      reason: updated.reviewNotes,
+      outcome: `Status set to ${updated.status}`,
+    });
+
+    res.status(200).json(wrapEnvelope(updated));
   } catch (err) {
     next(err);
   }

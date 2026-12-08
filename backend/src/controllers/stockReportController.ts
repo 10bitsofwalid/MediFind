@@ -10,6 +10,7 @@ import {
   resolveAdminStockReport,
 } from '../services/stockReportService';
 import { wrapEnvelope } from '../utils/responseEnvelope';
+import { recordAuditEvent } from '../services/auditService';
 
 function extractOptionalReporterId(req: Request): string | undefined {
   try {
@@ -110,8 +111,23 @@ export async function resolveAdminStockReportHandler(
       String(reportId),
       status,
       notes,
-      req.user?.userId
+      req.user?.userId,
+      {
+        outcome: notes,
+        resolvedByName: req.user?.name || req.user?.email || 'Administrator',
+      }
     );
+    await recordAuditEvent({
+      actor: req.user?.name || req.user?.email || 'Administrator',
+      actorId: req.user?.userId || null,
+      actorRole: req.user?.role || 'ADMIN',
+      action: status === 'resolved' ? 'RESOLVE_REPORT' : 'ACKNOWLEDGE_REPORT',
+      actionLabel: `${status === 'resolved' ? 'Resolved' : 'Reviewed'} availability report`,
+      target: `${updated.pharmacyName || updated.pharmacyId} · ${updated.medicineName}`,
+      targetId: updated.id,
+      targetType: 'report',
+      outcome: notes || `Marked ${status}`,
+    });
     res.status(200).json(wrapEnvelope(updated));
   } catch (err) {
     next(err);

@@ -25,6 +25,7 @@ import { LocationPicker } from '../../components/LocationPicker';
 import { OpeningHoursBuilder } from '../../components/OpeningHoursBuilder';
 import { MapView } from '../../components/MapView';
 import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
+import { PharmacyReviewsSection } from '../customer/components/PharmacyReviewsSection';
 import { DEFAULT_LATITUDE, DEFAULT_LONGITUDE } from '../../config/constants';
 import {
   Building2,
@@ -1837,6 +1838,15 @@ export const PharmacyProfilePage: React.FC = () => {
           )}
         </div>
       </form>
+
+      {(serverProfile?._id || serverProfile?.id) && (
+        <div style={{ marginTop: '24px' }}>
+          <PharmacyReviewsSection
+            pharmacyId={(serverProfile?._id || serverProfile?.id) ?? ''}
+            pharmacyName={serverProfile?.name || 'Pharmacy'}
+          />
+        </div>
+      )}
 
       {/* Accessible In-App Discard Confirmation Modal (resolves UI-04) */}
       {showDiscardModal && (

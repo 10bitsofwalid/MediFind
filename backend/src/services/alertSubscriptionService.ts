@@ -163,7 +163,10 @@ export class AlertSubscriptionService {
     return sub;
   }
 
-  async triggerRestockNotifications(medicineId: string): Promise<number> {
+  async triggerRestockNotifications(
+    medicineId: string,
+    pharmacyInfo?: { pharmacyId?: string; pharmacyName?: string }
+  ): Promise<number> {
     const now = new Date();
     if (useInMemoryFallback()) {
       let count = 0;
@@ -171,6 +174,8 @@ export class AlertSubscriptionService {
         if (String(sub.medicineId) === String(medicineId) && sub.active === true && !sub.notifiedAt) {
           sub.notifiedAt = now;
           sub.status = 'notified';
+          if (pharmacyInfo?.pharmacyId) sub.notifiedPharmacyId = pharmacyInfo.pharmacyId;
+          if (pharmacyInfo?.pharmacyName) sub.notifiedPharmacyName = pharmacyInfo.pharmacyName;
           sub.updatedAt = now;
           count += 1;
         }
@@ -181,9 +186,12 @@ export class AlertSubscriptionService {
     if (!isDatabaseConnected() || !mongoose.Types.ObjectId.isValid(medicineId)) {
       return 0;
     }
+    const updateSet: Record<string, unknown> = { notifiedAt: now };
+    if (pharmacyInfo?.pharmacyId) updateSet.notifiedPharmacyId = pharmacyInfo.pharmacyId;
+    if (pharmacyInfo?.pharmacyName) updateSet.notifiedPharmacyName = pharmacyInfo.pharmacyName;
     const res = await AlertSubscription.updateMany(
       { medicineId, active: true, notifiedAt: { $exists: false } },
-      { $set: { notifiedAt: now } }
+      { $set: updateSet }
     );
     return res.modifiedCount || 0;
   }
@@ -194,13 +202,18 @@ export class AlertSubscriptionService {
    */
   async notifyMatchingSubscriptionsForRestock(params: {
     medicineId: string;
+    pharmacyId?: string;
+    pharmacyName?: string;
     pharmacyArea?: string;
     status: string;
   }): Promise<number> {
     if (params.status !== 'available') return 0;
 
     if (useInMemoryFallback()) {
-      return this.triggerRestockNotifications(params.medicineId);
+      return this.triggerRestockNotifications(params.medicineId, {
+        pharmacyId: params.pharmacyId,
+        pharmacyName: params.pharmacyName,
+      });
     }
 
     if (!isDatabaseConnected()) return 0;
@@ -209,6 +222,9 @@ export class AlertSubscriptionService {
     try {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
       const medOid = new mongoose.Types.ObjectId(params.medicineId);
+      const updateSet: Record<string, unknown> = { notifiedAt: new Date() };
+      if (params.pharmacyId) updateSet.notifiedPharmacyId = params.pharmacyId;
+      if (params.pharmacyName) updateSet.notifiedPharmacyName = params.pharmacyName;
       const res = await AlertSubscription.updateMany(
         {
           medicineId: medOid,
@@ -216,7 +232,7 @@ export class AlertSubscriptionService {
           $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }, { notifiedAt: { $lte: oneHourAgo } }],
         },
         {
-          $set: { notifiedAt: new Date() },
+          $set: updateSet,
         }
       );
       return res.modifiedCount || 0;

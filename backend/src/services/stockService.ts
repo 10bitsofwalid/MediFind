@@ -46,6 +46,7 @@ import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { escapeRegex } from '../utils/queryHelpers';
 import { alertSubscriptionService } from './alertSubscriptionService';
+import { getStaleThresholdHours } from './systemSettingService';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -656,6 +657,8 @@ export async function getOwnerInventory(
     }
   }
 
+  const thresholdHours = await getStaleThresholdHours().catch(() => undefined);
+
   // Enrich stock items with catalogue metadata and format records
   const enrichedList: StockInventoryRecord[] = [];
   for (const item of rawItems) {
@@ -676,7 +679,7 @@ export async function getOwnerInventory(
       med = batchMedicines.get(medId) || null;
     }
 
-    const formatted = formatStockRecord(item, med, false) as StockInventoryRecord;
+    const formatted = formatStockRecord(item, med, false, { thresholdHours }) as StockInventoryRecord;
     enrichedList.push(formatted);
   }
 
@@ -875,7 +878,8 @@ export async function getOwnerInventoryItem(
     med = await findMedicineById(medId);
   }
 
-  return formatStockRecord(found, med, false) as StockInventoryRecord;
+  const thresholdHours = await getStaleThresholdHours().catch(() => undefined);
+  return formatStockRecord(found, med, false, { thresholdHours }) as StockInventoryRecord;
 }
 
 /**
@@ -1051,10 +1055,13 @@ export async function addOwnerInventoryItem(
   }
 
   // 10. Format and return saved record
-  const result = formatStockRecord(newStockRecord, medicine, false) as StockInventoryRecord;
+  const thresholdHours = await getStaleThresholdHours().catch(() => undefined);
+  const result = formatStockRecord(newStockRecord, medicine, false, { thresholdHours }) as StockInventoryRecord;
   if (validated.status === 'available') {
     void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
       medicineId,
+      pharmacyId,
+      pharmacyName: pharmacy.name,
       pharmacyArea: (pharmacy as any).area,
       status: validated.status,
     });
@@ -1329,10 +1336,13 @@ export async function updateOwnerInventoryItem(
     savedRecord = updatedStock;
   }
 
-  const result = formatServerStockUpdate(savedRecord, false) as ServerStockUpdate;
+  const thresholdHours = await getStaleThresholdHours().catch(() => undefined);
+  const result = formatServerStockUpdate(savedRecord, false, { thresholdHours }) as ServerStockUpdate;
   if (nextStatus === 'available') {
     void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
       medicineId: actualMedicineId,
+      pharmacyId,
+      pharmacyName: pharmacy.name,
       pharmacyArea: (pharmacy as any).area,
       status: nextStatus,
     });
@@ -1579,10 +1589,13 @@ export async function reconfirmOwnerInventoryItem(
     savedRecord = updatedStock;
   }
 
-  const result = formatServerStockUpdate(savedRecord, false) as ServerStockUpdate;
+  const thresholdHours = await getStaleThresholdHours().catch(() => undefined);
+  const result = formatServerStockUpdate(savedRecord, false, { thresholdHours }) as ServerStockUpdate;
   if (nextStatus === 'available') {
     void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
       medicineId: actualMedicineId,
+      pharmacyId,
+      pharmacyName: pharmacy.name,
       pharmacyArea: (pharmacy as any).area,
       status: nextStatus,
     });

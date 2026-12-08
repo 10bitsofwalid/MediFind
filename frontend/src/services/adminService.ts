@@ -832,16 +832,34 @@ export const adminService = {
         submittedAt: application.submittedAt,
       }));
     } else if (dataset === 'reservations') {
-      const reservations = reservationService.getStoredReservations();
-      rows = reservations.map((r) => ({
-        reservationId: r.id,
-        pharmacyName: r.pharmacyName,
-        medicineName: r.medicineName,
-        quantity: r.quantity,
-        status: r.status,
-        createdAt: r.createdAt,
-        expiresAt: r.expiresAt,
-      }));
+      if (!isMockApiEnabled()) {
+        try {
+          const res = await api.get('/admin/reservations');
+          const list = Array.isArray(res.data?.data) ? res.data.data : [];
+          rows = list.map((r: Record<string, unknown>) => ({
+            reservationId: r.reservationId || '',
+            pharmacyName: r.pharmacyName || '',
+            medicineName: r.medicineName || '',
+            quantity: r.quantity ?? 1,
+            status: r.status || '',
+            createdAt: r.createdAt || '',
+            expiresAt: r.expiresAt || '',
+          }));
+        } catch {
+          rows = [];
+        }
+      } else {
+        const reservations = reservationService.getStoredReservations();
+        rows = reservations.map((r) => ({
+          reservationId: r.id,
+          pharmacyName: r.pharmacyName,
+          medicineName: r.medicineName,
+          quantity: r.quantity,
+          status: r.status,
+          createdAt: r.createdAt,
+          expiresAt: r.expiresAt,
+        }));
+      }
     } else {
       const logs = await this.getAuditLogs();
       rows = logs.map((l) => ({
@@ -899,6 +917,22 @@ export const adminService = {
   ): Promise<PrivacyRequestItem> {
     if (!reviewNotes.trim()) {
       throw new Error('Review notes are required.');
+    }
+
+    if (!isMockApiEnabled()) {
+      try {
+        const res = await api.patch(`/admin/privacy-requests/${encodeURIComponent(requestId)}`, {
+          status,
+          reviewNotes: reviewNotes.trim(),
+        });
+        const data = res.data?.data || res.data;
+        if (data) return data;
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(String(err.response.data.error.message), { cause: err });
+        }
+        throw new Error('Failed to update privacy request.', { cause: err });
+      }
     }
 
     const current = await this.getPrivacyRequests();

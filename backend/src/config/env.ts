@@ -536,9 +536,7 @@ export function validateEnvironment(
     );
   }
 
-  const envCors = env.CORS_ORIGIN
-    ? env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
-    : [];
+  const envCors = getCorsOrigins(env);
 
   if (nodeEnv === 'staging') {
     if ((env.ALLOW_SYNTHETIC_FALLBACK || '').trim().toLowerCase() === 'true') {
@@ -612,10 +610,22 @@ export function getCorsOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   const envCors = env.CORS_ORIGIN
     ? env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
     : [];
+
+  const vercelHosts = [
+    env.VERCEL_URL,
+    env.VERCEL_BRANCH_URL,
+    env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]
+    .map((h) => (h || '').trim().replace(/^https?:\/\//i, ''))
+    .filter(Boolean)
+    .map((h) => `https://${h}`);
+
+  const combined = Array.from(new Set([...envCors, ...vercelHosts]));
+
   if (isFailClosedEnvironment(env)) {
-    return envCors;
+    return combined;
   }
-  return envCors.length > 0 ? envCors : DEFAULT_DEV_CORS_ORIGINS;
+  return combined.length > 0 ? combined : DEFAULT_DEV_CORS_ORIGINS;
 }
 
 /**

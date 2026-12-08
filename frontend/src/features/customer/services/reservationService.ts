@@ -544,6 +544,25 @@ export const reservationService = {
     reservationId: string,
     userId?: string
   ): Promise<ReservationRecord> {
+    if (!isMockApiEnabled() && hasAuthToken() && !reservationId.startsWith('resv_local_')) {
+      try {
+        const res = await api.patch(`/v1/reservations/${encodeURIComponent(reservationId)}/collect`);
+        if (res.data?.data) {
+          const updated = normalizeServerReservation(res.data.data);
+          if (updated) {
+            writeReservationToKeys(updated, userId || updated.userId);
+            window.dispatchEvent(new CustomEvent('medifind:reservation_updated', { detail: updated }));
+            return updated;
+          }
+        }
+      } catch (err: unknown) {
+        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
+          throw new Error(String(err.response.data.error.message), { cause: err });
+        }
+        throw new Error('Unable to update pickup status right now.', { cause: err });
+      }
+    }
+
     const resolvedUserId = userId || getCurrentStoredUser()?.id;
     const list = this.getStoredReservations(resolvedUserId);
     const target = list.find((r) => r.id === reservationId);
@@ -558,17 +577,6 @@ export const reservationService = {
 
     if (target.status === 'cancelled' || target.status === 'expired' || this.isExpired(target)) {
       throw new Error('Only active holds can be marked as picked up.');
-    }
-
-    if (!isMockApiEnabled() && /^[0-9a-fA-F]{24}$/.test(reservationId)) {
-      try {
-        await api.patch(`/v1/reservations/${encodeURIComponent(reservationId)}/collect`);
-      } catch (err: unknown) {
-        if (axios.isAxiosError(err) && err.response?.data?.error?.message) {
-          throw new Error(String(err.response.data.error.message), { cause: err });
-        }
-        throw new Error('Unable to update pickup status right now.', { cause: err });
-      }
     }
 
     target.status = 'completed';

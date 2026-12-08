@@ -9,6 +9,7 @@ import { FreshnessBadge } from '../../components/FreshnessBadge';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
 import { ReportDiscrepancyModal } from './components/ReportDiscrepancyModal';
 import { ReservationReceiptCard } from './components/ReservationReceiptModal';
+import { PharmacyReviewsSection } from './components/PharmacyReviewsSection';
 import { useGeolocation } from './hooks/useGeolocation';
 import { resolveAreaCoordinates } from './utils/geoUtils';
 import { sanitizePhoneNumber } from './utils/routingUtils';
@@ -975,6 +976,15 @@ export const ReservePickupPage: React.FC = () => {
           )}
         </aside>
       </div>
+
+      {pharmacy.isVerified && (
+        <div style={{ marginTop: '18px' }}>
+          <PharmacyReviewsSection
+            pharmacyId={pharmacy.pharmacyId}
+            pharmacyName={pharmacy.pharmacyName}
+          />
+        </div>
+      )}
 
       {/* Discrepancy Reporting Modal */}
       {reportingOpen && (

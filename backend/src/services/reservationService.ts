@@ -14,6 +14,7 @@ import {
   assertPharmacyVerifiedForInventoryWrite,
 } from '../auth/ownership';
 import { ApplicationError } from '../utils/errors';
+import { getQualityThresholds } from './systemSettingService';
 
 export interface CreateReservationDTO {
   customerId: string;
@@ -192,6 +193,44 @@ async function deductStockOnCollection(params: {
 
 const inMemoryReservations = new Map<string, any>();
 
+async function resolveReservationHoldHours(): Promise<number> {
+  try {
+    const q = await getQualityThresholds();
+    if (typeof q.reservationHoldHours === 'number' && Number.isFinite(q.reservationHoldHours) && q.reservationHoldHours > 0) {
+      return q.reservationHoldHours;
+    }
+  } catch {
+    // fallback to default 2 hours
+  }
+  return 2;
+}
+
+async function restoreStockForReservations(
+  items: Array<{ pharmacyId: unknown; medicineId: unknown; quantity?: number }>
+): Promise<void> {
+  if (!isDatabaseConnected() || items.length === 0) return;
+  for (const item of items) {
+    const qty = typeof item.quantity === 'number' && item.quantity > 0 ? item.quantity : 1;
+    const pharmId = String(item.pharmacyId);
+    const medId = String(item.medicineId);
+    const pharmFilter = Types.ObjectId.isValid(pharmId) ? { $in: [pharmId, new Types.ObjectId(pharmId)] } : pharmId;
+    const medFilter = Types.ObjectId.isValid(medId) ? { $in: [medId, new Types.ObjectId(medId)] } : medId;
+    try {
+      const stock = await Stock.findOne({ pharmacyId: pharmFilter, medicineId: medFilter });
+      if (stock && typeof stock.quantity === 'number') {
+        stock.quantity += qty;
+        if (stock.quantity > 0 && (stock.status === 'out' || stock.stockStatus === 'out')) {
+          stock.status = stock.quantity <= 3 ? 'low' : 'available';
+          stock.stockStatus = stock.status;
+        }
+        await stock.save();
+      }
+    } catch {
+      // non-blocking stock restoration
+    }
+  }
+}
+
 function useInMemoryFallback(): boolean {
   return (
     !isDatabaseConnected() &&
@@ -274,7 +313,8 @@ export class ReservationService {
 
       const resId = `resv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
-      const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      const holdHours = await resolveReservationHoldHours();
+      const expiresAt = new Date(Date.now() + holdHours * 60 * 60 * 1000);
       const record = {
         _id: resId,
         id: resId,
@@ -341,13 +381,21 @@ export class ReservationService {
     }
 
     if (isDatabaseConnected()) {
+      const pharmFilter = Types.ObjectId.isValid(data.pharmacyId)
+        ? { $in: [data.pharmacyId, new Types.ObjectId(data.pharmacyId)] }
+        : data.pharmacyId;
+      const medFilter = Types.ObjectId.isValid(data.medicineId)
+        ? { $in: [data.medicineId, new Types.ObjectId(data.medicineId)] }
+        : data.medicineId;
+
       // Atomic conditional stock decrement to prevent overselling under concurrency
       const updatedStock = await Stock.findOneAndUpdate(
         {
-          pharmacyId: data.pharmacyId,
-          medicineId: data.medicineId,
-          stockStatus: { $ne: 'out' },
-          $or: [{ quantity: { $gte: requestedQty } }, { quantity: { $exists: false } }],
+          pharmacyId: pharmFilter,
+          medicineId: medFilter,
+          status: { $nin: ['out', 'unverified'] },
+          stockStatus: { $nin: ['out', 'unverified'] },
+          $or: [{ quantity: { $gte: requestedQty } }, { quantity: { $exists: false } }, { quantity: null }],
         },
         { $inc: { quantity: -requestedQty } },
         { new: true }
@@ -356,6 +404,12 @@ export class ReservationService {
         const err = new Error('Insufficient stock reported by pharmacy to complete reservation hold.');
         (err as any).status = 409;
         throw err;
+      }
+      if (typeof updatedStock.quantity === 'number' && updatedStock.quantity <= 0) {
+        await Stock.updateOne(
+          { _id: updatedStock._id },
+          { $set: { status: 'out', stockStatus: 'out', quantity: 0 } }
+        ).catch(() => undefined);
       }
     } else {
       const stock = await Stock.findOne({ pharmacyId: data.pharmacyId, medicineId: data.medicineId });
@@ -367,7 +421,8 @@ export class ReservationService {
     }
 
     const pickupCode = Math.floor(1000 + Math.random() * 9000).toString();
-    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const holdHours = await resolveReservationHoldHours();
+    const expiresAt = new Date(Date.now() + holdHours * 60 * 60 * 1000);
 
     const reservation = new Reservation({
       customerId: data.customerId,
@@ -401,10 +456,22 @@ export class ReservationService {
     }
 
     if (isConnected()) {
-      await Reservation.updateMany(
-        { customerId, status: 'active', expiresAt: { $lte: new Date() } },
-        { $set: { status: 'expired' } }
-      ).catch(() => undefined);
+      const now = new Date();
+      const expiredDocs = await Reservation.find({
+        customerId,
+        status: 'active',
+        expiresAt: { $lte: now },
+      })
+        .select('pharmacyId medicineId quantity')
+        .lean()
+        .catch(() => []);
+      if (expiredDocs.length > 0) {
+        await Reservation.updateMany(
+          { customerId, status: 'active', expiresAt: { $lte: now } },
+          { $set: { status: 'expired' } }
+        ).catch(() => undefined);
+        await restoreStockForReservations(expiredDocs);
+      }
     }
     return execQuery<IReservation[]>(
       Reservation.find({ customerId })
@@ -473,10 +540,13 @@ export class ReservationService {
     await reservation.save();
 
     if (isDatabaseConnected()) {
-      await Stock.updateOne(
-        { pharmacyId: reservation.pharmacyId, medicineId: reservation.medicineId },
-        { $inc: { quantity: reservation.quantity || 1 } }
-      );
+      await restoreStockForReservations([
+        {
+          pharmacyId: reservation.pharmacyId,
+          medicineId: reservation.medicineId,
+          quantity: reservation.quantity || 1,
+        },
+      ]);
     }
 
     return reservation;
@@ -527,11 +597,32 @@ export class ReservationService {
         if (r.status === 'active' && new Date(r.expiresAt).getTime() <= nowMs) {
           r.status = 'expired';
           r.updatedAt = referenceDate;
+          const pharmacyId = String(r.pharmacyId?._id || r.pharmacyId);
+          const medicineId = String(r.medicineId?._id || r.medicineId);
+          const stock = getAllInMemoryStocks().find(
+            (s: any) => String(s.pharmacyId) === pharmacyId && String(s.medicineId) === medicineId
+          );
+          if (stock && typeof stock.quantity === 'number') {
+            stock.quantity += r.quantity || 1;
+            if (stock.quantity > 0 && stock.status === 'out') {
+              stock.status = stock.quantity <= 3 ? 'low' : 'available';
+            }
+          }
           count += 1;
         }
       }
       return count;
     }
+
+    const expiredDocs = isDatabaseConnected()
+      ? await Reservation.find({
+          status: 'active',
+          expiresAt: { [String.fromCharCode(36) + 'lte']: referenceDate },
+        })
+          .select('pharmacyId medicineId quantity')
+          .lean()
+          .catch(() => [])
+      : [];
 
     const result = await Reservation.updateMany(
       {
@@ -544,6 +635,10 @@ export class ReservationService {
         },
       }
     );
+
+    if (expiredDocs.length > 0) {
+      await restoreStockForReservations(expiredDocs);
+    }
     return result.modifiedCount || 0;
   }
 
@@ -586,10 +681,22 @@ export class ReservationService {
       ? new Types.ObjectId(pharmacyId)
       : pharmacyId;
 
-    await Reservation.updateMany(
-      { pharmacyId: pharmOid, status: 'active', expiresAt: { $lte: new Date() } },
-      { $set: { status: 'expired' } }
-    ).catch(() => undefined);
+    const now = new Date();
+    const expiredOwnerDocs = await Reservation.find({
+      pharmacyId: pharmOid,
+      status: 'active',
+      expiresAt: { $lte: now },
+    })
+      .select('pharmacyId medicineId quantity')
+      .lean()
+      .catch(() => []);
+    if (expiredOwnerDocs.length > 0) {
+      await Reservation.updateMany(
+        { pharmacyId: pharmOid, status: 'active', expiresAt: { $lte: now } },
+        { $set: { status: 'expired' } }
+      ).catch(() => undefined);
+      await restoreStockForReservations(expiredOwnerDocs);
+    }
 
     const rawList = await execQuery<any[]>(
       Reservation.find({ pharmacyId: pharmOid })
@@ -812,10 +919,13 @@ export class ReservationService {
     await reservation.save();
 
     if (isDatabaseConnected()) {
-      await Stock.updateOne(
-        { pharmacyId: reservation.pharmacyId, medicineId: reservation.medicineId },
-        { $inc: { quantity: reservation.quantity || 1 } }
-      );
+      await restoreStockForReservations([
+        {
+          pharmacyId: reservation.pharmacyId,
+          medicineId: reservation.medicineId,
+          quantity: reservation.quantity || 1,
+        },
+      ]);
     }
 
     const populated = await Reservation.findById(reservation._id)

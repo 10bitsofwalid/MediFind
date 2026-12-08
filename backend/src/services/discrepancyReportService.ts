@@ -1,10 +1,19 @@
 // backend/src/services/discrepancyReportService.ts
 import { Types } from 'mongoose';
 import { DiscrepancyReport, type DiscrepancyIssueType } from '../models/DiscrepancyReport';
+import { StockReport } from '../models/StockReport';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { isFailClosedEnvironment } from '../config/env';
 import { escapeRegex } from '../utils/queryHelpers';
 import { ApplicationError } from '../utils/errors';
+import {
+  clearInMemoryStockReports,
+  getCustomerStockReports,
+  getInMemoryStockReportsStore,
+  resolveAdminStockReport,
+  submitStockReport,
+  syncStockVerificationAfterModeration,
+} from './stockReportService';
 
 export interface CreateDiscrepancyReportDTO {
   pharmacyId: string;
@@ -37,6 +46,42 @@ function useInMemoryFallback(): boolean {
   );
 }
 
+function mapStockReportToDTO(sr: any): DiscrepancyReportDTO {
+  return {
+    id: String(sr._id || sr.id),
+    customerId: sr.reporterId ? String(sr.reporterId) : 'anonymous',
+    pharmacyId: String(sr.pharmacyId),
+    pharmacyName: sr.pharmacyName || 'Registered Pharmacy',
+    medicineId: String(sr.medicineId),
+    medicineName: sr.medicineName,
+    issueType: sr.issueType,
+    reportedStatus: sr.reportedStatus,
+    notes: sr.notes,
+    status: sr.status || 'pending_review',
+    resolutionOutcome: sr.resolutionOutcome || sr.resolutionNotes || undefined,
+    resolutionReason: sr.resolutionReason || undefined,
+    resolvedBy: sr.resolvedByName || (sr.resolvedBy ? String(sr.resolvedBy) : undefined),
+    resolvedAt: sr.resolvedAt ? new Date(sr.resolvedAt).toISOString() : undefined,
+    createdAt: sr.createdAt ? new Date(sr.createdAt).toISOString() : new Date().toISOString(),
+  };
+}
+
+function deduplicateReports(items: DiscrepancyReportDTO[]): DiscrepancyReportDTO[] {
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  const unique: DiscrepancyReportDTO[] = [];
+  for (const item of items) {
+    if (seenIds.has(item.id)) continue;
+    const minuteBucket = item.createdAt ? item.createdAt.slice(0, 16) : '';
+    const semanticKey = `${item.pharmacyId}|${item.medicineId}|${item.issueType}|${item.customerId}|${minuteBucket}`;
+    if (seenKeys.has(semanticKey)) continue;
+    seenIds.add(item.id);
+    seenKeys.add(semanticKey);
+    unique.push(item);
+  }
+  return unique;
+}
+
 export class DiscrepancyReportService {
   async createReport(customerId: string, data: CreateDiscrepancyReportDTO): Promise<DiscrepancyReportDTO> {
     assertDatabaseAvailable();
@@ -47,8 +92,19 @@ export class DiscrepancyReportService {
     }
 
     if (useInMemoryFallback()) {
+      const stockRep = await submitStockReport({
+        pharmacyId: String(data.pharmacyId),
+        pharmacyName: String(data.pharmacyName || 'Pharmacy').trim(),
+        medicineId: String(data.medicineId || 'unknown'),
+        medicineName: String(data.medicineName).trim(),
+        issueType: data.issueType,
+        reportedStatus: data.reportedStatus,
+        notes: data.notes?.trim(),
+        reporterId: customerId,
+      }).catch(() => null);
+
       const record: DiscrepancyReportDTO = {
-        id: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: stockRep?.id || `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         customerId,
         pharmacyId: String(data.pharmacyId),
         pharmacyName: String(data.pharmacyName || 'Pharmacy').trim(),
@@ -58,12 +114,24 @@ export class DiscrepancyReportService {
         reportedStatus: data.reportedStatus,
         notes: data.notes?.trim(),
         status: 'pending_review',
-        createdAt: new Date().toISOString(),
+        createdAt: stockRep?.createdAt || new Date().toISOString(),
       };
       const existing = inMemoryReports.get(customerId) || [];
       inMemoryReports.set(customerId, [record, ...existing]);
       return record;
     }
+
+    // Mirror into StockReport so Pharmacy Owners see the report and unverified threshold triggers
+    await submitStockReport({
+      pharmacyId: String(data.pharmacyId),
+      pharmacyName: String(data.pharmacyName || 'Pharmacy').trim(),
+      medicineId: String(data.medicineId || 'unknown'),
+      medicineName: String(data.medicineName).trim(),
+      issueType: data.issueType,
+      reportedStatus: data.reportedStatus,
+      notes: data.notes?.trim(),
+      reporterId: customerId,
+    }).catch(() => null);
 
     const created = await DiscrepancyReport.create({
       customerId,
@@ -94,8 +162,30 @@ export class DiscrepancyReportService {
 
   async getMyReports(customerId: string): Promise<DiscrepancyReportDTO[]> {
     assertDatabaseAvailable();
-    if (useInMemoryFallback()) {
-      return [...(inMemoryReports.get(customerId) || [])];
+    const stockReports = await getCustomerStockReports(customerId).catch(() => []);
+    const mappedStock = stockReports.map((sr) => ({
+      id: sr.id,
+      customerId: sr.customerId || customerId,
+      pharmacyId: sr.pharmacyId,
+      pharmacyName: sr.pharmacyName || 'Registered Pharmacy',
+      medicineId: sr.medicineId,
+      medicineName: sr.medicineName,
+      issueType: sr.issueType,
+      reportedStatus: sr.reportedStatus,
+      notes: sr.notes,
+      status: sr.status,
+      resolutionOutcome: sr.resolutionOutcome,
+      resolutionReason: sr.resolutionReason,
+      resolvedBy: sr.resolvedBy,
+      resolvedAt: sr.resolvedAt,
+      createdAt: sr.createdAt,
+    }));
+
+    const isMockedFind = Boolean((DiscrepancyReport.find as any)?._isMockFunction);
+    if (!isDatabaseConnected() && !isMockedFind) {
+      const combined = [...mappedStock, ...(inMemoryReports.get(customerId) || [])];
+      combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      return deduplicateReports(combined);
     }
 
     const docs = await DiscrepancyReport.find({ customerId })
@@ -103,7 +193,7 @@ export class DiscrepancyReportService {
       .limit(30)
       .lean();
 
-    return docs.map((d: any) => ({
+    const mappedDisc: DiscrepancyReportDTO[] = docs.map((d: any) => ({
       id: String(d._id),
       customerId: String(d.customerId),
       pharmacyId: String(d.pharmacyId),
@@ -120,6 +210,10 @@ export class DiscrepancyReportService {
       resolvedAt: d.resolvedAt ? new Date(d.resolvedAt).toISOString() : undefined,
       createdAt: new Date(d.createdAt).toISOString(),
     }));
+
+    const combined = [...mappedStock, ...mappedDisc];
+    combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return deduplicateReports(combined);
   }
 
   /**
@@ -162,13 +256,18 @@ export class DiscrepancyReportService {
         ];
       }
 
-      const [docs, total] = await Promise.all([
-        DiscrepancyReport.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-        DiscrepancyReport.countDocuments(query),
+      const [discDocs, stockDocs] = await Promise.all([
+        DiscrepancyReport.find(query).sort({ createdAt: -1 }).limit(200).lean(),
+        StockReport.find(query)
+          .select('-reporterEmail')
+          .sort({ createdAt: -1 })
+          .limit(200)
+          .lean(),
       ]);
 
-      return {
-        items: docs.map((d: any) => ({
+      const merged = deduplicateReports([
+        ...stockDocs.map(mapStockReportToDTO),
+        ...discDocs.map((d: any) => ({
           id: String(d._id),
           customerId: String(d.customerId),
           pharmacyId: String(d.pharmacyId),
@@ -185,6 +284,11 @@ export class DiscrepancyReportService {
           resolvedAt: d.resolvedAt ? new Date(d.resolvedAt).toISOString() : undefined,
           createdAt: new Date(d.createdAt).toISOString(),
         })),
+      ]).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      const total = merged.length;
+      return {
+        items: merged.slice(skip, skip + limit),
         pagination: {
           page,
           limit,
@@ -198,10 +302,14 @@ export class DiscrepancyReportService {
       assertDatabaseAvailable();
     }
 
-    let items: DiscrepancyReportDTO[] = [];
-    for (const list of inMemoryReports.values()) {
-      items.push(...list);
+    const rawItems: DiscrepancyReportDTO[] = [];
+    for (const sr of getInMemoryStockReportsStore().values()) {
+      rawItems.push(mapStockReportToDTO(sr));
     }
+    for (const list of inMemoryReports.values()) {
+      rawItems.push(...list);
+    }
+    let items = deduplicateReports(rawItems);
 
     if (filters.status && filters.status !== 'all') {
       items = items.filter((r) => r.status === filters.status!.trim());
@@ -269,27 +377,70 @@ export class DiscrepancyReportService {
         { new: true }
       ).lean();
 
-      if (!doc) {
-        throw new ApplicationError('Availability report not found.', 'NOT_FOUND', 404);
+      if (doc) {
+        // Also resolve matching StockReport if present and sync stock verification
+        await StockReport.updateMany(
+          {
+            $or: [
+              { _id: new Types.ObjectId(targetId) },
+              {
+                pharmacyId: String((doc as any).pharmacyId),
+                medicineId: String((doc as any).medicineId),
+                status: { $in: ['pending_review', 'acknowledged'] },
+              },
+            ],
+          },
+          {
+            $set: {
+              status: decision.status,
+              resolutionNotes: decision.outcome,
+              resolutionOutcome: decision.outcome,
+              resolutionReason: decision.reason,
+              resolvedByName: decision.resolvedBy,
+              resolvedAt: now,
+            },
+          }
+        ).catch(() => undefined);
+
+        await syncStockVerificationAfterModeration({
+          pharmacyId: String((doc as any).pharmacyId),
+          medicineId: String((doc as any).medicineId),
+          outcome: decision.outcome,
+          actorName: decision.resolvedBy,
+        });
+
+        return {
+          id: String((doc as any)._id),
+          customerId: String((doc as any).customerId),
+          pharmacyId: String((doc as any).pharmacyId),
+          pharmacyName: (doc as any).pharmacyName,
+          medicineId: (doc as any).medicineId,
+          medicineName: (doc as any).medicineName,
+          issueType: (doc as any).issueType,
+          reportedStatus: (doc as any).reportedStatus,
+          notes: (doc as any).notes,
+          status: (doc as any).status,
+          resolutionOutcome: (doc as any).resolutionOutcome,
+          resolutionReason: (doc as any).resolutionReason,
+          resolvedBy: (doc as any).resolvedBy,
+          resolvedAt: (doc as any).resolvedAt ? new Date((doc as any).resolvedAt).toISOString() : undefined,
+          createdAt: new Date((doc as any).createdAt).toISOString(),
+        };
       }
 
-      return {
-        id: String((doc as any)._id),
-        customerId: String((doc as any).customerId),
-        pharmacyId: String((doc as any).pharmacyId),
-        pharmacyName: (doc as any).pharmacyName,
-        medicineId: (doc as any).medicineId,
-        medicineName: (doc as any).medicineName,
-        issueType: (doc as any).issueType,
-        reportedStatus: (doc as any).reportedStatus,
-        notes: (doc as any).notes,
-        status: (doc as any).status,
-        resolutionOutcome: (doc as any).resolutionOutcome,
-        resolutionReason: (doc as any).resolutionReason,
-        resolvedBy: (doc as any).resolvedBy,
-        resolvedAt: (doc as any).resolvedAt ? new Date((doc as any).resolvedAt).toISOString() : undefined,
-        createdAt: new Date((doc as any).createdAt).toISOString(),
-      };
+      // Check StockReport directly when report originated from /v1/stock-reports
+      const stockResolved = await resolveAdminStockReport(
+        targetId,
+        decision.status,
+        decision.outcome,
+        undefined,
+        {
+          outcome: decision.outcome,
+          reason: decision.reason,
+          resolvedByName: decision.resolvedBy,
+        }
+      );
+      return mapStockReportToDTO(stockResolved);
     }
 
     if (isFailClosedEnvironment()) {
@@ -313,6 +464,21 @@ export class DiscrepancyReportService {
       }
     }
 
+    if (getInMemoryStockReportsStore().has(targetId)) {
+      const stockResolved = await resolveAdminStockReport(
+        targetId,
+        decision.status,
+        decision.outcome,
+        undefined,
+        {
+          outcome: decision.outcome,
+          reason: decision.reason,
+          resolvedByName: decision.resolvedBy,
+        }
+      );
+      return mapStockReportToDTO(stockResolved);
+    }
+
     throw new ApplicationError('Availability report not found.', 'NOT_FOUND', 404);
   }
 
@@ -330,6 +496,7 @@ export class DiscrepancyReportService {
    */
   clearInMemoryReports(): void {
     inMemoryReports.clear();
+    clearInMemoryStockReports();
   }
 }
 

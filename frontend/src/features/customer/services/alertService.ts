@@ -14,6 +14,8 @@ export interface StockAlertSubscription {
   emailOrPhone: string;
   createdAt: string;
   notifiedAt?: string;
+  notifiedPharmacyId?: string;
+  notifiedPharmacyName?: string;
   status: 'active' | 'notified' | 'cancelled';
 }
 
@@ -36,6 +38,8 @@ function normalizeServerSubscription(raw: Record<string, unknown>): StockAlertSu
     emailOrPhone: typeof raw.contactValue === 'string' ? raw.contactValue : '',
     createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : new Date().toISOString(),
     notifiedAt: typeof raw.notifiedAt === 'string' ? raw.notifiedAt : undefined,
+    notifiedPharmacyId: typeof raw.notifiedPharmacyId === 'string' ? raw.notifiedPharmacyId : undefined,
+    notifiedPharmacyName: typeof raw.notifiedPharmacyName === 'string' ? raw.notifiedPharmacyName : undefined,
     status: raw.notifiedAt ? 'notified' : raw.active === false ? 'cancelled' : 'active',
   };
 }

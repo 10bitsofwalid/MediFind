@@ -22,7 +22,10 @@ export interface IStockReport extends Document {
   reporterEmail?: string;
   status: StockReportStatus;
   resolutionNotes?: string;
+  resolutionOutcome?: string;
+  resolutionReason?: string;
   resolvedBy?: Types.ObjectId | string | null;
+  resolvedByName?: string | null;
   resolvedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -86,9 +89,24 @@ const StockReportSchema = new Schema<IStockReport>(
       trim: true,
       maxlength: 500,
     },
+    resolutionOutcome: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    resolutionReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
     resolvedBy: {
       type: Schema.Types.Mixed,
       ref: 'User',
+      default: null,
+    },
+    resolvedByName: {
+      type: String,
+      trim: true,
       default: null,
     },
     resolvedAt: {

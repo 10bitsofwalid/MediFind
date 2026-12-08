@@ -17,6 +17,10 @@ import {
   listAdminReportsHandler,
   resolveAdminReportHandler,
   listAdminAuditLogsHandler,
+  getAdminOverviewHandler,
+  listAdminReservationsHandler,
+  listAdminPrivacyRequestsHandler,
+  reviewAdminPrivacyRequestHandler,
 } from '../controllers/adminController';
 
 const adminRouter = Router();
@@ -51,6 +55,14 @@ adminRouter.patch('/settings/quality-thresholds', updateQualityThresholdsHandler
 adminRouter.get('/reports', listAdminReportsHandler);
 adminRouter.post('/reports/:id/resolve', resolveAdminReportHandler);
 adminRouter.patch('/reports/:id/resolve', resolveAdminReportHandler);
+
+// Platform Overview & Data Exports
+adminRouter.get('/overview', getAdminOverviewHandler);
+adminRouter.get('/reservations', listAdminReservationsHandler);
+
+// Privacy Requests Moderation
+adminRouter.get('/privacy-requests', listAdminPrivacyRequestsHandler);
+adminRouter.patch('/privacy-requests/:id', reviewAdminPrivacyRequestHandler);
 
 // Append-only Audit Log
 adminRouter.get('/audit', listAdminAuditLogsHandler);
