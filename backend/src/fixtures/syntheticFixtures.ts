@@ -23,13 +23,13 @@ export const SYNTHETIC_DATASET_MANIFEST = {
   availabilityLabel: SYNTHETIC_AVAILABILITY_LABEL,
   expectedCounts: {
     users: 3,
-    pharmacies: 1,
+    pharmacies: 10,
     pharmacyapplications: 1,
-    medicines: 5,
-    stocks: 5,
+    medicines: 21,
+    stocks: 54,
     stockhistories: 3,
     systemsettings: 1,
-    total: 19,
+    total: 93,
   },
 } as const;
 

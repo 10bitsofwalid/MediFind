@@ -45,6 +45,7 @@ import type {
 import { isFailClosedEnvironment } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { escapeRegex } from '../utils/queryHelpers';
+import { alertSubscriptionService } from './alertSubscriptionService';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -1051,6 +1052,13 @@ export async function addOwnerInventoryItem(
 
   // 10. Format and return saved record
   const result = formatStockRecord(newStockRecord, medicine, false) as StockInventoryRecord;
+  if (validated.status === 'available') {
+    void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
+      medicineId,
+      pharmacyArea: (pharmacy as any).area,
+      status: validated.status,
+    });
+  }
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 201, wrapEnvelope(result));
   }
@@ -1234,6 +1242,7 @@ export async function updateOwnerInventoryItem(
     if (useTx && session) {
       try {
         existing.status = nextStatus;
+        existing.stockStatus = nextStatus;
         existing.quantity = nextQuantity;
         existing.price = nextPrice;
         existing.notes = nextNotes;
@@ -1285,6 +1294,7 @@ export async function updateOwnerInventoryItem(
 
       try {
         existing.status = nextStatus;
+        existing.stockStatus = nextStatus;
         existing.quantity = nextQuantity;
         existing.price = nextPrice;
         existing.notes = nextNotes;
@@ -1320,6 +1330,13 @@ export async function updateOwnerInventoryItem(
   }
 
   const result = formatServerStockUpdate(savedRecord, false) as ServerStockUpdate;
+  if (nextStatus === 'available') {
+    void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
+      medicineId: actualMedicineId,
+      pharmacyArea: (pharmacy as any).area,
+      status: nextStatus,
+    });
+  }
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 200, wrapEnvelope(result));
   }
@@ -1482,6 +1499,7 @@ export async function reconfirmOwnerInventoryItem(
     if (useTx && session) {
       try {
         existing.status = nextStatus;
+        existing.stockStatus = nextStatus;
         existing.quantity = nextQuantity;
         existing.updatedAt = now;
         existing.updatedBy = updatedBy;
@@ -1530,6 +1548,7 @@ export async function reconfirmOwnerInventoryItem(
 
       try {
         existing.status = nextStatus;
+        existing.stockStatus = nextStatus;
         existing.quantity = nextQuantity;
         existing.updatedAt = now;
         existing.updatedBy = updatedBy;
@@ -1561,6 +1580,13 @@ export async function reconfirmOwnerInventoryItem(
   }
 
   const result = formatServerStockUpdate(savedRecord, false) as ServerStockUpdate;
+  if (nextStatus === 'available') {
+    void alertSubscriptionService.notifyMatchingSubscriptionsForRestock({
+      medicineId: actualMedicineId,
+      pharmacyArea: (pharmacy as any).area,
+      status: nextStatus,
+    });
+  }
   if (idempotencyKey) {
     recordIdempotentResponse(ownerId, idempotencyKey, 200, wrapEnvelope(result));
   }

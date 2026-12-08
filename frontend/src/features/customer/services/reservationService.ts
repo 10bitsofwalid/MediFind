@@ -34,6 +34,7 @@ export interface ReservationRecord extends CreateReservationPayload {
   status: ReservationStatus;
   createdAt: string;
   expiresAt: string; // Typically 2 hours from creation for Dhaka pharmacy holds
+  confirmedAt?: string;
   collectedAt?: string;
   pickupCode: string; // 4-digit code to present at pharmacy counter
   isDemoData?: boolean;
@@ -88,18 +89,22 @@ function writeReservationToKeys(record: ReservationRecord, userId?: string): voi
   }
 }
 
-function mapServerStatus(rawStatus: unknown, expiresAtIso: string): ReservationStatus {
+function mapServerStatus(
+  rawStatus: unknown,
+  expiresAtIso: string,
+  confirmedAt?: unknown
+): ReservationStatus {
   const cleaned = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
   if (cleaned === 'collected' || cleaned === 'completed') return 'completed';
   if (cleaned === 'cancelled') return 'cancelled';
   if (cleaned === 'expired') return 'expired';
   if (cleaned === 'ready_for_pickup') return 'ready_for_pickup';
-  if (cleaned === 'pending') return 'pending';
+  if (cleaned === 'pending') return confirmedAt ? 'ready_for_pickup' : 'pending';
   if (cleaned === 'confirmed' || cleaned === 'active') {
     if (expiresAtIso && new Date(expiresAtIso).getTime() < Date.now()) {
       return 'expired';
     }
-    return cleaned === 'active' ? 'confirmed' : 'confirmed';
+    return confirmedAt ? 'ready_for_pickup' : 'confirmed';
   }
   return 'confirmed';
 }
@@ -154,7 +159,7 @@ function normalizeServerReservation(
       ? `${medicineName} ${strength}`
       : medicineName;
 
-  const status = mapServerStatus(obj.status, expiresAt);
+  const status = mapServerStatus(obj.status, expiresAt, obj.confirmedAt);
 
   return {
     id: String(obj._id || obj.id || `resv_${Date.now()}`),
@@ -178,15 +183,22 @@ function normalizeServerReservation(
     status,
     createdAt,
     expiresAt,
+    confirmedAt: typeof obj.confirmedAt === 'string' ? obj.confirmedAt : undefined,
     collectedAt:
       status === 'completed'
-        ? typeof obj.updatedAt === 'string'
+        ? typeof obj.collectedAt === 'string'
+          ? obj.collectedAt
+          : typeof obj.updatedAt === 'string'
           ? obj.updatedAt
           : createdAt
         : undefined,
     pickupCode: String(obj.pickupCode || '----'),
     notes:
-      typeof obj.cancellationReason === 'string' ? obj.cancellationReason : undefined,
+      typeof obj.cancellationReason === 'string'
+        ? obj.cancellationReason
+        : typeof obj.notes === 'string'
+        ? obj.notes
+        : undefined,
   };
 }
 
@@ -276,6 +288,9 @@ export const reservationService = {
           pharmacyId: payload.pharmacyId,
           medicineId: payload.medicineId,
           quantity: payload.quantity,
+          customerName: payload.customerName,
+          customerPhone: payload.customerPhone,
+          notes: payload.notes,
         });
         const serverData = res.data?.data ?? res.data;
         const normalized = serverData ? normalizeServerReservation(serverData) : null;
@@ -306,10 +321,10 @@ export const reservationService = {
           // ignore window event failure in non-browser tests
         }
         return record;
-      } catch (err: any) {
-        const serverMsg = err?.response?.data?.error?.message;
-        if (err?.response && serverMsg) {
-          throw new Error(serverMsg, { cause: err });
+      } catch (err: unknown) {
+        const serverMsg = axios.isAxiosError(err) ? err.response?.data?.error?.message : undefined;
+        if (axios.isAxiosError(err) && err.response && serverMsg) {
+          throw new Error(String(serverMsg), { cause: err });
         }
         throw new Error('Unable to submit reservation request. Please try again.', {
           cause: err,
@@ -475,10 +490,10 @@ export const reservationService = {
             return updated;
           }
         }
-      } catch (err: any) {
-        const serverMsg = err?.response?.data?.error?.message;
-        if (err?.response && err.response.status !== 404 && serverMsg) {
-          throw new Error(serverMsg);
+      } catch (err: unknown) {
+        const serverMsg = axios.isAxiosError(err) ? err.response?.data?.error?.message : undefined;
+        if (axios.isAxiosError(err) && err.response && err.response.status !== 404 && serverMsg) {
+          throw new Error(String(serverMsg), { cause: err });
         }
       }
     }

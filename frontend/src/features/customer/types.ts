@@ -33,6 +33,7 @@ export interface NearbyPharmacyResult {
   stockStatus: StockStatus;
   quantity?: number;
   price?: number;
+  notes?: string;
   updatedAt: string; // ISO 8601 timestamp
   isStale: boolean;
   medicineId: string;

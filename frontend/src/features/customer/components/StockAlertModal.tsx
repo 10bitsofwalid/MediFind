@@ -4,6 +4,7 @@ import { alertService, type StockAlertSubscription } from '../services/alertServ
 import { Bell, CheckCircle2, X, AlertTriangle, Loader, Mail } from 'lucide-react';
 
 interface StockAlertModalProps {
+  medicineId?: string;
   medicineName: string;
   genericName?: string;
   strength?: string;
@@ -14,6 +15,7 @@ interface StockAlertModalProps {
 }
 
 export const StockAlertModal: React.FC<StockAlertModalProps> = ({
+  medicineId,
   medicineName,
   genericName,
   strength,
@@ -35,6 +37,7 @@ export const StockAlertModal: React.FC<StockAlertModalProps> = ({
 
     try {
       const alert = await alertService.subscribeAlert({
+        medicineId,
         medicineName,
         genericName,
         strength,

@@ -138,7 +138,6 @@ export const HomePage: React.FC = () => {
 
   useEffect(() => {
     if (user?.role !== 'CUSTOMER') {
-      setRecentSearches([]);
       return;
     }
     let active = true;

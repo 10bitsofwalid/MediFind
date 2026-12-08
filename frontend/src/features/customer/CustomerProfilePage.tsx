@@ -1,6 +1,7 @@
 // frontend/src/features/customer/CustomerProfilePage.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { api } from '../../services/api';
 import { useAuth } from '../../app/useAuth';
 import {
@@ -155,10 +156,16 @@ export const CustomerProfilePage: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
-    if (user?.role === 'CUSTOMER') {
+    if (user?.role !== 'CUSTOMER') return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       void fetchProfile();
       void loadAccountHub();
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [user?.role, fetchProfile, loadAccountHub]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -193,10 +200,11 @@ export const CustomerProfilePage: React.FC = () => {
         }
       }
       setProfileMessage({ type: 'success', text: 'Profile updated successfully.' });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const serverMsg = axios.isAxiosError(err) ? err.response?.data?.error?.message : undefined;
       setProfileMessage({
         type: 'error',
-        text: err?.response?.data?.error?.message || 'Could not update profile.',
+        text: typeof serverMsg === 'string' && serverMsg ? serverMsg : 'Could not update profile.',
       });
     } finally {
       setIsSaving(false);
@@ -230,10 +238,11 @@ export const CustomerProfilePage: React.FC = () => {
       setNewPassword('');
       setConfirmPassword('');
       setPasswordMessage({ type: 'success', text: 'Password changed successfully.' });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const serverMsg = axios.isAxiosError(err) ? err.response?.data?.error?.message : undefined;
       setPasswordMessage({
         type: 'error',
-        text: err?.response?.data?.error?.message || 'Unable to change password.',
+        text: typeof serverMsg === 'string' && serverMsg ? serverMsg : 'Unable to change password.',
       });
     } finally {
       setIsChangingPassword(false);
@@ -993,10 +1002,24 @@ export const CustomerProfilePage: React.FC = () => {
                     <div style={{ minWidth: 0, flex: '1 1 260px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
                         {effective === 'pending' ? (
-                          <span className="pharmacy-status-pill pharmacy-status-pill--pending" style={{ fontSize: '11px', padding: '2px 9px' }}>
-                            <Clock size={11} aria-hidden="true" />
-                            <span>Current / Pending Hold</span>
-                          </span>
+                          record.status === 'ready_for_pickup' ? (
+                            <span
+                              className="customer-trust-badge"
+                              style={{
+                                color: 'var(--color-status-available)',
+                                borderColor: 'rgba(10, 126, 81, 0.3)',
+                                backgroundColor: 'rgba(10, 126, 81, 0.08)',
+                              }}
+                            >
+                              <CheckCircle2 size={11} aria-hidden="true" />
+                              <span>Confirmed &amp; Ready for Pickup</span>
+                            </span>
+                          ) : (
+                            <span className="pharmacy-status-pill pharmacy-status-pill--pending" style={{ fontSize: '11px', padding: '2px 9px' }}>
+                              <Clock size={11} aria-hidden="true" />
+                              <span>Current / Pending Hold</span>
+                            </span>
+                          )
                         ) : effective === 'bought' ? (
                           <span className="customer-trust-badge" style={{ color: 'var(--color-status-available)', borderColor: 'rgba(10, 126, 81, 0.3)', backgroundColor: 'rgba(10, 126, 81, 0.08)' }}>
                             <PackageCheck size={11} aria-hidden="true" />

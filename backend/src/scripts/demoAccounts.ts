@@ -10,6 +10,7 @@ import {
 } from '../config/env';
 import { assertStrongProvisionedPassword } from '../utils/accountSecurity';
 import { SeedSafetyError } from './seedSafety';
+import { invalidateUserAuthCache } from '../utils/authCache';
 
 export interface DemoAccountStatusItem {
   email: string;
@@ -85,6 +86,8 @@ export async function disableDemoAccounts(
     $inc: { tokenVersion: 1 },
   });
 
+  invalidateUserAuthCache();
+
   return {
     matchedCount: res.matchedCount ?? 0,
     modifiedCount: res.modifiedCount ?? 0,
@@ -106,6 +109,8 @@ export async function expireDemoAccounts(
     },
     $inc: { tokenVersion: 1 },
   });
+
+  invalidateUserAuthCache();
 
   return {
     matchedCount: res.matchedCount ?? 0,
@@ -170,6 +175,8 @@ export async function rotateDemoAccountCredential(options: {
       $inc: { tokenVersion: 1 },
     }
   );
+
+  invalidateUserAuthCache(String(user._id));
 
   return {
     email: cleanEmail,

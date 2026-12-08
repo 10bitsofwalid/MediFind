@@ -670,3 +670,82 @@ export async function updateOpeningHours(
     openingHours: derivedOpeningHours,
   };
 }
+
+/**
+ * Synchronizes verification/suspension status onto the public Pharmacy store
+ * (MongoDB Pharmacy collection and in-memory store) when admin decisions occur.
+ */
+export async function updatePharmacyVerificationStatusInStore(
+  identifier: string,
+  status: 'pending' | 'verified' | 'rejected' | 'suspended',
+  reason?: string,
+  nextStep?: string
+): Promise<any | null> {
+  assertDatabaseAvailable();
+  const targetId = String(identifier || '').trim();
+  if (!targetId) return null;
+
+  const verificationStatusMap: Record<string, string> = {
+    pending: 'Pending',
+    verified: 'Verified',
+    rejected: 'Rejected',
+    suspended: 'Suspended',
+  };
+  const verificationStatus = verificationStatusMap[status] || status;
+  const now = new Date();
+
+  if (isConnected()) {
+    const orFilters: Record<string, unknown>[] = [
+      { id: targetId },
+      { ownerId: targetId },
+    ];
+    if (Types.ObjectId.isValid(targetId)) {
+      const oid = new Types.ObjectId(targetId);
+      orFilters.unshift({ _id: oid });
+      orFilters.push({ ownerId: oid });
+    }
+
+    const updateSet: Record<string, unknown> = {
+      status,
+      verificationStatus,
+      updatedAt: now,
+    };
+    if (reason !== undefined) {
+      updateSet.verificationReason = reason;
+      updateSet.decisionReason = reason;
+    }
+    if (nextStep !== undefined) {
+      updateSet.nextStep = nextStep;
+    }
+
+    const updatedDoc = await Pharmacy.findOneAndUpdate(
+      { $or: orFilters },
+      { $set: updateSet },
+      { new: true }
+    ).lean();
+    return updatedDoc;
+  }
+
+  for (const [key, ph] of inMemoryPharmacies.entries()) {
+    if (
+      String(ph._id) === targetId ||
+      String(ph.id) === targetId ||
+      String(ph.ownerId) === targetId
+    ) {
+      ph.status = status;
+      ph.verificationStatus = verificationStatus;
+      if (reason !== undefined) {
+        ph.verificationReason = reason;
+        ph.decisionReason = reason;
+      }
+      if (nextStep !== undefined) {
+        ph.nextStep = nextStep;
+      }
+      ph.updatedAt = now;
+      inMemoryPharmacies.set(key, ph);
+      return ph;
+    }
+  }
+
+  return null;
+}

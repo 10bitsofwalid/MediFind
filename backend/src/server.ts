@@ -28,7 +28,7 @@ import { AuthorizationError } from './auth/ownership';
 import { ApplicationError } from './utils/errors';
 import ownerRouter from './routes/ownerRoutes';
 import adminRouter from './routes/adminRoutes';
-import { requireAuth } from './middleware/authMiddleware';
+import { requireAuth, requireAdminRole } from './middleware/authMiddleware';
 import {
   authRateLimiter,
   publicDiscoveryRateLimiter,
@@ -48,6 +48,11 @@ import {
   listPublicPharmaciesHandler,
   getPublicPharmacyProfileHandler,
 } from './controllers/availabilityController';
+import {
+  submitStockReportHandler,
+  listAdminStockReportsHandler,
+  resolveAdminStockReportHandler,
+} from './controllers/stockReportController';
 
 // Customer API app (Jawad) — mounted under /api/v1
 import { app as customerApp } from './app';
@@ -176,6 +181,14 @@ app.get('/api/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, 
 // Admin Governance, Verification, Catalogue, Reports & Settings (restricted to authenticated ADMIN accounts)
 app.use('/admin', apiWriteRateLimiter, requireDatabaseReady, adminRouter);
 app.use('/api/admin', apiWriteRateLimiter, requireDatabaseReady, adminRouter);
+
+// Customer Stock Discrepancy Reports & Admin Moderation
+app.post('/stock-reports', apiWriteRateLimiter, requireDatabaseReady, submitStockReportHandler);
+app.post('/api/stock-reports', apiWriteRateLimiter, requireDatabaseReady, submitStockReportHandler);
+app.get('/admin/stock-reports', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listAdminStockReportsHandler);
+app.get('/api/admin/stock-reports', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listAdminStockReportsHandler);
+app.post('/admin/stock-reports/:reportId/resolve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, resolveAdminStockReportHandler);
+app.post('/api/admin/stock-reports/:reportId/resolve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, resolveAdminStockReportHandler);
 
 // Authentication & User Identity
 app.post('/auth/register', authRateLimiter, requireDatabaseReady, registerHandler);

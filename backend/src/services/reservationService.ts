@@ -1,18 +1,193 @@
-import mongoose from 'mongoose';
+// backend/src/services/reservationService.ts
+import mongoose, { Types } from 'mongoose';
 import { Reservation, IReservation } from '../models/Reservation';
 import { Stock } from '../models/Stock';
+import { StockHistory } from '../models/StockHistory';
 import { Pharmacy } from '../models/Pharmacy';
 import { Medicine } from '../models/Medicine';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { execQuery } from '../utils/queryHelpers';
-import { getAllInMemoryPharmacies } from './pharmacyService';
-import { findMedicineById, getAllInMemoryStocks } from './stockService';
+import { getAllInMemoryPharmacies, findPharmacyByOwner } from './pharmacyService';
+import { findMedicineById, getAllInMemoryStocks, generateHistoryId } from './stockService';
+import {
+  assertPharmacyOwnership,
+  assertPharmacyVerifiedForInventoryWrite,
+} from '../auth/ownership';
+import { ApplicationError } from '../utils/errors';
 
 export interface CreateReservationDTO {
   customerId: string;
   pharmacyId: string;
   medicineId: string;
   quantity?: number;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+}
+
+export interface OwnerReservationRecord {
+  id: string;
+  pharmacyId: string;
+  medicineId: string;
+  medicineName: string;
+  genericName?: string;
+  strength?: string;
+  form?: string;
+  customerId: string;
+  customerName: string;
+  customerPhone?: string;
+  quantity: number;
+  pickupCode: string;
+  status: 'active' | 'confirmed' | 'collected' | 'cancelled' | 'expired';
+  rawStatus: 'active' | 'collected' | 'cancelled' | 'expired';
+  isConfirmed: boolean;
+  confirmedAt?: string;
+  collectedAt?: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt?: string;
+  notes?: string;
+  cancellationReason?: string;
+}
+
+export interface OwnerReservationsResponse {
+  reservations: OwnerReservationRecord[];
+  summary: {
+    total: number;
+    active: number;
+    pendingConfirmation: number;
+    confirmed: number;
+    collected: number;
+    cancelled: number;
+    expired: number;
+  };
+}
+
+function isConnected(): boolean {
+  return isDatabaseConnected();
+}
+
+function normalizeOwnerReservation(raw: any): OwnerReservationRecord {
+  const medObj =
+    raw.medicineId && typeof raw.medicineId === 'object' ? raw.medicineId : null;
+  const custObj =
+    raw.customerId && typeof raw.customerId === 'object' ? raw.customerId : null;
+
+  const expiresAtDate = raw.expiresAt ? new Date(raw.expiresAt) : new Date();
+  const isExpired =
+    raw.status === 'expired' ||
+    (raw.status === 'active' && expiresAtDate.getTime() <= Date.now());
+  const rawStatus: 'active' | 'collected' | 'cancelled' | 'expired' = isExpired
+    ? 'expired'
+    : raw.status || 'active';
+
+  const isConfirmed = Boolean(raw.confirmedAt);
+  let effectiveStatus: OwnerReservationRecord['status'] = rawStatus;
+  if (rawStatus === 'active' && isConfirmed) {
+    effectiveStatus = 'confirmed';
+  }
+
+  const brandOrName = medObj?.brandName || medObj?.name || raw.medicineName || 'Medicine';
+  const strength = medObj?.strength || raw.strength;
+  const fullMedicineName =
+    strength && !String(brandOrName).toLowerCase().includes(String(strength).toLowerCase())
+      ? `${brandOrName} ${strength}`
+      : brandOrName;
+
+  return {
+    id: String(raw._id || raw.id),
+    pharmacyId: String(
+      raw.pharmacyId && typeof raw.pharmacyId === 'object'
+        ? raw.pharmacyId._id || raw.pharmacyId.id
+        : raw.pharmacyId
+    ),
+    medicineId: String(medObj?._id || medObj?.id || raw.medicineId || ''),
+    medicineName: fullMedicineName,
+    genericName: medObj?.genericName || raw.genericName,
+    strength,
+    form: medObj?.dosageForm || medObj?.form || raw.form,
+    customerId: String(custObj?._id || custObj?.id || raw.customerId || ''),
+    customerName:
+      (typeof raw.customerName === 'string' && raw.customerName.trim()) ||
+      (typeof custObj?.name === 'string' && custObj.name.trim()) ||
+      'Customer',
+    customerPhone:
+      (typeof raw.customerPhone === 'string' && raw.customerPhone.trim()) ||
+      (typeof custObj?.phone === 'string' && custObj.phone.trim()) ||
+      undefined,
+    quantity: typeof raw.quantity === 'number' && raw.quantity >= 1 ? raw.quantity : 1,
+    pickupCode: String(raw.pickupCode || '----'),
+    status: effectiveStatus,
+    rawStatus,
+    isConfirmed,
+    confirmedAt: raw.confirmedAt ? new Date(raw.confirmedAt).toISOString() : undefined,
+    collectedAt: raw.collectedAt ? new Date(raw.collectedAt).toISOString() : undefined,
+    expiresAt: expiresAtDate.toISOString(),
+    createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : new Date().toISOString(),
+    updatedAt: raw.updatedAt ? new Date(raw.updatedAt).toISOString() : undefined,
+    notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim() : undefined,
+    cancellationReason:
+      typeof raw.cancellationReason === 'string' && raw.cancellationReason.trim()
+        ? raw.cancellationReason.trim()
+        : undefined,
+  };
+}
+
+async function deductStockOnCollection(params: {
+  pharmacyId: string;
+  medicineId: string;
+  quantity: number;
+  actorId?: string;
+  actorName?: string;
+}): Promise<void> {
+  if (!isConnected()) return;
+  try {
+    const pharmOid = Types.ObjectId.isValid(params.pharmacyId)
+      ? new Types.ObjectId(params.pharmacyId)
+      : params.pharmacyId;
+    const medOid = Types.ObjectId.isValid(params.medicineId)
+      ? new Types.ObjectId(params.medicineId)
+      : params.medicineId;
+
+    const stock = await Stock.findOne({
+      $or: [
+        { pharmacyId: pharmOid, medicineId: medOid },
+        { pharmacyId: params.pharmacyId, medicineId: params.medicineId },
+      ],
+    });
+    if (!stock || typeof stock.save !== 'function') return;
+    if (typeof stock.quantity !== 'number') return;
+
+    const oldStatus = stock.status || stock.stockStatus || 'available';
+    const currentQuantity = stock.quantity;
+    // Quantity was already atomically held/decremented at reservation creation
+    const nextStatus = currentQuantity <= 0 ? 'out' : oldStatus;
+
+    stock.status = nextStatus;
+    stock.stockStatus = nextStatus;
+    stock.updatedAt = new Date();
+    if (params.actorId) stock.updatedBy = params.actorId;
+    if (params.actorName) stock.updatedByName = params.actorName;
+    await stock.save();
+
+    const historyId = generateHistoryId();
+    const histDoc = new StockHistory({
+      historyId,
+      stockId: stock._id,
+      pharmacyId: pharmOid,
+      medicineId: medOid,
+      oldStatus,
+      newStatus: nextStatus,
+      oldQuantity: currentQuantity,
+      newQuantity: currentQuantity,
+      changedBy: params.actorId || null,
+      changedByName: params.actorName || 'Counter Pickup',
+      changedAt: new Date(),
+    });
+    await histDoc.save().catch(() => undefined);
+  } catch {
+    // Non-blocking stock deduction sync
+  }
 }
 
 const inMemoryReservations = new Map<string, any>();
@@ -135,7 +310,11 @@ export class ReservationService {
       throw err;
     }
 
-    const pharmacy = await Pharmacy.findOne({ _id: data.pharmacyId, verificationStatus: 'Verified' });
+    const pharmacy = await Pharmacy.findOne({
+      _id: data.pharmacyId,
+      status: { $ne: 'suspended' },
+      $or: [{ verificationStatus: 'Verified' }, { status: 'verified' }],
+    });
     if (!pharmacy) {
       const err = new Error('Reservations can only be placed at verified pharmacies.');
       (err as any).status = 400;
@@ -180,7 +359,7 @@ export class ReservationService {
       }
     } else {
       const stock = await Stock.findOne({ pharmacyId: data.pharmacyId, medicineId: data.medicineId });
-      if (!stock || stock.stockStatus === 'out' || (stock.quantity !== undefined && stock.quantity < requestedQty)) {
+      if (!stock || (stock.stockStatus || stock.status) === 'out' || (stock.quantity !== undefined && stock.quantity < requestedQty)) {
         const err = new Error('Insufficient stock reported by pharmacy to complete reservation hold.');
         (err as any).status = 409;
         throw err;
@@ -198,6 +377,9 @@ export class ReservationService {
       quantity: requestedQty,
       status: 'active',
       expiresAt,
+      customerName: data.customerName?.trim() || undefined,
+      customerPhone: data.customerPhone?.trim() || undefined,
+      notes: data.notes?.trim() || undefined,
     });
 
     await reservation.save();
@@ -218,10 +400,16 @@ export class ReservationService {
       return list;
     }
 
+    if (isConnected()) {
+      await Reservation.updateMany(
+        { customerId, status: 'active', expiresAt: { $lte: new Date() } },
+        { $set: { status: 'expired' } }
+      ).catch(() => undefined);
+    }
     return execQuery<IReservation[]>(
       Reservation.find({ customerId })
         .populate('pharmacyId', 'name address phone')
-        .populate('medicineId', 'brandName genericName strength form')
+        .populate('medicineId', 'brandName name genericName strength dosageForm form')
         .sort({ createdAt: -1 }),
       { lean: true }
     );
@@ -316,9 +504,21 @@ export class ReservationService {
     }
 
     reservation.status = 'collected';
+    reservation.collectedAt = new Date();
+    reservation.collectedBy = customerId;
     await reservation.save();
+
+    await deductStockOnCollection({
+      pharmacyId: String(reservation.pharmacyId),
+      medicineId: String(reservation.medicineId),
+      quantity: reservation.quantity,
+      actorId: customerId,
+      actorName: reservation.customerName || 'Customer Pickup',
+    });
+
     return reservation;
   }
+
   async sweepExpiredReservations(referenceDate = new Date()): Promise<number> {
     if (useInMemoryFallback()) {
       let count = 0;
@@ -345,6 +545,284 @@ export class ReservationService {
       }
     );
     return result.modifiedCount || 0;
+  }
+
+  // ========================================================================
+  // Pharmacy Owner Counter Operations
+  // ========================================================================
+
+  async getPharmacyReservations(
+    ownerId: string,
+    filters?: { status?: string; q?: string }
+  ): Promise<OwnerReservationsResponse> {
+    assertDatabaseAvailable();
+    const pharmacy = await findPharmacyByOwner(ownerId);
+    if (!pharmacy) {
+      throw new ApplicationError(
+        'No authorized pharmacy record found for this account.',
+        'NOT_FOUND',
+        404
+      );
+    }
+    assertPharmacyOwnership(pharmacy, ownerId);
+
+    const pharmacyId = String((pharmacy as any)._id || (pharmacy as any).id);
+    if (!isConnected()) {
+      return {
+        reservations: [],
+        summary: {
+          total: 0,
+          active: 0,
+          pendingConfirmation: 0,
+          confirmed: 0,
+          collected: 0,
+          cancelled: 0,
+          expired: 0,
+        },
+      };
+    }
+
+    const pharmOid = Types.ObjectId.isValid(pharmacyId)
+      ? new Types.ObjectId(pharmacyId)
+      : pharmacyId;
+
+    await Reservation.updateMany(
+      { pharmacyId: pharmOid, status: 'active', expiresAt: { $lte: new Date() } },
+      { $set: { status: 'expired' } }
+    ).catch(() => undefined);
+
+    const rawList = await execQuery<any[]>(
+      Reservation.find({ pharmacyId: pharmOid })
+        .populate('customerId', 'name email phone')
+        .populate('medicineId', 'brandName name genericName strength dosageForm form')
+        .sort({ createdAt: -1 }),
+      { lean: true }
+    );
+
+    const normalizedAll = rawList.map(normalizeOwnerReservation);
+
+    const summary = {
+      total: normalizedAll.length,
+      active: 0,
+      pendingConfirmation: 0,
+      confirmed: 0,
+      collected: 0,
+      cancelled: 0,
+      expired: 0,
+    };
+    for (const item of normalizedAll) {
+      if (item.status === 'active') {
+        summary.active += 1;
+        summary.pendingConfirmation += 1;
+      } else if (item.status === 'confirmed') {
+        summary.active += 1;
+        summary.confirmed += 1;
+      } else if (item.status === 'collected') {
+        summary.collected += 1;
+      } else if (item.status === 'cancelled') {
+        summary.cancelled += 1;
+      } else if (item.status === 'expired') {
+        summary.expired += 1;
+      }
+    }
+
+    let filtered = normalizedAll;
+    const statusFilter = (filters?.status || '').trim().toLowerCase();
+    if (statusFilter && statusFilter !== 'all') {
+      if (statusFilter === 'active') {
+        filtered = filtered.filter((r) => r.status === 'active' || r.status === 'confirmed');
+      } else if (statusFilter === 'pending') {
+        filtered = filtered.filter((r) => r.status === 'active');
+      } else {
+        filtered = filtered.filter((r) => r.status === statusFilter);
+      }
+    }
+
+    const qClean = (filters?.q || '').trim().toLowerCase();
+    if (qClean) {
+      filtered = filtered.filter((r) =>
+        `${r.pickupCode} ${r.medicineName} ${r.genericName || ''} ${r.customerName} ${r.customerPhone || ''}`
+          .toLowerCase()
+          .includes(qClean)
+      );
+    }
+
+    return { reservations: filtered, summary };
+  }
+
+  async confirmOwnerReservation(
+    ownerId: string,
+    reservationId: string
+  ): Promise<OwnerReservationRecord> {
+    assertDatabaseAvailable();
+    const pharmacy = await findPharmacyByOwner(ownerId);
+    if (!pharmacy) {
+      throw new ApplicationError('No authorized pharmacy record found.', 'NOT_FOUND', 404);
+    }
+    assertPharmacyOwnership(pharmacy, ownerId);
+    assertPharmacyVerifiedForInventoryWrite(pharmacy.status);
+
+    if (!Types.ObjectId.isValid(reservationId)) {
+      throw new ApplicationError('Invalid reservation ID format.', 'VALIDATION_ERROR', 400);
+    }
+
+    const pharmacyId = String((pharmacy as any)._id || (pharmacy as any).id);
+    const reservation = await Reservation.findOne({ _id: reservationId, pharmacyId });
+    if (!reservation) {
+      throw new ApplicationError('Reservation not found for this pharmacy.', 'NOT_FOUND', 404);
+    }
+
+    if (reservation.status === 'active' && reservation.expiresAt.getTime() <= Date.now()) {
+      reservation.status = 'expired';
+      await reservation.save();
+      throw new ApplicationError('This reservation hold has expired.', 'CONFLICT', 409);
+    }
+
+    if (reservation.status !== 'active') {
+      throw new ApplicationError(
+        `Cannot confirm a reservation in "${reservation.status}" state.`,
+        'CONFLICT',
+        409
+      );
+    }
+
+    reservation.confirmedAt = new Date();
+    reservation.confirmedBy = ownerId;
+    await reservation.save();
+
+    const populated = await Reservation.findById(reservation._id)
+      .populate('customerId', 'name email phone')
+      .populate('medicineId', 'brandName name genericName strength dosageForm form')
+      .lean();
+    return normalizeOwnerReservation(populated || reservation);
+  }
+
+  async collectOwnerReservation(
+    ownerId: string,
+    reservationId: string,
+    pickupCode?: string,
+    actorName?: string
+  ): Promise<OwnerReservationRecord> {
+    assertDatabaseAvailable();
+    const pharmacy = await findPharmacyByOwner(ownerId);
+    if (!pharmacy) {
+      throw new ApplicationError('No authorized pharmacy record found.', 'NOT_FOUND', 404);
+    }
+    assertPharmacyOwnership(pharmacy, ownerId);
+    assertPharmacyVerifiedForInventoryWrite(pharmacy.status);
+
+    if (!Types.ObjectId.isValid(reservationId)) {
+      throw new ApplicationError('Invalid reservation ID format.', 'VALIDATION_ERROR', 400);
+    }
+
+    const pharmacyId = String((pharmacy as any)._id || (pharmacy as any).id);
+    const reservation = await Reservation.findOne({ _id: reservationId, pharmacyId });
+    if (!reservation) {
+      throw new ApplicationError('Reservation not found for this pharmacy.', 'NOT_FOUND', 404);
+    }
+
+    if (reservation.status === 'active' && reservation.expiresAt.getTime() <= Date.now()) {
+      reservation.status = 'expired';
+      await reservation.save();
+      throw new ApplicationError('This reservation hold has expired.', 'CONFLICT', 409);
+    }
+
+    if (reservation.status !== 'active') {
+      throw new ApplicationError(
+        `Cannot mark collected from "${reservation.status}" state.`,
+        'CONFLICT',
+        409
+      );
+    }
+
+    if (pickupCode !== undefined && pickupCode.trim() !== '') {
+      if (String(reservation.pickupCode).trim() !== pickupCode.trim()) {
+        throw new ApplicationError(
+          'Pickup verification code does not match. Ask the customer to confirm their 4-digit code.',
+          'INVALID_PICKUP_CODE',
+          422,
+          { pickupCode: 'Pickup code does not match this hold.' }
+        );
+      }
+    }
+
+    reservation.status = 'collected';
+    reservation.collectedAt = new Date();
+    reservation.collectedBy = ownerId;
+    await reservation.save();
+
+    await deductStockOnCollection({
+      pharmacyId,
+      medicineId: String(reservation.medicineId),
+      quantity: reservation.quantity,
+      actorId: ownerId,
+      actorName: actorName || pharmacy.ownerName || pharmacy.name || 'Pharmacy Counter',
+    });
+
+    const populated = await Reservation.findById(reservation._id)
+      .populate('customerId', 'name email phone')
+      .populate('medicineId', 'brandName name genericName strength dosageForm form')
+      .lean();
+    return normalizeOwnerReservation(populated || reservation);
+  }
+
+  async releaseOwnerReservation(
+    ownerId: string,
+    reservationId: string,
+    reason?: string
+  ): Promise<OwnerReservationRecord> {
+    assertDatabaseAvailable();
+    const pharmacy = await findPharmacyByOwner(ownerId);
+    if (!pharmacy) {
+      throw new ApplicationError('No authorized pharmacy record found.', 'NOT_FOUND', 404);
+    }
+    assertPharmacyOwnership(pharmacy, ownerId);
+    assertPharmacyVerifiedForInventoryWrite(pharmacy.status);
+
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!cleanReason) {
+      throw new ApplicationError(
+        'Please provide a reason before releasing this reservation hold.',
+        'VALIDATION_ERROR',
+        422,
+        { reason: 'A release reason is required.' }
+      );
+    }
+
+    if (!Types.ObjectId.isValid(reservationId)) {
+      throw new ApplicationError('Invalid reservation ID format.', 'VALIDATION_ERROR', 400);
+    }
+
+    const pharmacyId = String((pharmacy as any)._id || (pharmacy as any).id);
+    const reservation = await Reservation.findOne({ _id: reservationId, pharmacyId });
+    if (!reservation) {
+      throw new ApplicationError('Reservation not found for this pharmacy.', 'NOT_FOUND', 404);
+    }
+
+    if (reservation.status !== 'active') {
+      throw new ApplicationError(
+        `Cannot release a reservation in "${reservation.status}" state.`,
+        'CONFLICT',
+        409
+      );
+    }
+
+    reservation.status = 'cancelled';
+    reservation.cancellationReason = cleanReason;
+    await reservation.save();
+
+    if (isDatabaseConnected()) {
+      await Stock.updateOne(
+        { pharmacyId: reservation.pharmacyId, medicineId: reservation.medicineId },
+        { $inc: { quantity: reservation.quantity || 1 } }
+      );
+    }
+
+    const populated = await Reservation.findById(reservation._id)
+      .populate('customerId', 'name email phone')
+      .populate('medicineId', 'brandName name genericName strength dosageForm form')
+      .lean();
+    return normalizeOwnerReservation(populated || reservation);
   }
 }
 

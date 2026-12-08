@@ -15,6 +15,9 @@ const PharmacyDashboard = lazy(() =>
 const PharmacyInventoryPage = lazy(() =>
   import('../features/pharmacy/PharmacyInventoryPage').then((m) => ({ default: m.PharmacyInventoryPage }))
 );
+const PharmacyReservationsPage = lazy(() =>
+  import('../features/pharmacy/PharmacyReservationsPage').then((m) => ({ default: m.PharmacyReservationsPage }))
+);
 const PharmacyProfilePage = lazy(() =>
   import('../features/pharmacy/PharmacyProfilePage').then((m) => ({ default: m.PharmacyProfilePage }))
 );
@@ -228,6 +231,16 @@ export const AppRoutes: React.FC = () => {
             <ProtectedRoute allowedRoles={['PHARMACY']}>
               <ErrorBoundary fallbackTitle="Inventory Workbench Error">
                 <PharmacyInventoryPage />
+              </ErrorBoundary>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/pharmacy/reservations"
+          element={
+            <ProtectedRoute allowedRoles={['PHARMACY']}>
+              <ErrorBoundary fallbackTitle="Customer Pickup Holds Error">
+                <PharmacyReservationsPage />
               </ErrorBoundary>
             </ProtectedRoute>
           }

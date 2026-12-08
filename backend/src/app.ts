@@ -21,6 +21,7 @@ import { medicineRouter } from './routes/medicineRoutes';
 import { availabilityRouter } from './routes/availabilityRoutes';
 import { reservationRouter } from './routes/reservationRoutes';
 import { alertSubscriptionRouter } from './routes/alertSubscriptionRoutes';
+import { submitStockReportHandler } from './controllers/stockReportController';
 import {
   authRateLimiter,
   publicDiscoveryRateLimiter,
@@ -81,6 +82,7 @@ app.use('/api/v1/saved-medicines', apiWriteRateLimiter, savedMedicineRouter);
 app.use('/api/v1/search-history', apiWriteRateLimiter, searchHistoryRouter);
 app.use('/api/v1/reports', apiWriteRateLimiter, discrepancyReportRouter);
 app.use('/api/v1/reviews', publicDiscoveryRateLimiter, reviewRouter);
+app.post('/api/v1/stock-reports', apiWriteRateLimiter, submitStockReportHandler);
 
 // Standard 404 handler
 app.use((_req: Request, res: Response) => {

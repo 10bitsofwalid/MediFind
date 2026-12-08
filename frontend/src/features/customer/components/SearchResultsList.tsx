@@ -437,6 +437,14 @@ export const SearchResultsList: React.FC<SearchResultsListProps> = ({
           <div className="customer-status-strip">
             <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="md" />
             <FreshnessBadge updatedAt={pharmacy.updatedAt} isStale={pharmacy.isStale} />
+            {typeof pharmacy.price === 'number' && Number.isFinite(pharmacy.price) && (
+              <span
+                className="pharmacy-pill-tag"
+                style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}
+              >
+                ৳{pharmacy.price.toFixed(2)}
+              </span>
+            )}
           </div>
 
           {/* Action Row: Direct Call, Get Directions, & Pharmacy Details */}

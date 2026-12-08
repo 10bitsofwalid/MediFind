@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Pill,
   PlusCircle,
+  PackageCheck,
 } from 'lucide-react';
 
 interface PharmacyWorkspaceHeaderProps {
@@ -30,6 +31,7 @@ interface PharmacyWorkspaceHeaderProps {
 const WORKSPACE_TABS = [
   { to: '/pharmacy/dashboard', label: 'Overview', icon: LayoutDashboard },
   { to: '/pharmacy/inventory', label: 'Inventory Workbench', icon: Pill },
+  { to: '/pharmacy/reservations', label: 'Pickup Holds', icon: PackageCheck },
   { to: '/pharmacy/profile', label: 'Store Profile', icon: Building2 },
   { to: '/pharmacy/register', label: 'Application', icon: PlusCircle },
 ];

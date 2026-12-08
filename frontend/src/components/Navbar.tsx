@@ -18,6 +18,7 @@ import {
   Pill,
   RefreshCw,
   User,
+  PackageCheck,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -92,6 +93,7 @@ export const Navbar: React.FC = () => {
         return [
           { to: '/pharmacy/dashboard', label: 'Owner Workspace', icon: LayoutDashboard },
           { to: '/pharmacy/inventory', label: 'Inventory', icon: Pill },
+          { to: '/pharmacy/reservations', label: 'Pickup Holds', icon: PackageCheck },
           { to: '/pharmacy/profile', label: 'Pharmacy Profile', icon: Building2 },
           { to: '/pharmacy/register', label: 'Onboarding Application', icon: PlusCircle },
         ];

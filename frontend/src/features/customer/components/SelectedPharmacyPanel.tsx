@@ -51,6 +51,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
   };
 
   const isOutOfStock = pharmacy.stockStatus === 'out';
+  const canReserve = pharmacy.isVerified && !isOutOfStock;
 
   const handleDirectionsClick = () => {
     setRoutingError(null);
@@ -124,9 +125,16 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
       {/* Availability Status & Distance */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="md" />
-        <span className="customer-distance-pill">
-          {pharmacy.distanceKm} km away
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {typeof pharmacy.price === 'number' && Number.isFinite(pharmacy.price) && (
+            <span className="pharmacy-pill-tag" style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              ৳{pharmacy.price.toFixed(2)}
+            </span>
+          )}
+          <span className="customer-distance-pill">
+            {pharmacy.distanceKm} km away
+          </span>
+        </div>
       </div>
 
       {/* Freshness & Operating Hours */}
@@ -214,12 +222,12 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
         </div>
       </div>
 
-      {/* Reserve for Pickup Button (Sign-in gated) */}
+      {/* Reserve for Pickup Button (Sign-in & Verified Pharmacy gated) */}
       <div>
         <button
           type="button"
           onClick={() => onReserveClick(pharmacy, quantity)}
-          disabled={isOutOfStock}
+          disabled={!canReserve}
           className="btn-primary"
           style={{
             width: '100%',
@@ -231,15 +239,33 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            cursor: isOutOfStock ? 'not-allowed' : 'pointer',
+            cursor: !canReserve ? 'not-allowed' : 'pointer',
           }}
           aria-label={`Reserve ${quantity} units for pickup at ${pharmacy.pharmacyName}`}
         >
-          {!isCustomerLoggedIn && <Lock size={15} aria-hidden="true" />}
-          <span>{isOutOfStock ? 'Out of Stock' : 'Reserve for pickup'}</span>
+          {!isCustomerLoggedIn && canReserve && <Lock size={15} aria-hidden="true" />}
+          <span>
+            {!pharmacy.isVerified
+              ? 'Verification Pending'
+              : isOutOfStock
+              ? 'Out of Stock'
+              : 'Reserve for pickup'}
+          </span>
         </button>
 
-        {!isCustomerLoggedIn && (
+        {!pharmacy.isVerified ? (
+          <span
+            style={{
+              display: 'block',
+              marginTop: '6px',
+              fontSize: '11px',
+              color: 'var(--color-text-secondary)',
+              textAlign: 'center',
+            }}
+          >
+            Pickup holds are only available at verified pharmacies.
+          </span>
+        ) : !isCustomerLoggedIn ? (
           <span
             style={{
               display: 'block',
@@ -251,7 +277,7 @@ export const SelectedPharmacyPanel: React.FC<SelectedPharmacyPanelProps> = ({
           >
             Sign in is required to create a short hold.
           </span>
-        )}
+        ) : null}
       </div>
 
       {/* Action Buttons: Get Directions & Call (with graceful fallback) */}

@@ -22,6 +22,16 @@ import {
   getOwnerStockHistoryHandler,
   getOwnerSummaryHandler,
 } from '../controllers/stockController';
+import {
+  getOwnerReservationsHandler,
+  confirmOwnerReservationHandler,
+  collectOwnerReservationHandler,
+  releaseOwnerReservationHandler,
+} from '../controllers/reservationController';
+import {
+  getOwnerStockReportsHandler,
+  acknowledgeOwnerStockReportHandler,
+} from '../controllers/stockReportController';
 
 const router = Router();
 
@@ -85,5 +95,31 @@ router.patch('/inventory/:stockId', updateOwnerInventoryItemHandler);
 
 // 6. Read Single Stock Item (GET /owner/inventory/:stockId)
 router.get('/inventory/:stockId', getOwnerInventoryItemHandler);
+
+// ==========================================
+// Pharmacy Customer Pickup Reservations Queue
+// ==========================================
+
+// 1. List incoming customer holds (GET /owner/reservations)
+router.get('/reservations', getOwnerReservationsHandler);
+
+// 2. Confirm hold & set aside for pickup (POST /owner/reservations/:reservationId/confirm)
+router.post('/reservations/:reservationId/confirm', confirmOwnerReservationHandler);
+
+// 3. Verify pickup code & mark collected (POST /owner/reservations/:reservationId/collect)
+router.post('/reservations/:reservationId/collect', collectOwnerReservationHandler);
+
+// 4. Release / cancel hold with reason (POST /owner/reservations/:reservationId/release)
+router.post('/reservations/:reservationId/release', releaseOwnerReservationHandler);
+
+// ==========================================
+// Customer Discrepancy Reports for Pharmacy
+// ==========================================
+
+// 1. List customer discrepancy reports for owner's pharmacy (GET /owner/stock-reports)
+router.get('/stock-reports', getOwnerStockReportsHandler);
+
+// 2. Acknowledge a customer discrepancy report (POST /owner/stock-reports/:reportId/acknowledge)
+router.post('/stock-reports/:reportId/acknowledge', acknowledgeOwnerStockReportHandler);
 
 export default router;

@@ -151,7 +151,7 @@ export const SearchResults: React.FC = () => {
         }
       }
     },
-    []
+    [user]
   );
 
   const hasGps = geo.latitude !== null && geo.longitude !== null;
@@ -648,6 +648,7 @@ export const SearchResults: React.FC = () => {
       {/* Stock Restock Alert Modal */}
       {alertTargetMedicine && (
         <StockAlertModal
+          medicineId={currentMedicine?.id}
           medicineName={currentMedicine?.name || alertTargetMedicine}
           genericName={currentMedicine?.genericName}
           strength={currentMedicine?.strength}

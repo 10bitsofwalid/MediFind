@@ -10,7 +10,7 @@ export const createReservation = async (req: AuthRequest, res: Response, next: N
       return;
     }
 
-    const { pharmacyId, medicineId, quantity } = req.body;
+    const { pharmacyId, medicineId, quantity, customerName, customerPhone, notes } = req.body;
     if (!pharmacyId || !medicineId) {
       res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'pharmacyId and medicineId are required.' } });
       return;
@@ -21,6 +21,9 @@ export const createReservation = async (req: AuthRequest, res: Response, next: N
       pharmacyId,
       medicineId,
       quantity,
+      customerName: typeof customerName === 'string' ? customerName : undefined,
+      customerPhone: typeof customerPhone === 'string' ? customerPhone : undefined,
+      notes: typeof notes === 'string' ? notes : undefined,
     });
 
     res.status(201).json({ success: true, data: reservation });
@@ -89,3 +92,88 @@ export const collectReservation = async (req: AuthRequest, res: Response, next: 
     next(err);
   }
 };
+
+// ============================================================================
+// Pharmacy Owner Reservation Queue Handlers
+// ============================================================================
+
+export async function getOwnerReservationsHandler(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const ownerId = req.user!.userId;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const result = await reservationService.getPharmacyReservations(ownerId, { status, q });
+    res.status(200).json({
+      data: result.reservations,
+      summary: result.summary,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function confirmOwnerReservationHandler(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const ownerId = req.user!.userId;
+    const reservationId = Array.isArray(req.params.reservationId)
+      ? req.params.reservationId[0]
+      : req.params.reservationId;
+    const updated = await reservationService.confirmOwnerReservation(ownerId, String(reservationId));
+    res.status(200).json({ data: updated, message: 'Hold confirmed and marked ready for pickup.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function collectOwnerReservationHandler(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const ownerId = req.user!.userId;
+    const reservationId = Array.isArray(req.params.reservationId)
+      ? req.params.reservationId[0]
+      : req.params.reservationId;
+    const pickupCode = typeof req.body?.pickupCode === 'string' ? req.body.pickupCode : undefined;
+    const updated = await reservationService.collectOwnerReservation(
+      ownerId,
+      String(reservationId),
+      pickupCode,
+      req.user?.name
+    );
+    res.status(200).json({ data: updated, message: 'Pickup verified and reservation marked collected.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function releaseOwnerReservationHandler(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const ownerId = req.user!.userId;
+    const reservationId = Array.isArray(req.params.reservationId)
+      ? req.params.reservationId[0]
+      : req.params.reservationId;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    const updated = await reservationService.releaseOwnerReservation(
+      ownerId,
+      String(reservationId),
+      reason
+    );
+    res.status(200).json({ data: updated, message: 'Reservation hold released.' });
+  } catch (err) {
+    next(err);
+  }
+}

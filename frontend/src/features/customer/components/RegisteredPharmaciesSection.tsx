@@ -522,11 +522,16 @@ export const RegisteredPharmaciesSection: React.FC<RegisteredPharmaciesSectionPr
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4px 12px' }}>
                   {DAY_LABELS.map(({ key, label }) => {
                     const slot = activeProfile.structuredHours?.[key];
+                    const isClosed =
+                      slot?.closed === true ||
+                      (typeof slot?.isOpen === 'boolean' && slot.isOpen === false);
                     const text = !slot
                       ? '—'
-                      : slot.closed
+                      : isClosed
                         ? 'Closed'
-                        : `${slot.open || '09:00'} – ${slot.close || '21:00'}`;
+                        : slot.is24Hours
+                          ? '24 Hours'
+                          : `${slot.openTime || slot.open || '09:00'} – ${slot.closeTime || slot.close || '21:00'}`;
                     return (
                       <div key={key} style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
                         <span style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>{label}:</span>

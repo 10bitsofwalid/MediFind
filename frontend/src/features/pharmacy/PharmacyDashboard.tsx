@@ -46,10 +46,17 @@ import {
   X,
   Pill,
   User,
+  PackageCheck,
 } from 'lucide-react';
 import { OneTapStockControl } from './OneTapStockControl';
+import { ReservationQueue } from './ReservationQueue';
 import { StockReminderSettings } from './StockReminderSettings';
 import { DeleteApplicationModal } from '../../components/DeleteApplicationModal';
+import type { OwnerReservationSummary } from '../../services/ownerReservationService';
+import {
+  reportService,
+  type AvailabilityReportRecord,
+} from '../customer/services/reportService';
 
 const activeDashboardReconfirmOps = new Set<string>();
 
@@ -73,6 +80,8 @@ export const PharmacyDashboard: React.FC = () => {
   const [reconfirmingStockId, setReconfirmingStockId] = useState<string | null>(null);
   const [attentionSuccess, setAttentionSuccess] = useState<string | null>(null);
   const [attentionError, setAttentionError] = useState<string | null>(null);
+  const [reservationSummary, setReservationSummary] = useState<OwnerReservationSummary | null>(null);
+  const [customerReports, setCustomerReports] = useState<AvailabilityReportRecord[]>([]);
 
   const isFetchingStatusRef = useRef<boolean>(false);
   const isDeletingRef = useRef<boolean>(false);
@@ -254,6 +263,41 @@ export const PharmacyDashboard: React.FC = () => {
   const handleInventorySync = useCallback((items: StockInventoryRecord[]) => {
     setTrackedInventory(items);
   }, []);
+
+  const openReports = useMemo(
+    () => customerReports.filter((r) => r.status === 'pending_review'),
+    [customerReports]
+  );
+
+  useEffect(() => {
+    const pId = pharmacy?._id || pharmacy?.id || application?.pharmacyId || '';
+    const st = application?.status || pharmacy?.status;
+    if (!pId || st !== 'verified') return;
+
+    let active = true;
+    reportService
+      .getOwnerReports(pId)
+      .then((list) => {
+        if (active) setCustomerReports(list);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [pharmacy?._id, pharmacy?.id, pharmacy?.status, application?.pharmacyId, application?.status]);
+
+  const handleAcknowledgeReport = async (report: AvailabilityReportRecord) => {
+    try {
+      await reportService.acknowledgeOwnerReport(report.id);
+      setCustomerReports((prev) =>
+        prev.map((r) => (r.id === report.id ? { ...r, status: 'acknowledged' } : r))
+      );
+      setAttentionSuccess(`Acknowledged customer report for ${report.medicineName}. Please verify shelf stock below.`);
+    } catch {
+      setAttentionError('Could not acknowledge report. Please try again.');
+    }
+  };
 
   const attentionItems = useMemo(() => {
     if (!trackedInventory) return [];
@@ -1098,6 +1142,31 @@ export const PharmacyDashboard: React.FC = () => {
           </div>
 
           <Link
+            to="/pharmacy/reservations"
+            className="pharmacy-kpi-card"
+            style={{ textDecoration: 'none', color: 'inherit' }}
+          >
+            <div
+              className="pharmacy-kpi-icon"
+              style={{ backgroundColor: '#eef4f8', color: 'var(--color-action-primary)' }}
+              aria-hidden="true"
+            >
+              <PackageCheck size={20} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="pharmacy-kpi-label">Pickup Holds</div>
+              <div className="pharmacy-kpi-value" style={{ color: 'var(--color-action-primary)' }}>
+                {reservationSummary ? reservationSummary.active : '—'}
+              </div>
+              <div className="pharmacy-kpi-sub">
+                {reservationSummary
+                  ? `${reservationSummary.pendingConfirmation} to confirm • ${reservationSummary.confirmed} ready`
+                  : 'View customer holds'}
+              </div>
+            </div>
+          </Link>
+
+          <Link
             to="/pharmacy/inventory"
             className="pharmacy-kpi-card"
             style={{ textDecoration: 'none', color: 'inherit' }}
@@ -1381,6 +1450,99 @@ export const PharmacyDashboard: React.FC = () => {
                 )}
               </div>
             )}
+
+            {openReports.length > 0 && (
+              <div style={{ marginTop: attentionItems.length > 0 ? '14px' : '0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-status-caution)' }}>
+                  Customer Discrepancy Reports ({openReports.length} open)
+                </div>
+                {openReports.slice(0, 4).map((rep) => (
+                  <div
+                    key={rep.id}
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 'var(--radius-md)',
+                      backgroundColor: 'var(--color-status-caution-bg)',
+                      border: '1px solid var(--color-status-caution-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ minWidth: '180px', flex: '1 1 220px', fontSize: '13px' }}>
+                      <strong style={{ color: 'var(--color-text-primary)' }}>{rep.medicineName}</strong>
+                      <span style={{ color: 'var(--color-text-secondary)', marginLeft: '8px' }}>
+                        Reported: {rep.issueType.replace(/_/g, ' ')}
+                      </span>
+                      {rep.notes && (
+                        <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                          “{rep.notes}”
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleAcknowledgeReport(rep)}
+                      className="btn-secondary"
+                      style={{
+                        padding: '6px 12px',
+                        minHeight: '36px',
+                        fontSize: '12.5px',
+                        borderRadius: 'var(--radius-md)',
+                      }}
+                    >
+                      Acknowledge
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* CUSTOMER PICKUP HOLDS QUEUE (Verified Pharmacies) */}
+        {currentStatus === 'verified' && resolvedPharmacyId && (
+          <section
+            className="card pharmacy-section-card"
+            aria-labelledby="pickup-holds-heading"
+          >
+            <div className="pharmacy-section-header">
+              <div className="pharmacy-section-title-group">
+                <div className="pharmacy-section-icon" aria-hidden="true">
+                  <PackageCheck size={19} />
+                </div>
+                <div>
+                  <h2 id="pickup-holds-heading" className="pharmacy-section-title">
+                    Customer Pickup Holds
+                  </h2>
+                  <p className="pharmacy-section-subtitle">
+                    Confirm incoming reservations, verify 4-digit counter codes, and auto-sync stock on handoff.
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                to="/pharmacy/reservations"
+                className="btn-secondary btn-action btn-action--secondary"
+                style={{
+                  fontSize: '13px',
+                  padding: '8px 14px',
+                  color: 'var(--color-action-primary)',
+                }}
+              >
+                <span>Open Full Queue</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <ReservationQueue
+              pharmacyId={resolvedPharmacyId}
+              compact
+              onStockUpdated={() => setInventoryRefreshNonce((n) => n + 1)}
+              onSummaryChange={setReservationSummary}
+            />
           </section>
         )}
 

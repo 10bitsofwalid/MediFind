@@ -321,13 +321,13 @@ test('Disposable MongoDB integration: seed idempotency, dry-run, all reset guard
     const afterFirstSeed = await getSnapshotCounts();
     await mongoose.disconnect();
 
-    // Expected: 1 sentinel + 1 legacy + synthetic batch (3 users, 1 pharm, 1 app, 5 meds, 5 stocks, 3 hist, 1 setting)
+    // Expected: 1 sentinel + 1 legacy + synthetic batch (3 users, 10 pharm, 1 app, 21 meds, 54 stocks, 3 hist, 1 setting)
     assert.deepEqual(afterFirstSeed, {
       users: 5,
-      pharmacies: 3,
+      pharmacies: 12,
       applications: 3,
-      medicines: 7,
-      stocks: 7,
+      medicines: 23,
+      stocks: 56,
       stockHistories: 5,
       systemSettings: 3,
     });
@@ -356,10 +356,10 @@ test('Disposable MongoDB integration: seed idempotency, dry-run, all reset guard
     assert.match(dryRunCli.stdout, /Resolved Environment: development/);
     assert.match(dryRunCli.stdout, /Resolved Database: medifind_demo_test/);
     assert.match(dryRunCli.stdout, /users: matched=3, wouldDelete=3/);
-    assert.match(dryRunCli.stdout, /pharmacies: matched=1, wouldDelete=1/);
+    assert.match(dryRunCli.stdout, /pharmacies: matched=10, wouldDelete=10/);
     assert.match(dryRunCli.stdout, /pharmacyapplications: matched=1, wouldDelete=1/);
-    assert.match(dryRunCli.stdout, /medicines: matched=5, wouldDelete=5/);
-    assert.match(dryRunCli.stdout, /stocks: matched=5, wouldDelete=5/);
+    assert.match(dryRunCli.stdout, /medicines: matched=21, wouldDelete=21/);
+    assert.match(dryRunCli.stdout, /stocks: matched=54, wouldDelete=54/);
     assert.match(dryRunCli.stdout, /stockhistories: matched=3, wouldDelete=3/);
     assert.match(dryRunCli.stdout, /systemsettings: matched=1, wouldDelete=1/);
     // Must never print secrets, connection strings, or demo PII
@@ -437,7 +437,7 @@ test('Disposable MongoDB integration: seed idempotency, dry-run, all reset guard
     assert.equal(confirmedResetCli.status, 0, `Confirmed reset failed: ${confirmedResetCli.stderr}`);
     assert.match(confirmedResetCli.stdout, /Resolved Environment: test/);
     assert.match(confirmedResetCli.stdout, /Resolved Database: medifind_demo_test/);
-    assert.match(confirmedResetCli.stdout, /Total: matched=19, deleted=19, preservedReferenced=0/);
+    assert.match(confirmedResetCli.stdout, /Total: matched=93, deleted=93, preservedReferenced=0/);
 
     await mongoose.connect(disposableUri);
     const afterResetCounts = await getSnapshotCounts();

@@ -187,6 +187,43 @@ export class AlertSubscriptionService {
     );
     return res.modifiedCount || 0;
   }
+
+  /**
+   * Marks matching active restock subscriptions as notified when a verified pharmacy
+   * reports a medicine as 'available'. Safe and non-blocking in disconnected/test environments.
+   */
+  async notifyMatchingSubscriptionsForRestock(params: {
+    medicineId: string;
+    pharmacyArea?: string;
+    status: string;
+  }): Promise<number> {
+    if (params.status !== 'available') return 0;
+
+    if (useInMemoryFallback()) {
+      return this.triggerRestockNotifications(params.medicineId);
+    }
+
+    if (!isDatabaseConnected()) return 0;
+    if (!mongoose.Types.ObjectId.isValid(params.medicineId)) return 0;
+
+    try {
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+      const medOid = new mongoose.Types.ObjectId(params.medicineId);
+      const res = await AlertSubscription.updateMany(
+        {
+          medicineId: medOid,
+          active: true,
+          $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }, { notifiedAt: { $lte: oneHourAgo } }],
+        },
+        {
+          $set: { notifiedAt: new Date() },
+        }
+      );
+      return res.modifiedCount || 0;
+    } catch {
+      return 0;
+    }
+  }
 }
 
 export const alertSubscriptionService = new AlertSubscriptionService();

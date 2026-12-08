@@ -221,6 +221,7 @@ export const ReservePickupPage: React.FC = () => {
   const maxQuantity =
     pharmacy?.quantity && pharmacy.quantity > 0 ? Math.min(pharmacy.quantity, 20) : 10;
   const isOutOfStock = pharmacy?.stockStatus === 'out';
+  const isPharmacyVerified = Boolean(pharmacy?.isVerified);
   const cleanPhone = pharmacy ? sanitizePhoneNumber(pharmacy.phone) : null;
   const displayMedicineName = medicine?.name || pharmacy?.medicineName || queryParam;
   const displayGeneric = medicine?.genericName || pharmacy?.genericName;
@@ -237,6 +238,11 @@ export const ReservePickupPage: React.FC = () => {
   const handleSubmitReservation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pharmacy) return;
+
+    if (!pharmacy.isVerified) {
+      setSubmitError('Reservations can only be placed at verified pharmacies.');
+      return;
+    }
 
     if (!isCustomerLoggedIn) {
       navigate(loginRedirectUrl);
@@ -554,6 +560,11 @@ export const ReservePickupPage: React.FC = () => {
             <div className="customer-status-strip">
               <AvailabilityStatus status={pharmacy.stockStatus} quantity={pharmacy.quantity} size="md" />
               <FreshnessBadge updatedAt={pharmacy.updatedAt} isStale={pharmacy.isStale} />
+              {typeof pharmacy.price === 'number' && Number.isFinite(pharmacy.price) && (
+                <span className="pharmacy-pill-tag" style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                  ৳{pharmacy.price.toFixed(2)} / unit
+                </span>
+              )}
             </div>
           </section>
 
@@ -921,7 +932,7 @@ export const ReservePickupPage: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={isSubmitting || isOutOfStock}
+                disabled={isSubmitting || isOutOfStock || !isPharmacyVerified}
                 className="btn-primary"
                 style={{
                   width: '100%',
@@ -933,7 +944,7 @@ export const ReservePickupPage: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  cursor: isSubmitting || isOutOfStock ? 'not-allowed' : 'pointer',
+                  cursor: isSubmitting || isOutOfStock || !isPharmacyVerified ? 'not-allowed' : 'pointer',
                 }}
               >
                 {isSubmitting ? (
@@ -943,13 +954,15 @@ export const ReservePickupPage: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    {!isCustomerLoggedIn ? (
+                    {!isCustomerLoggedIn && isPharmacyVerified ? (
                       <Lock size={15} aria-hidden="true" />
                     ) : (
                       <ShieldCheck size={15} aria-hidden="true" />
                     )}
                     <span>
-                      {isOutOfStock
+                      {!isPharmacyVerified
+                        ? 'Verification Pending — Reservations Unavailable'
+                        : isOutOfStock
                         ? 'Currently Out of Stock'
                         : isCustomerLoggedIn
                           ? 'Confirm Pickup Reservation'

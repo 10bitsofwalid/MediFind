@@ -2,10 +2,11 @@
 import axios from 'axios';
 import { api } from './api';
 import type { NearbyPharmacyResult, MedicineSuggestion } from '../features/customer/types';
-import type { StockStatus, Pharmacy } from '../types/pharmacy';
+import type { StockStatus, Pharmacy, WeeklyHours } from '../types/pharmacy';
 import type { StockInventoryRecord } from '../types/medicine';
 import { calculateDistanceKm, resolveAreaCoordinates } from '../features/customer/utils/geoUtils';
 import { isMockApiEnabled } from './pharmacyService';
+import { getStoredCatalogue } from './adminService';
 
 export interface MedicineCatalogueDetails extends MedicineSuggestion {
   manufacturer?: string;
@@ -28,7 +29,18 @@ export interface PublicPharmacyProfile {
   latitude: number;
   longitude: number;
   openingHours: string;
-  structuredHours?: Record<string, { open?: string; close?: string; closed?: boolean }>;
+  structuredHours?: Record<
+    string,
+    {
+      open?: string;
+      close?: string;
+      closed?: boolean;
+      isOpen?: boolean;
+      openTime?: string;
+      closeTime?: string;
+      is24Hours?: boolean;
+    }
+  >;
   isOpen: boolean;
   openingHoursText: string;
   status: 'verified' | 'pending';
@@ -47,6 +59,8 @@ export interface PublicPharmacyInventoryItem {
   form: string;
   stockStatus: StockStatus;
   quantity?: number;
+  price?: number;
+  notes?: string;
   updatedAt: string;
   isStale: boolean;
 }
@@ -465,6 +479,113 @@ function normalizeBackendMedicine(raw: unknown): MedicineCatalogueDetails | null
   };
 }
 
+const MOCK_APP_STORAGE_PREFIX = 'medifind_mock_pharmacy_application';
+const BASELINE_PHARMACY_IDS = new Set([
+  'pharma-1',
+  'pharma-2',
+  'pharma-3',
+  'pharma-unverified-4',
+]);
+
+interface StoredMockAppData {
+  name: string;
+  phone?: string;
+  formattedAddress?: string;
+  streetAddress?: string;
+  area?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  openingHours?: string;
+  structuredHours?: WeeklyHours;
+  licenseNo?: string;
+  issuingAuthority?: string;
+  licenseType?: string;
+}
+
+interface StoredMockApp {
+  pharmacyId?: string;
+  applicationId?: string;
+  status?: 'pending' | 'verified' | 'rejected' | 'suspended';
+  data?: StoredMockAppData;
+}
+
+function readAllMockPharmacyApplications(): Array<StoredMockApp & { data: StoredMockAppData }> {
+  const results: Array<StoredMockApp & { data: StoredMockAppData }> = [];
+  const seenIds = new Set<string>();
+  if (typeof localStorage === 'undefined') return results;
+
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith(MOCK_APP_STORAGE_PREFIX)) continue;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as StoredMockApp;
+      if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data.name !== 'string' || !parsed.data.name) {
+        continue;
+      }
+      const dedupId = String(parsed.pharmacyId || parsed.applicationId || key);
+      if (seenIds.has(dedupId)) continue;
+      seenIds.add(dedupId);
+      results.push({ ...parsed, data: parsed.data });
+    } catch {
+      // ignore malformed storage entries
+    }
+  }
+  return results;
+}
+
+function computeMockOpenState(
+  structuredHours?: Record<string, { isOpen?: boolean; openTime?: string; closeTime?: string; is24Hours?: boolean; open?: string; close?: string; closed?: boolean }>
+): boolean {
+  if (!structuredHours || typeof structuredHours !== 'object') return true;
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const now = new Date();
+  const today = structuredHours[days[now.getDay()]];
+  if (!today) return true;
+  if (today.closed === true || today.isOpen === false) return false;
+  if (today.is24Hours) return true;
+  const openStr = today.openTime || today.open;
+  const closeStr = today.closeTime || today.close;
+  if (!openStr || !closeStr) return true;
+  const [oh, om] = openStr.split(':').map(Number);
+  const [ch, cm] = closeStr.split(':').map(Number);
+  if (!Number.isFinite(oh) || !Number.isFinite(om) || !Number.isFinite(ch) || !Number.isFinite(cm)) {
+    return true;
+  }
+  const curMin = now.getHours() * 60 + now.getMinutes();
+  const openMin = oh * 60 + om;
+  const closeMin = ch * 60 + cm;
+  return closeMin >= openMin ? curMin >= openMin && curMin <= closeMin : curMin >= openMin || curMin <= closeMin;
+}
+
+function getMockCombinedCatalogue(): MedicineCatalogueDetails[] {
+  const combined = [...MASTER_MEDICINE_CATALOGUE];
+  const seen = new Set(combined.map((m) => m.id));
+  try {
+    const adminMeds = getStoredCatalogue();
+    for (const m of adminMeds) {
+      if (!m || m.active === false || seen.has(m.id)) continue;
+      seen.add(m.id);
+      combined.push({
+        id: m.id,
+        name: m.name,
+        genericName: m.genericName,
+        strength: m.strength,
+        form: m.form,
+        manufacturer: m.manufacturer,
+        isCatalogueVerified: true,
+        prescriptionRequired: Boolean(m.prescriptionRequired),
+        description: m.description,
+      });
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return combined;
+}
+
 function getMockAllPharmacies(): PublicPharmacyProfile[] {
   const list: PublicPharmacyProfile[] = BASELINE_PHARMACIES.map((p) => {
     const isVerified = p.status === 'verified';
@@ -490,40 +611,33 @@ function getMockAllPharmacies(): PublicPharmacyProfile[] {
     };
   });
 
-  try {
-    const storedAppRaw = localStorage.getItem('medifind_mock_pharmacy_application');
-    if (storedAppRaw) {
-      const parsedApp = JSON.parse(storedAppRaw);
-      if (parsedApp?.data?.name) {
-        const isVerified = parsedApp.status === 'verified';
-        if (parsedApp.status === 'verified' || parsedApp.status === 'pending') {
-          list.push({
-            id: parsedApp.pharmacyId || 'pharma-local-registered',
-            name: parsedApp.data.name,
-            phone: parsedApp.data.phone || '+8801711000099',
-            address: parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
-            formattedAddress:
-              parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
-            area: parsedApp.data.area || undefined,
-            city: parsedApp.data.city || 'Dhaka',
-            latitude: parsedApp.data.latitude || 23.748,
-            longitude: parsedApp.data.longitude || 90.376,
-            openingHours: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
-            structuredHours: parsedApp.data.structuredHours,
-            isOpen: true,
-            openingHoursText: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
-            status: isVerified ? 'verified' : 'pending',
-            isVerified,
-            licenseNo: isVerified ? parsedApp.data.licenseNo : undefined,
-            issuingAuthority: isVerified ? parsedApp.data.issuingAuthority || 'DGDA' : undefined,
-            licenseType: isVerified ? parsedApp.data.licenseType : undefined,
-            isDemoData: true,
-          });
-        }
-      }
-    }
-  } catch {
-    // Ignore localStorage parse errors
+  for (const parsedApp of readAllMockPharmacyApplications()) {
+    const isVerified = parsedApp.status === 'verified';
+    if (parsedApp.status !== 'verified' && parsedApp.status !== 'pending') continue;
+    const id = parsedApp.pharmacyId || parsedApp.applicationId || 'pharma-local-registered';
+    if (list.some((item) => item.id === id)) continue;
+    list.push({
+      id,
+      name: parsedApp.data.name,
+      phone: parsedApp.data.phone || '+8801711000099',
+      address: parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+      formattedAddress:
+        parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+      area: parsedApp.data.area || undefined,
+      city: parsedApp.data.city || 'Dhaka',
+      latitude: parsedApp.data.latitude || 23.748,
+      longitude: parsedApp.data.longitude || 90.376,
+      openingHours: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
+      structuredHours: parsedApp.data.structuredHours as PublicPharmacyProfile['structuredHours'],
+      isOpen: computeMockOpenState(parsedApp.data.structuredHours),
+      openingHoursText: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
+      status: isVerified ? 'verified' : 'pending',
+      isVerified,
+      licenseNo: isVerified ? parsedApp.data.licenseNo : undefined,
+      issuingAuthority: isVerified ? parsedApp.data.issuingAuthority || 'DGDA' : undefined,
+      licenseType: isVerified ? parsedApp.data.licenseType : undefined,
+      isDemoData: true,
+    });
   }
 
   return list;
@@ -573,12 +687,13 @@ export const medicineService = {
       }
     }
 
-    const exactMatch = MASTER_MEDICINE_CATALOGUE.find(
+    const mockCatalogue = getMockCombinedCatalogue();
+    const exactMatch = mockCatalogue.find(
       (m) => m.id === idOrName || m.name.toLowerCase() === target
     );
     if (exactMatch) return exactMatch;
 
-    const partialMatch = MASTER_MEDICINE_CATALOGUE.find(
+    const partialMatch = mockCatalogue.find(
       (m) => m.name.toLowerCase().includes(target) || m.genericName.toLowerCase().includes(target)
     );
     return partialMatch || MASTER_MEDICINE_CATALOGUE[1]; // default Paracetamol 500mg
@@ -640,45 +755,48 @@ export const medicineService = {
 
     // Development mock adapter path
     const medicine = await this.getMedicineById(queryTrimmed);
+    const mockCatalogue = getMockCombinedCatalogue();
 
-    // In development mode, retrieve registered pharmacies (including any added by Dev 2 onboarding)
+    // Retrieve registered pharmacies (including all user-scoped onboarding applications)
     const allPharmacies: Pharmacy[] = [...BASELINE_PHARMACIES];
+    const seenPharmaIds = new Set(allPharmacies.map((p) => p.id || p._id));
 
-    // Check if current user has registered a pharmacy in Dev 2 flow
-    try {
-      const storedAppRaw = localStorage.getItem('medifind_mock_pharmacy_application');
-      if (storedAppRaw) {
-        const parsedApp = JSON.parse(storedAppRaw);
-        if (parsedApp?.data?.name) {
-          allPharmacies.push({
-            _id: parsedApp.pharmacyId || 'pharma-local-registered',
-            id: parsedApp.pharmacyId || 'pharma-local-registered',
-            name: parsedApp.data.name,
-            phone: parsedApp.data.phone || '+8801711000099',
-            address: parsedApp.data.formattedAddress || parsedApp.data.streetAddress,
-            formattedAddress: parsedApp.data.formattedAddress,
-            latitude: parsedApp.data.latitude || 23.748,
-            longitude: parsedApp.data.longitude || 90.376,
-            location: {
-              type: 'Point',
-              coordinates: [parsedApp.data.longitude || 90.376, parsedApp.data.latitude || 23.748],
-            },
-            openingHours: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
-            status: parsedApp.status || 'pending',
-            licenseNo: parsedApp.data.licenseNo,
-          });
-        }
-      }
-    } catch {
-      // Ignore parse error
+    for (const parsedApp of readAllMockPharmacyApplications()) {
+      const id = parsedApp.pharmacyId || parsedApp.applicationId || 'pharma-local-registered';
+      if (seenPharmaIds.has(id)) continue;
+      if (parsedApp.status === 'suspended' || parsedApp.status === 'rejected') continue;
+      seenPharmaIds.add(id);
+      allPharmacies.push({
+        _id: id,
+        id,
+        name: parsedApp.data.name,
+        phone: parsedApp.data.phone || '+8801711000099',
+        address: parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+        formattedAddress: parsedApp.data.formattedAddress || parsedApp.data.streetAddress || 'Dhaka',
+        latitude: parsedApp.data.latitude || 23.748,
+        longitude: parsedApp.data.longitude || 90.376,
+        location: {
+          type: 'Point',
+          coordinates: [parsedApp.data.longitude || 90.376, parsedApp.data.latitude || 23.748],
+        },
+        openingHours: parsedApp.data.openingHours || 'Mon-Sun: 09:00 - 21:00',
+        structuredHours: parsedApp.data.structuredHours,
+        status: parsedApp.status || 'pending',
+        licenseNo: parsedApp.data.licenseNo || '',
+      });
     }
 
-    // Query query matches against medicines
     const queryLower = queryTrimmed.toLowerCase();
     const isErrorTrigger = queryLower === 'error_trigger' || queryLower === 'network_failure';
     if (isErrorTrigger) {
       throw new Error('Network connection timeout: Unable to query nearby pharmacy inventory.');
     }
+
+    const queryWords = queryLower.split(/\s+/).filter(Boolean);
+    const isKnownInCatalogue = mockCatalogue.some((m) => {
+      const targetString = `${m.name} ${m.genericName} ${m.strength}`.toLowerCase();
+      return queryWords.every((word) => targetString.includes(word));
+    });
 
     const results: NearbyPharmacyResult[] = [];
 
@@ -689,64 +807,83 @@ export const medicineService = {
       const distance = calculateDistanceKm(coords.lat, coords.lng, pharmaLat, pharmaLng);
       if (distance > radius) continue;
 
-      // Check Dev 2's stock storage for this pharmacy
-      let stockStatus: StockStatus = 'available';
-      let quantity = 12;
-      let updatedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString(); // 15 mins ago
-      let isStale = false;
-
       const pharmaId = pharmacy.id || pharmacy._id;
+      const isVerified = pharmacy.status === 'verified';
+      const isOpen = computeMockOpenState(
+        pharmacy.structuredHours as unknown as Record<string, { isOpen?: boolean; openTime?: string; closeTime?: string; is24Hours?: boolean }>
+      );
+
       const stockRaw = localStorage.getItem(`medifind_mock_stock_inventory_${pharmaId}`);
       if (stockRaw) {
         try {
           const records: StockInventoryRecord[] = JSON.parse(stockRaw);
-          const matched = records.find(
-            (r) =>
-              r.medicineName.toLowerCase().includes(queryLower) ||
-              r.genericName.toLowerCase().includes(queryLower) ||
+          const matchedRecords = records.filter((r) => {
+            const corpus = `${r.medicineName} ${r.genericName} ${r.strength}`.toLowerCase();
+            return (
+              queryWords.every((w) => corpus.includes(w)) ||
               (medicine && r.medicineId === medicine.id)
-          );
-          if (matched) {
-            stockStatus = matched.status;
-            quantity = matched.quantity || 0;
-            updatedAt = matched.updatedAt;
-            isStale = !!matched.isStale;
+            );
+          });
+          if (matchedRecords.length === 0) {
+            continue;
           }
+          for (const matched of matchedRecords) {
+            results.push({
+              id: `res_${pharmaId}_${matched.medicineId}`,
+              pharmacyId: pharmaId,
+              pharmacyName: pharmacy.name,
+              isVerified,
+              address: pharmacy.formattedAddress || pharmacy.address,
+              phone: pharmacy.phone,
+              latitude: pharmaLat,
+              longitude: pharmaLng,
+              distanceKm: distance,
+              isOpen,
+              openingHoursText: pharmacy.openingHours || 'Open until 10:00 PM',
+              stockStatus: isVerified ? matched.status : 'unverified',
+              quantity: matched.quantity,
+              price: matched.price,
+              notes: matched.notes,
+              updatedAt: matched.updatedAt,
+              isStale: !!matched.isStale,
+              medicineId: matched.medicineId,
+              medicineName: matched.medicineName,
+              genericName: matched.genericName,
+              strength: matched.strength,
+              form: matched.form,
+              isDemoData: true,
+            });
+          }
+          continue;
         } catch {
-          // Fallback to default
-        }
-      } else {
-        // Preset seed variation matching UI Design Page 4
-        if (pharmaId === 'pharma-2') {
-          stockStatus = 'low';
-          quantity = 4;
-          updatedAt = new Date(Date.now() - 34 * 60 * 1000).toISOString();
-        } else if (pharmaId === 'pharma-3') {
-          stockStatus = 'available';
-          quantity = 8;
-          updatedAt = new Date(Date.now() - 26 * 3600 * 1000).toISOString(); // Stale
-          isStale = true;
-        } else if (pharmaId === 'pharma-unverified-4') {
-          stockStatus = 'unverified';
-          quantity = 0;
-          updatedAt = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
-          isStale = true;
+          // Fallback below for baseline pharmacies
         }
       }
 
-      // Check if medicine matches known drugs
-      const queryWords = queryLower.split(/\s+/).filter(Boolean);
-      const isKnown = MASTER_MEDICINE_CATALOGUE.some((m) => {
-        const targetString = `${m.name} ${m.genericName} ${m.strength}`.toLowerCase();
-        return queryWords.every((word) => targetString.includes(word));
-      });
-
-      if (!isKnown) {
+      if (!BASELINE_PHARMACY_IDS.has(pharmaId) || !isKnownInCatalogue) {
         continue;
       }
 
-      // Trust Boundary rule: strictly enforce verification status
-      const isVerified = pharmacy.status === 'verified';
+      let stockStatus: StockStatus = 'available';
+      let quantity = 12;
+      let updatedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      let isStale = false;
+
+      if (pharmaId === 'pharma-2') {
+        stockStatus = 'low';
+        quantity = 4;
+        updatedAt = new Date(Date.now() - 34 * 60 * 1000).toISOString();
+      } else if (pharmaId === 'pharma-3') {
+        stockStatus = 'available';
+        quantity = 8;
+        updatedAt = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
+        isStale = true;
+      } else if (pharmaId === 'pharma-unverified-4') {
+        stockStatus = 'unverified';
+        quantity = 0;
+        updatedAt = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+        isStale = true;
+      }
 
       results.push({
         id: `res_${pharmaId}_${medicine?.id || 'med'}`,
@@ -758,7 +895,7 @@ export const medicineService = {
         latitude: pharmaLat,
         longitude: pharmaLng,
         distanceKm: distance,
-        isOpen: true,
+        isOpen,
         openingHoursText: pharmacy.openingHours || 'Open until 10:00 PM',
         stockStatus,
         quantity,
@@ -800,9 +937,10 @@ export const medicineService = {
       }
     }
 
-    if (!trimmed) return [...MASTER_MEDICINE_CATALOGUE];
+    const mockCatalogue = getMockCombinedCatalogue();
+    if (!trimmed) return mockCatalogue;
     const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
-    return MASTER_MEDICINE_CATALOGUE.filter((m) => {
+    return mockCatalogue.filter((m) => {
       const target = `${m.name} ${m.genericName} ${m.strength} ${m.category || ''} ${m.manufacturer || ''}`.toLowerCase();
       return words.every((w) => target.includes(w));
     });
@@ -887,6 +1025,8 @@ export const medicineService = {
             form: r.form,
             stockStatus: r.status,
             quantity: r.quantity,
+            price: r.price,
+            notes: r.notes,
             updatedAt: r.updatedAt,
             isStale: !!r.isStale,
           });
