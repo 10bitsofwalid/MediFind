@@ -5,10 +5,16 @@ import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database
 
 export const DEFAULT_STALE_THRESHOLD_HOURS = 24;
 export const DEFAULT_UNVERIFIED_REPORT_THRESHOLD = 3;
+export const DEFAULT_ALERT_RADIUS_KM = 5;
+export const DEFAULT_RESERVATION_HOLD_HOURS = 2;
 
 export interface QualityThresholds {
   staleThresholdHours: number;
   unverifiedReportThreshold: number;
+  alertRadiusKm?: number;
+  reservationHoldHours?: number;
+  updatedAt?: string;
+  updatedBy?: string | null;
 }
 
 // In-memory store for development fallback and unit tests when MongoDB is offline
@@ -157,6 +163,10 @@ export async function getQualityThresholds(): Promise<QualityThresholds> {
 
   let staleThresholdHours = getEffectiveStaleThreshold();
   let unverifiedReportThreshold = DEFAULT_UNVERIFIED_REPORT_THRESHOLD;
+  let alertRadiusKm = DEFAULT_ALERT_RADIUS_KM;
+  let reservationHoldHours = DEFAULT_RESERVATION_HOLD_HOURS;
+  let updatedAt: string | undefined;
+  let updatedBy: string | null | undefined;
   const envReports = process.env.UNVERIFIED_REPORT_THRESHOLD;
   if (envReports && !Number.isNaN(Number(envReports)) && Number(envReports) > 0) {
     unverifiedReportThreshold = Number(envReports);
@@ -179,20 +189,40 @@ export async function getQualityThresholds(): Promise<QualityThresholds> {
           const val = Number(doc.value);
           if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
         } else if (doc.key === 'quality_thresholds' && typeof doc.value === 'object' && doc.value !== null) {
-          const staleVal = Number((doc.value as any).staleThresholdHours);
-          const repVal = Number((doc.value as any).unverifiedReportThreshold);
-          if (Number.isFinite(staleVal) && staleVal > 0) staleThresholdHours = staleVal;
-          if (Number.isFinite(repVal) && repVal > 0) unverifiedReportThreshold = repVal;
+          const v = doc.value as any;
+          if (Number.isFinite(Number(v.staleThresholdHours)) && Number(v.staleThresholdHours) > 0) {
+            staleThresholdHours = Number(v.staleThresholdHours);
+          }
+          if (Number.isFinite(Number(v.unverifiedReportThreshold)) && Number(v.unverifiedReportThreshold) > 0) {
+            unverifiedReportThreshold = Number(v.unverifiedReportThreshold);
+          }
+          if (Number.isFinite(Number(v.alertRadiusKm)) && Number(v.alertRadiusKm) > 0) {
+            alertRadiusKm = Number(v.alertRadiusKm);
+          }
+          if (Number.isFinite(Number(v.reservationHoldHours)) && Number(v.reservationHoldHours) > 0) {
+            reservationHoldHours = Number(v.reservationHoldHours);
+          }
+          if (doc.updatedAt) updatedAt = new Date(doc.updatedAt).toISOString();
+          if (doc.updatedBy !== undefined) updatedBy = doc.updatedBy ? String(doc.updatedBy) : null;
         }
       }
 
+      const result: QualityThresholds = {
+        staleThresholdHours,
+        unverifiedReportThreshold,
+        alertRadiusKm,
+        reservationHoldHours,
+        ...(updatedAt ? { updatedAt } : {}),
+        ...(updatedBy !== undefined ? { updatedBy } : {}),
+      };
+
       if (isSettingsCacheEnabled()) {
         cachedDbQualityThresholds = {
-          value: { staleThresholdHours, unverifiedReportThreshold },
+          value: result,
           expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS,
         };
       }
-      return { staleThresholdHours, unverifiedReportThreshold };
+      return result;
     } catch (err) {
       if (isFailClosedEnvironment()) {
         throw err;
@@ -208,22 +238,29 @@ export async function getQualityThresholds(): Promise<QualityThresholds> {
       if (inMemorySystemSettings.has('stale_threshold_hours')) {
         const val = Number(inMemorySystemSettings.get('stale_threshold_hours'));
         if (Number.isFinite(val) && val > 0) staleThresholdHours = val;
-      } else if (inMemorySystemSettings.has('quality_thresholds')) {
-        const raw = inMemorySystemSettings.get('quality_thresholds');
-        if (raw && typeof raw === 'object') {
-          const val = Number(raw.staleThresholdHours);
-          if (Number.isFinite(val) && val > 0) staleThresholdHours = val;
-        }
       }
     }
     if (inMemorySystemSettings.has('unverified_report_threshold')) {
       const val = Number(inMemorySystemSettings.get('unverified_report_threshold'));
       if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
-    } else if (inMemorySystemSettings.has('quality_thresholds')) {
+    }
+    if (inMemorySystemSettings.has('quality_thresholds')) {
       const raw = inMemorySystemSettings.get('quality_thresholds');
       if (raw && typeof raw === 'object') {
-        const val = Number(raw.unverifiedReportThreshold);
-        if (Number.isFinite(val) && val > 0) unverifiedReportThreshold = val;
+        if (testStaleThresholdOverride === null && Number.isFinite(Number(raw.staleThresholdHours)) && Number(raw.staleThresholdHours) > 0) {
+          staleThresholdHours = Number(raw.staleThresholdHours);
+        }
+        if (Number.isFinite(Number(raw.unverifiedReportThreshold)) && Number(raw.unverifiedReportThreshold) > 0) {
+          unverifiedReportThreshold = Number(raw.unverifiedReportThreshold);
+        }
+        if (Number.isFinite(Number(raw.alertRadiusKm)) && Number(raw.alertRadiusKm) > 0) {
+          alertRadiusKm = Number(raw.alertRadiusKm);
+        }
+        if (Number.isFinite(Number(raw.reservationHoldHours)) && Number(raw.reservationHoldHours) > 0) {
+          reservationHoldHours = Number(raw.reservationHoldHours);
+        }
+        if (raw.updatedAt) updatedAt = String(raw.updatedAt);
+        if (raw.updatedBy !== undefined) updatedBy = raw.updatedBy ? String(raw.updatedBy) : null;
       }
     }
   }
@@ -231,6 +268,10 @@ export async function getQualityThresholds(): Promise<QualityThresholds> {
   return {
     staleThresholdHours,
     unverifiedReportThreshold,
+    alertRadiusKm,
+    reservationHoldHours,
+    ...(updatedAt ? { updatedAt } : {}),
+    ...(updatedBy !== undefined ? { updatedBy } : {}),
   };
 }
 
@@ -243,6 +284,7 @@ export async function setQualityThresholds(
 ): Promise<QualityThresholds> {
   assertDatabaseAvailable();
   const current = await getQualityThresholds();
+  const now = new Date();
   const next: QualityThresholds = {
     staleThresholdHours:
       typeof data.staleThresholdHours === 'number' && data.staleThresholdHours > 0
@@ -252,9 +294,18 @@ export async function setQualityThresholds(
       typeof data.unverifiedReportThreshold === 'number' && data.unverifiedReportThreshold > 0
         ? data.unverifiedReportThreshold
         : current.unverifiedReportThreshold,
+    alertRadiusKm:
+      typeof data.alertRadiusKm === 'number' && data.alertRadiusKm > 0
+        ? data.alertRadiusKm
+        : current.alertRadiusKm ?? DEFAULT_ALERT_RADIUS_KM,
+    reservationHoldHours:
+      typeof data.reservationHoldHours === 'number' && data.reservationHoldHours > 0
+        ? data.reservationHoldHours
+        : current.reservationHoldHours ?? DEFAULT_RESERVATION_HOLD_HOURS,
+    updatedAt: now.toISOString(),
+    updatedBy: updatedBy || null,
   };
 
-  const now = new Date();
   if (isConnected()) {
     await SystemSetting.findOneAndUpdate(
       { key: 'quality_thresholds' },

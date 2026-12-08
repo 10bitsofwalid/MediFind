@@ -1,6 +1,7 @@
 // backend/src/services/pharmacyService.ts
 import mongoose, { Types } from 'mongoose';
 import { Pharmacy } from '../models/Pharmacy';
+import type { VerificationStatus } from '../types/pharmacy';
 import { findApplicationByOwner } from './pharmacyApplicationService';
 import {
   syntheticVerifiedPharmacy,
@@ -131,6 +132,8 @@ export async function seedPharmacy(
     verificationReason: data.verificationReason,
     decisionReason: data.decisionReason || data.verificationReason,
     nextStep: data.nextStep,
+    verifiedBy: (data as any).verifiedBy ?? null,
+    verifiedAt: (data as any).verifiedAt ? new Date((data as any).verifiedAt) : null,
     isSynthetic: Boolean(data.isSynthetic || data.isDemoData),
     isDemoData: Boolean(data.isDemoData || data.isSynthetic),
     demoSeedBatchId: data.demoSeedBatchId ?? null,
@@ -140,6 +143,17 @@ export async function seedPharmacy(
   };
 
   if (isConnected()) {
+    const existing = await Pharmacy.findOne({
+      $or: [{ _id: record._id }, { ownerId: record.ownerId }],
+    });
+    if (existing) {
+      Object.assign(existing, {
+        ...record,
+        _id: existing._id,
+      });
+      await existing.save();
+      return existing;
+    }
     const doc = new Pharmacy(record);
     await doc.save();
     return doc;
@@ -148,6 +162,83 @@ export async function seedPharmacy(
   assertDatabaseAvailable();
   inMemoryPharmacies.set(String(record._id), record);
   return record;
+}
+
+/**
+ * Synchronizes Pharmacy verification status and verifier metadata when an admin
+ * approves, rejects, suspends, or reactivates an application or pharmacy.
+ */
+export async function syncPharmacyVerificationStatus(params: {
+  pharmacyId?: string | null;
+  ownerId?: string | null;
+  status: VerificationStatus;
+  reason?: string;
+  nextStep?: string;
+  verifiedBy?: string | null;
+  verifiedAt?: Date | null;
+}): Promise<any | null> {
+  assertDatabaseAvailable();
+  const titleCaseMap: Record<VerificationStatus, string> = {
+    pending: 'Pending',
+    verified: 'Verified',
+    rejected: 'Rejected',
+    suspended: 'Suspended',
+  };
+
+  if (isConnected()) {
+    const orClauses: any[] = [];
+    if (params.pharmacyId && mongoose.Types.ObjectId.isValid(String(params.pharmacyId))) {
+      orClauses.push({ _id: String(params.pharmacyId) });
+    }
+    if (params.ownerId) {
+      orClauses.push({ ownerId: params.ownerId });
+    }
+    if (orClauses.length === 0) return null;
+
+    const existing = await Pharmacy.findOne({ $or: orClauses });
+    if (!existing) return null;
+
+    existing.status = params.status;
+    existing.verificationStatus = titleCaseMap[params.status] || params.status;
+    if (params.reason !== undefined) {
+      existing.verificationReason = params.reason;
+      existing.decisionReason = params.reason;
+    }
+    if (params.nextStep !== undefined) {
+      existing.nextStep = params.nextStep;
+    }
+    if (params.status === 'verified') {
+      existing.verifiedBy = params.verifiedBy ?? existing.verifiedBy ?? null;
+      existing.verifiedAt = params.verifiedAt ?? new Date();
+    }
+    await existing.save();
+    return existing;
+  }
+
+  assertDatabaseAvailable();
+  for (const [key, doc] of inMemoryPharmacies.entries()) {
+    const matchesId = params.pharmacyId && String(doc._id) === String(params.pharmacyId);
+    const matchesOwner = params.ownerId && String(doc.ownerId) === String(params.ownerId);
+    if (matchesId || matchesOwner) {
+      doc.status = params.status;
+      doc.verificationStatus = titleCaseMap[params.status] || params.status;
+      if (params.reason !== undefined) {
+        doc.verificationReason = params.reason;
+        doc.decisionReason = params.reason;
+      }
+      if (params.nextStep !== undefined) {
+        doc.nextStep = params.nextStep;
+      }
+      if (params.status === 'verified') {
+        doc.verifiedBy = params.verifiedBy ?? doc.verifiedBy ?? null;
+        doc.verifiedAt = params.verifiedAt ?? new Date();
+      }
+      doc.updatedAt = new Date();
+      inMemoryPharmacies.set(key, doc);
+      return doc;
+    }
+  }
+  return null;
 }
 
 /**

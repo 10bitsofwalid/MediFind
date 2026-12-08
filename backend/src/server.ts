@@ -27,7 +27,8 @@ import { isValidationError } from './validation/validationError';
 import { AuthorizationError } from './auth/ownership';
 import { ApplicationError } from './utils/errors';
 import ownerRouter from './routes/ownerRoutes';
-import { requireAuth, requireAdminRole } from './middleware/authMiddleware';
+import adminRouter from './routes/adminRoutes';
+import { requireAuth } from './middleware/authMiddleware';
 import {
   authRateLimiter,
   publicDiscoveryRateLimiter,
@@ -47,15 +48,6 @@ import {
   listPublicPharmaciesHandler,
   getPublicPharmacyProfileHandler,
 } from './controllers/availabilityController';
-import {
-  getQualityThresholdsHandler,
-  updateQualityThresholdsHandler,
-  listPharmacyApplicationsHandler,
-  approvePharmacyApplicationHandler,
-  rejectPharmacyApplicationHandler,
-  suspendPharmacyHandler,
-  reactivatePharmacyHandler,
-} from './controllers/adminController';
 
 // Customer API app (Jawad) — mounted under /api/v1
 import { app as customerApp } from './app';
@@ -181,23 +173,9 @@ app.get('/api/availability/search', publicDiscoveryRateLimiter, requireDatabaseR
 app.get('/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, requireDatabaseReady, getPharmacyAvailabilityHandler);
 app.get('/api/pharmacies/:pharmacyId/availability', publicDiscoveryRateLimiter, requireDatabaseReady, getPharmacyAvailabilityHandler);
 
-// Admin Configuration Endpoints (restricted to authenticated ADMIN accounts)
-app.get('/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
-app.get('/api/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, getQualityThresholdsHandler);
-app.patch('/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
-app.patch('/api/admin/settings/quality-thresholds', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, updateQualityThresholdsHandler);
-
-// Admin Pharmacy Verification Queue (restricted to authenticated ADMIN accounts)
-app.get('/admin/pharmacy-applications', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
-app.get('/api/admin/pharmacy-applications', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, listPharmacyApplicationsHandler);
-app.post('/admin/pharmacy-applications/:applicationId/approve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/approve', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, approvePharmacyApplicationHandler);
-app.post('/admin/pharmacy-applications/:applicationId/reject', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
-app.post('/api/admin/pharmacy-applications/:applicationId/reject', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, rejectPharmacyApplicationHandler);
-app.post('/admin/pharmacies/:pharmacyId/suspend', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/suspend', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, suspendPharmacyHandler);
-app.post('/admin/pharmacies/:pharmacyId/reactivate', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
-app.post('/api/admin/pharmacies/:pharmacyId/reactivate', apiWriteRateLimiter, requireDatabaseReady, requireAuth, requireAdminRole, reactivatePharmacyHandler);
+// Admin Governance, Verification, Catalogue, Reports & Settings (restricted to authenticated ADMIN accounts)
+app.use('/admin', apiWriteRateLimiter, requireDatabaseReady, adminRouter);
+app.use('/api/admin', apiWriteRateLimiter, requireDatabaseReady, adminRouter);
 
 // Authentication & User Identity
 app.post('/auth/register', authRateLimiter, requireDatabaseReady, registerHandler);

@@ -1,0 +1,460 @@
+openapi: 3.0.3
+info:
+  title: MediFind REST API
+  version: 1.0.0
+  description: |
+    Unified REST API for MediFind (Customer & Identity, Pharmacy Operations, and Admin, Trust & Platform).
+    Includes liveness/readiness probes, JWT authentication, role-based access control, and governance endpoints.
+servers:
+  - url: /api
+    description: Default API prefix (proxied by frontend)
+  - url: /
+    description: Root server prefix
+
+tags:
+  - name: Platform
+    description: Health, readiness, and platform status endpoints
+  - name: Auth
+    description: Registration, login, logout, and current user identity
+  - name: Admin Verification
+    description: Admin pharmacy onboarding verification and suspension
+  - name: Admin Catalogue
+    description: Admin curated medicine catalogue management
+  - name: Admin Trust & Settings
+    description: Availability reports, append-only audit log, and platform thresholds
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT issued by POST /auth/login or POST /auth/register.
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              example: UNAUTHORIZED
+            message:
+              type: string
+              example: Authentication required. Bearer token missing or expired.
+            fields:
+              type: object
+              additionalProperties:
+                type: string
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: MediFind Backend (Unified)
+        timestamp:
+          type: string
+          format: date-time
+        uptimeSeconds:
+          type: number
+    ReadinessResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        database:
+          type: string
+          enum: [connected, disconnected, synthetic_fallback]
+        timestamp:
+          type: string
+          format: date-time
+        uptimeSeconds:
+          type: number
+
+paths:
+  /health:
+    get:
+      tags: [Platform]
+      summary: Liveness probe
+      description: Returns 200 OK while the Express process is alive. Never exposes secrets.
+      responses:
+        '200':
+          description: Service is alive
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /ready:
+    get:
+      tags: [Platform]
+      summary: Readiness probe
+      description: Returns 200 when database is ready (or synthetic fallback in dev/test), 503 when fail-closed and DB unavailable.
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+        '503':
+          description: Database unavailable in fail-closed environment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register customer or pharmacy owner account
+      description: Public admin registration is strictly forbidden (returns 403).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  type: string
+                  enum: [CUSTOMER, PHARMACY]
+      responses:
+        '201':
+          description: Account registered
+        '403':
+          description: Forbidden role registration attempt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Blocked, suspended, or disabled account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /admin/pharmacy-applications:
+    get:
+      tags: [Admin Verification]
+      summary: List pharmacy verification applications
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, verified, rejected, suspended, all]
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Paginated pharmacy applications
+        '401':
+          description: Missing or invalid JWT
+        '403':
+          description: Admin role required
+
+  /admin/pharmacies/{id}/status:
+    patch:
+      tags: [Admin Verification]
+      summary: Transition pharmacy verification status (approve, reject, suspend, reactivate)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [verified, rejected, suspended, pending]
+                reason:
+                  type: string
+                  description: Required when status is rejected or suspended
+      responses:
+        '200':
+          description: Status updated and audit event recorded
+        '422':
+          description: Validation error (e.g. missing reason for rejection or suspension)
+        '403':
+          description: Admin role required
+
+  /admin/medicines:
+    get:
+      tags: [Admin Catalogue]
+      summary: List curated catalogue medicines (active and inactive)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Paginated list of medicines
+    post:
+      tags: [Admin Catalogue]
+      summary: Create a curated medicine entry
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, genericName, form, strength]
+              properties:
+                name:
+                  type: string
+                genericName:
+                  type: string
+                form:
+                  type: string
+                strength:
+                  type: string
+                source:
+                  type: string
+                  enum: [dgda, medex, admin_curated, who_essential, national_formulary, manual_verified]
+                active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Medicine created and audit event recorded
+        '422':
+          description: Validation error
+
+  /admin/medicines/{id}:
+    patch:
+      tags: [Admin Catalogue]
+      summary: Update curated medicine metadata
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine updated
+
+  /admin/medicines/{id}/deactivate:
+    patch:
+      tags: [Admin Catalogue]
+      summary: Soft-deactivate a medicine without deleting historical stock/reservation references
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Medicine soft-deactivated
+
+  /admin/reports:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: List customer availability discrepancy reports
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending_review, acknowledged, resolved, all]
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Paginated discrepancy reports preserving original evidence
+
+  /admin/reports/{id}/resolve:
+    patch:
+      tags: [Admin Trust & Settings]
+      summary: Resolve or acknowledge an availability report without erasing evidence
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, reason]
+              properties:
+                status:
+                  type: string
+                  enum: [acknowledged, resolved]
+                  default: resolved
+                outcome:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Report decision recorded and audited
+        '422':
+          description: Validation error
+
+  /admin/audit:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: Retrieve append-only audit log entries (also available at /admin/audit-logs)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: actor
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Paginated append-only audit log entries
+
+  /admin/settings:
+    get:
+      tags: [Admin Trust & Settings]
+      summary: Retrieve platform trust & operational settings (also at /admin/settings/quality-thresholds)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current platform settings
+    patch:
+      tags: [Admin Trust & Settings]
+      summary: Update platform settings (stale period, report threshold, alert radius, hold duration)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                staleThresholdHours:
+                  type: number
+                  minimum: 1
+                  maximum: 168
+                unverifiedReportThreshold:
+                  type: number
+                  minimum: 1
+                  maximum: 50
+                alertRadiusKm:
+                  type: number
+                  minimum: 1
+                  maximum: 50
+                reservationHoldHours:
+                  type: number
+                  minimum: 1
+                  maximum: 24
+      responses:
+        '200':
+          description: Settings updated and audited
+        '422':
+          description: Validation error
