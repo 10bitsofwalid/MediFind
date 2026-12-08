@@ -40,6 +40,7 @@ import {
   registerHandler,
   loginHandler,
   logoutHandler,
+  ensureDefaultDevAdmin,
 } from './controllers/authController';
 import { getMedicinesHandler } from './controllers/stockController';
 import {
@@ -352,6 +353,8 @@ async function startServer() {
       }
     }
   }
+
+  await ensureDefaultDevAdmin().catch(() => undefined);
 
   const httpServer = app.listen(PORT, () => {
     console.log(`[Server] MediFind Unified Backend listening on http://localhost:${PORT} (env: ${envConfig.nodeEnv})`);

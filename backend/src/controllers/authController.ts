@@ -39,6 +39,78 @@ export function updateInMemoryUser(userId: string, updates: Record<string, any>)
   return null;
 }
 
+/**
+ * Ensures the configured local development administrator account exists when running
+ * in `development` mode (both in-memory fallback and connected MongoDB dev databases).
+ * Strictly disabled in `test`, `staging`, and `production`.
+ */
+export async function ensureDefaultDevAdmin(): Promise<void> {
+  if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
+    return;
+  }
+  if ((process.env.SEED_DEV_DEFAULT_ADMIN || '').trim().toLowerCase() === 'false') {
+    return;
+  }
+
+  const email = (process.env.DEV_DEFAULT_ADMIN_EMAIL || 'admin@medifind.bd').trim().toLowerCase();
+  const password = process.env.DEV_DEFAULT_ADMIN_PASSWORD || '123-456';
+  if (!email || !password) return;
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const now = new Date();
+
+  if (isConnected()) {
+    const existing = await User.findOne({ email });
+    if (!existing) {
+      await User.create({
+        name: 'MediFind Administrator',
+        email,
+        password: passwordHash,
+        passwordHash,
+        role: 'ADMIN',
+        status: 'active',
+        isSynthetic: false,
+        isDemoData: false,
+        demoSeedBatchId: null,
+        demoExpiresAt: null,
+        tokenVersion: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } else {
+      await User.updateOne(
+        { _id: existing._id },
+        {
+          $set: {
+            role: 'ADMIN',
+            status: 'active',
+            password: passwordHash,
+            passwordHash,
+            updatedAt: now,
+          },
+        }
+      );
+    }
+    return;
+  }
+
+  inMemoryUsers.set(email, {
+    _id: 'dev_admin_medifind_bd',
+    id: 'dev_admin_medifind_bd',
+    name: 'MediFind Administrator',
+    email,
+    password: passwordHash,
+    passwordHash,
+    role: 'ADMIN',
+    status: 'active',
+    isSynthetic: false,
+    isDemoData: false,
+    tokenVersion: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
   if (typeof roleRaw !== 'string' || !roleRaw.trim()) return 'PHARMACY';
   const cleaned = roleRaw.trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -196,6 +268,13 @@ export async function loginHandler(
       user = await User.findOne({ email: cleanEmail });
     } else {
       assertDatabaseAvailable();
+      if (
+        normalizeNodeEnv(process.env.NODE_ENV) === 'development' &&
+        !inMemoryUsers.has(cleanEmail) &&
+        cleanEmail === (process.env.DEV_DEFAULT_ADMIN_EMAIL || 'admin@medifind.bd').trim().toLowerCase()
+      ) {
+        await ensureDefaultDevAdmin();
+      }
       user = inMemoryUsers.get(cleanEmail);
     }
 

@@ -357,9 +357,22 @@ export const authService = {
       await new Promise((resolve) => setTimeout(resolve, 300));
 
       const users = getStoredMockUsers();
-      const matched = users.find(
-        (u) => u.email.toLowerCase() === normalizedEmail && u.password === (credentials.password || '')
-      );
+      const matched =
+        users.find(
+          (u) => u.email.toLowerCase() === normalizedEmail && u.password === (credentials.password || '')
+        ) ||
+        (!import.meta.env?.PROD &&
+        normalizedEmail === 'admin@medifind.bd' &&
+        (credentials.password || '') === '123-456'
+          ? {
+              id: 'dev_admin_medifind_bd',
+              name: 'MediFind Administrator',
+              email: 'admin@medifind.bd',
+              role: 'ADMIN' as const,
+              status: 'active' as const,
+              password: '123-456',
+            }
+          : undefined);
       if (!matched) {
         throw new AuthServiceError(
           'Invalid email or password. Please verify your credentials or create an account.',
