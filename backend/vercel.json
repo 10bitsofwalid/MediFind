@@ -4,15 +4,19 @@
   "installCommand": "npm install --include=dev",
   "buildCommand": "npm run build",
   "functions": {
+    "src/app.ts": {
+      "maxDuration": 30,
+      "includeFiles": "node_modules/bcrypt/**"
+    },
     "api/index.js": {
       "maxDuration": 30,
       "includeFiles": "{dist/**,package.json,node_modules/bcrypt/**}"
     }
   },
-  "rewrites": [
+  "crons": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index"
+      "path": "/api/cron/expire-reservations",
+      "schedule": "0 0 * * *"
     }
   ]
 }

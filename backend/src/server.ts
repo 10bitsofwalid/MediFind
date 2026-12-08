@@ -58,7 +58,8 @@ import {
 } from './controllers/stockReportController';
 
 // Customer API router (Jawad) — mounted directly under /api/v1
-import { customerV1Router } from './app';
+import { customerV1Router } from './customerRouter';
+import { ensureServerlessDatabaseReady } from './config/serverlessDb';
 
 // Load environment variables
 dotenv.config({ quiet: true } as any);
@@ -114,6 +115,22 @@ app.use(
 );
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+if (isServerlessRuntime) {
+  app.use(async (_req: Request, _res: Response, next: NextFunction) => {
+    try {
+      await ensureServerlessDatabaseReady();
+    } catch (err) {
+      const safeMsg = sanitizeConnectionError(err);
+      if (isFailClosedEnvironment()) {
+        console.error(`[Vercel Serverless] Database connection error: ${safeMsg}`);
+      } else {
+        console.warn(`[Vercel Serverless] Running without MongoDB: ${safeMsg}`);
+      }
+    }
+    next();
+  });
+}
 
 // Edge CDN & browser caching directives (public catalog vs private/auth endpoints)
 app.use((req: Request, res: Response, next: NextFunction) => {
