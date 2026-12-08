@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
-  "installCommand": "npm install && npm install --prefix frontend && npm install --prefix backend",
+  "installCommand": "npm install --include=dev --prefix frontend && npm install --include=dev --prefix backend",
   "buildCommand": "npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "backend/dist/**"
+      "includeFiles": "backend/{dist/**,package.json}"
     }
   },
   "rewrites": [
