@@ -33,8 +33,16 @@ export function resetSessionExpiryGuard(): void {
   lastSessionExpiryDispatchAt = 0;
 }
 
+export function normalizeApiBaseUrl(raw?: string): string {
+  const cleaned = (raw || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+  if (!cleaned) return '/api';
+  if (cleaned.startsWith('/')) return cleaned.replace(/\/+$/, '') || '/api';
+  const withScheme = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
 export const api = axios.create({
-  baseURL: import.meta.env?.VITE_API_BASE_URL || '/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env?.VITE_API_BASE_URL),
   timeout: DEFAULT_API_TIMEOUT_MS,
   headers: {
     'Content-Type': 'application/json',
