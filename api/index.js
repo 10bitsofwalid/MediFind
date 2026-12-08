@@ -9,7 +9,7 @@ const handler =
     ? vercelModule.default
     : null;
 
-export default function vercelHandler(req, res) {
+export default async function vercelHandler(req, res) {
   if (!handler) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json');
@@ -23,5 +23,22 @@ export default function vercelHandler(req, res) {
     );
     return;
   }
-  return handler(req, res);
+
+  try {
+    await handler(req, res);
+  } catch (err) {
+    console.error('[Vercel Entry] Unhandled handler error:', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          error: {
+            code: 'SERVER_ERROR',
+            message: 'An unexpected internal server error occurred.',
+          },
+        })
+      );
+    }
+  }
 }

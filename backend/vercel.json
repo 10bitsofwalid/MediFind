@@ -6,7 +6,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "dist/**"
+      "includeFiles": "{dist/**,package.json,node_modules/bcrypt/**}"
     }
   },
   "rewrites": [
