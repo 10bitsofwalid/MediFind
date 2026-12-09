@@ -1,6 +1,6 @@
 // src/components/WelcomeRoleModal.tsx
 import React, { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import type { Role } from '../types/pharmacy';
 import { BrandLogo } from './BrandLogo';
@@ -48,6 +48,7 @@ const ROLE_OPTIONS: RoleOption[] = [
 
 export const WelcomeRoleModal: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, selectedUserType, isWelcomeOpen, selectUserType, closeWelcomeModal } = useAuth();
 
   const canDismiss = Boolean(selectedUserType);
@@ -78,6 +79,19 @@ export const WelcomeRoleModal: React.FC = () => {
   const handleSelectRole = (role: Role) => {
     const isAlreadyAuthenticatedAsRole = Boolean(isAuthenticated && user && user.role === role);
     selectUserType(role);
+
+    if (location.pathname === '/login' || location.pathname === '/register') {
+      if (isAlreadyAuthenticatedAsRole) {
+        if (role === 'CUSTOMER') {
+          navigate('/');
+        } else if (role === 'PHARMACY') {
+          navigate('/pharmacy/dashboard');
+        } else {
+          navigate('/admin/dashboard');
+        }
+      }
+      return;
+    }
 
     if (role === 'CUSTOMER') {
       navigate('/');

@@ -104,32 +104,15 @@ export const RealtimeNotificationBell: React.FC = () => {
       : 'Updates paused';
 
   return (
-    <div ref={containerRef} style={{ position: 'relative' }}>
+    <div ref={containerRef} className="navbar-notification-outside">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="btn-secondary"
+        className={`btn-secondary navbar-notification-bell-btn${unreadCount > 0 ? ' has-unread' : ''}`}
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={`Notifications (${unreadCount} unread, ${statusLabel})`}
         title={statusLabel}
-        style={{
-          position: 'relative',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          minWidth: '38px',
-          height: '36px',
-          padding: unreadCount > 0 ? '0 10px' : '0 9px',
-          borderRadius: 'var(--radius-full)',
-          border: '1px solid var(--color-border-default)',
-          backgroundColor: 'var(--color-surface-canvas)',
-          color: 'var(--color-text-primary)',
-          cursor: 'pointer',
-          fontSize: '12px',
-          fontWeight: 700,
-        }}
       >
         <Bell size={15} aria-hidden="true" />
         <span

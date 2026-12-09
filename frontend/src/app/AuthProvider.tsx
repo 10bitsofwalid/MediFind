@@ -46,7 +46,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       .getMe()
       .then((serverUser) => {
         if (!active) return;
-        if (!serverUser || serverUser.status === 'suspended') {
+        if (!serverUser || serverUser.status !== 'active') {
           authService.logout();
           setUser(null);
           setToken(null);
@@ -65,7 +65,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       })
       .catch((err: unknown) => {
         if (!active) return;
-        if (err instanceof AuthServiceError && (err.status === 401 || err.status === 403)) {
+        if (
+          err instanceof AuthServiceError &&
+          (err.status === 401 || err.status === 403 || err.code === 'USER_NOT_FOUND')
+        ) {
           localStorage.removeItem('token');
           localStorage.removeItem('user');
           setUser(null);

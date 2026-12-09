@@ -58,7 +58,7 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth > 960) {
+      if (window.innerWidth > 1160) {
         setMobileMenuPath(null);
       }
     };
@@ -175,7 +175,7 @@ export const Navbar: React.FC = () => {
         />
       )}
 
-      <div className="navbar-floating-wrap">
+      <div className={`navbar-floating-wrap${isScrolled ? ' is-scrolled' : ''}`}>
         <div className={`navbar-floating${isScrolled ? ' is-scrolled' : ''}`}>
           <div className="navbar-inner">
             {/* Brand Logo & Title */}
@@ -235,9 +235,8 @@ export const Navbar: React.FC = () => {
               })}
             </nav>
 
-            {/* User Type Switcher, Notifications, Sign Out & Mobile Menu Toggle */}
+            {/* User Type Switcher, Sign Out & Mobile Menu Toggle */}
             <div className="navbar-actions">
-              <RealtimeNotificationBell />
               <button
                 type="button"
                 onClick={openWelcomeModal}
@@ -283,6 +282,9 @@ export const Navbar: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* External Notification Bell positioned at the most right side outside the navbar */}
+        <RealtimeNotificationBell />
 
         {/* Floating Mobile / Tablet Navigation Drawer */}
         {mobileMenuOpen && (

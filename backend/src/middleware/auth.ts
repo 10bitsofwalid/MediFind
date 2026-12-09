@@ -43,7 +43,7 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
       return;
     }
 
-    const userId = String(decoded?.userId || '').trim();
+    const userId = String(decoded?.userId || (decoded as any)?.id || '').trim();
     if (userId && isDatabaseConnected() && Types.ObjectId.isValid(userId)) {
       const dbUser = await getAuthoritativeAuthUser(userId);
       if (dbUser) {

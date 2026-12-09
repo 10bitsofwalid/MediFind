@@ -62,8 +62,15 @@ globalThis.window = {
 
 const { AxiosError } = await import('axios');
 const { api, resetSessionExpiryGuard } = await import('../src/services/api.ts');
+const { authService, AuthServiceError } = await import('../src/services/authService.ts');
 const { USER_TYPE_STORAGE_KEY, resolveInitialAuthState } = await import(
   '../src/app/authSession.ts'
+);
+const { customerAccountService } = await import(
+  '../src/features/customer/services/customerAccountService.ts'
+);
+const { reviewService } = await import(
+  '../src/features/customer/services/reviewService.ts'
 );
 
 beforeEach(() => {
@@ -173,6 +180,217 @@ test('Background /me 401 check on site root does not redirect away from user sel
     assert.equal(assignedUrls.length, 0);
     assert.equal(localStorageShim.getItem('token'), null);
     assert.equal(localStorageShim.getItem('user'), null);
+  } finally {
+    api.defaults.adapter = originalAdapter;
+  }
+});
+
+test('Background non-/me 401 on site root clears stale auth without redirecting to session_expired login', async () => {
+  localStorageShim.setItem('token', 'expired_customer_token');
+  localStorageShim.setItem('user', JSON.stringify({ id: 'u2', email: 'c@b.com', role: 'CUSTOMER' }));
+
+  const originalAdapter = api.defaults.adapter;
+  api.defaults.adapter = async (config) => {
+    const response = {
+      data: { error: { code: 'UNAUTHORIZED', message: 'Expired' } },
+      status: 401,
+      statusText: '401',
+      headers: { 'content-type': 'application/json' },
+      config,
+    };
+    throw new AxiosError('Request failed with status code 401', 'ERR_BAD_REQUEST', config, null, response);
+  };
+
+  try {
+    await assert.rejects(() => api.get('/v1/search-history'));
+    assert.equal(assignedUrls.length, 0);
+    assert.equal(localStorageShim.getItem('token'), null);
+    assert.equal(localStorageShim.getItem('user'), null);
+  } finally {
+    api.defaults.adapter = originalAdapter;
+  }
+});
+
+test('Mock mode customer account and review services stay local without hitting backend with mock tokens', async () => {
+  localStorageShim.setItem('token', 'local_session_customer_demo_1');
+  localStorageShim.setItem(
+    'user',
+    JSON.stringify({ id: 'customer_demo_1', name: 'Demo Customer', email: 'c@b.com', role: 'CUSTOMER' })
+  );
+
+  let httpCalls = 0;
+  const originalAdapter = api.defaults.adapter;
+  api.defaults.adapter = async (config) => {
+    httpCalls += 1;
+    throw new Error(`Unexpected HTTP call in mock mode: ${config.url}`);
+  };
+
+  try {
+    await customerAccountService.recordSearch({ query: 'Napa', area: 'Dhanmondi' });
+    const history = await customerAccountService.getSearchHistory(6);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].query, 'Napa');
+
+    await customerAccountService.saveMedicine({ medicineId: 'med_1', medicineName: 'Napa' });
+    const saved = await customerAccountService.getSavedMedicines();
+    assert.equal(saved.length, 1);
+
+    await reviewService.createReview({ pharmacyId: 'pharma-1', rating: 5, comment: 'Great' });
+    const reviews = await reviewService.getPharmacyReviews('pharma-1');
+    assert.equal(reviews.totalCount, 1);
+
+    assert.equal(httpCalls, 0);
+    assert.equal(localStorageShim.getItem('token'), 'local_session_customer_demo_1');
+  } finally {
+    api.defaults.adapter = originalAdapter;
+  }
+});
+
+test('Mock mode sign-in and sign-up work for Customer, Pharmacy Owner, and Admin, and enforce expectedRole', async () => {
+  // 1. Seeded Customer sign in
+  const custLogin = await authService.login({
+    email: 'customer@medifind.bd',
+    password: 'Customer#2026',
+    expectedRole: 'CUSTOMER',
+  });
+  assert.equal(custLogin.user.role, 'CUSTOMER');
+  assert.ok(custLogin.token);
+
+  // 2. Seeded Pharmacy Owner sign in
+  const ownerLogin = await authService.login({
+    email: 'greencross@medifind.bd',
+    password: 'GreenCross#2026',
+    expectedRole: 'PHARMACY',
+  });
+  assert.equal(ownerLogin.user.role, 'PHARMACY');
+
+  // 3. Dev Admin sign in
+  const adminLogin = await authService.login({
+    email: 'admin@medifind.bd',
+    password: '123-456',
+    expectedRole: 'ADMIN',
+  });
+  assert.equal(adminLogin.user.role, 'ADMIN');
+
+  // 4. Role mismatch on login throws 403 ROLE_MISMATCH and does not overwrite session
+  localStorageShim.removeItem('token');
+  localStorageShim.removeItem('user');
+  await assert.rejects(
+    () =>
+      authService.login({
+        email: 'customer@medifind.bd',
+        password: 'Customer#2026',
+        expectedRole: 'ADMIN',
+      }),
+    (err) => err instanceof AuthServiceError && err.status === 403 && err.code === 'ROLE_MISMATCH'
+  );
+  assert.equal(localStorageShim.getItem('token'), null);
+  assert.equal(localStorageShim.getItem('user'), null);
+
+  // 5. Public registration succeeds for CUSTOMER and PHARMACY, rejects ADMIN
+  const newCustomer = await authService.register({
+    name: 'New Customer',
+    email: 'new.customer@example.com',
+    password: 'Password123',
+    role: 'CUSTOMER',
+  });
+  assert.equal(newCustomer.user.role, 'CUSTOMER');
+
+  const newOwner = await authService.register({
+    name: 'New Owner',
+    email: 'new.owner@example.com',
+    password: 'Password123',
+    role: 'PHARMACY',
+  });
+  assert.equal(newOwner.user.role, 'PHARMACY');
+
+  await assert.rejects(
+    () =>
+      authService.register({
+        name: 'Blocked Admin',
+        email: 'blocked.admin@example.com',
+        password: 'Password123',
+        role: 'ADMIN',
+      }),
+    (err) => err instanceof AuthServiceError && err.status === 403 && err.code === 'FORBIDDEN_ROLE'
+  );
+});
+
+test('Live mode authService enforces expectedRole and treats 404 USER_NOT_FOUND from /me as invalid session', async () => {
+  localStorageShim.setItem('medifind_dev_mock_api', 'false');
+  const originalAdapter = api.defaults.adapter;
+
+  api.defaults.adapter = async (config) => {
+    const url = config.url || '';
+    if (url.includes('/auth/login')) {
+      return {
+        data: {
+          token: 'jwt_customer_token',
+          user: { id: 'c1', name: 'Cust', email: 'c@example.com', role: 'CUSTOMER', status: 'blocked' },
+        },
+        status: 200,
+        statusText: '200',
+        headers: { 'content-type': 'application/json' },
+        config,
+      };
+    }
+    if (url.includes('/me')) {
+      const response = {
+        data: { error: { code: 'USER_NOT_FOUND', message: 'User profile not found.' } },
+        status: 404,
+        statusText: '404',
+        headers: { 'content-type': 'application/json' },
+        config,
+      };
+      throw new AxiosError('Not Found', 'ERR_BAD_REQUEST', config, null, response);
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  try {
+    // Blocked status maps to suspended and is rejected at login
+    await assert.rejects(
+      () => authService.login({ email: 'c@example.com', password: 'secret', expectedRole: 'CUSTOMER' }),
+      (err) => err instanceof AuthServiceError && err.status === 403 && err.code === 'ACCOUNT_SUSPENDED'
+    );
+
+    // Role mismatch rejected before saving token
+    api.defaults.adapter = async (config) => {
+      if ((config.url || '').includes('/auth/login')) {
+        return {
+          data: {
+            token: 'jwt_customer_token',
+            user: { id: 'c1', name: 'Cust', email: 'c@example.com', role: 'CUSTOMER', status: 'active' },
+          },
+          status: 200,
+          statusText: '200',
+          headers: { 'content-type': 'application/json' },
+          config,
+        };
+      }
+      const response = {
+        data: { error: { code: 'USER_NOT_FOUND', message: 'User profile not found.' } },
+        status: 404,
+        statusText: '404',
+        headers: { 'content-type': 'application/json' },
+        config,
+      };
+      throw new AxiosError('Not Found', 'ERR_BAD_REQUEST', config, null, response);
+    };
+
+    await assert.rejects(
+      () => authService.login({ email: 'c@example.com', password: 'secret', expectedRole: 'PHARMACY' }),
+      (err) => err instanceof AuthServiceError && err.status === 403 && err.code === 'ROLE_MISMATCH'
+    );
+    assert.equal(localStorageShim.getItem('token'), null);
+
+    // /me returning 404 USER_NOT_FOUND throws AuthServiceError instead of preserving deleted user
+    localStorageShim.setItem('token', 'deleted_user_jwt');
+    localStorageShim.setItem('user', JSON.stringify({ id: 'c1', email: 'c@example.com', role: 'CUSTOMER' }));
+    await assert.rejects(
+      () => authService.getMe(),
+      (err) => err instanceof AuthServiceError && err.status === 404 && err.code === 'USER_NOT_FOUND'
+    );
   } finally {
     api.defaults.adapter = originalAdapter;
   }

@@ -373,6 +373,16 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return;
   }
 
+  if (err instanceof mongoose.Error.ValidationError) {
+    res.status(422).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: err.message || 'Validation failed.',
+      },
+    });
+    return;
+  }
+
   if (err instanceof AuthorizationError) {
     res.status(err.status || 403).json(err.toJSON());
     return;

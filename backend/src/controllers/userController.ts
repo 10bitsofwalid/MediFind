@@ -7,7 +7,12 @@ import bcrypt from 'bcrypt';
 import { execQuery } from '../utils/queryHelpers';
 import { invalidateUserAuthCache } from '../utils/authCache';
 import { isDatabaseConnected } from '../config/database';
-import { findInMemoryUserById, updateInMemoryUser } from './authController';
+import { isFailClosedEnvironment } from '../config/env';
+import {
+  ensureDevInMemoryUsersSeeded,
+  findInMemoryUserById,
+  updateInMemoryUser,
+} from './authController';
 import {
   createPrivacyRequest,
   listMyPrivacyRequests,
@@ -16,6 +21,7 @@ import {
 function useInMemoryUserFallback(): boolean {
   return (
     !isDatabaseConnected() &&
+    !isFailClosedEnvironment() &&
     process.env.NODE_ENV !== 'test' &&
     !process.env.JEST_WORKER_ID
   );
@@ -32,12 +38,19 @@ export const getProfile = async (req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    const user = useInMemoryUserFallback()
-      ? findInMemoryUserById(userId)
-      : await execQuery<any>(
-          User.findById(userId),
-          { select: '-passwordHash', lean: true }
-        );
+    let user: any;
+    if (useInMemoryUserFallback()) {
+      user = findInMemoryUserById(userId);
+      if (!user) {
+        await ensureDevInMemoryUsersSeeded();
+        user = findInMemoryUserById(userId);
+      }
+    } else {
+      user = await execQuery<any>(
+        User.findById(userId),
+        { select: '-passwordHash -password', lean: true }
+      );
+    }
     if (!user) {
       res.status(404).json({
         success: false,
@@ -116,12 +129,16 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       };
     }
 
-    const updatedUser = useInMemoryUserFallback()
-      ? updateInMemoryUser(userId, updateFields)
-      : await User.findByIdAndUpdate(userId, updateFields, {
-          new: true,
-          runValidators: true,
-        }).select('-passwordHash');
+    let updatedUser: any;
+    if (useInMemoryUserFallback()) {
+      await ensureDevInMemoryUsersSeeded();
+      updatedUser = updateInMemoryUser(userId, updateFields);
+    } else {
+      updatedUser = await User.findByIdAndUpdate(userId, updateFields, {
+        new: true,
+        runValidators: true,
+      }).select('-passwordHash -password');
+    }
 
     if (!updatedUser) {
       res.status(404).json({
@@ -181,9 +198,16 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
       return;
     }
 
-    const user = useInMemoryUserFallback()
-      ? findInMemoryUserById(userId)
-      : await User.findById(userId);
+    let user: any;
+    if (useInMemoryUserFallback()) {
+      user = findInMemoryUserById(userId);
+      if (!user) {
+        await ensureDevInMemoryUsersSeeded();
+        user = findInMemoryUserById(userId);
+      }
+    } else {
+      user = await User.findById(userId);
+    }
     if (!user) {
       res.status(404).json({
         success: false,
@@ -211,6 +235,9 @@ export const changePassword = async (req: AuthRequest, res: Response, next: Next
       updateInMemoryUser(userId, { passwordHash: nextHash, password: nextHash });
     } else {
       user.passwordHash = nextHash;
+      if (user.password !== undefined) {
+        user.password = nextHash;
+      }
       await user.save();
     }
     if (userId) invalidateUserAuthCache(userId);

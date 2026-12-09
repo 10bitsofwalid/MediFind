@@ -29,6 +29,18 @@ export function findInMemoryUserById(userId: string): any | null {
   return null;
 }
 
+export function findInMemoryUserByEmail(email: string): any | null {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+  return inMemoryUsers.get(cleanEmail) || null;
+}
+
+export function createInMemoryUser(userObj: Record<string, any>): any {
+  const cleanEmail = String(userObj.email || '').trim().toLowerCase();
+  inMemoryUsers.set(cleanEmail, userObj);
+  return userObj;
+}
+
 export function updateInMemoryUser(userId: string, updates: Record<string, any>): any | null {
   for (const [email, u] of inMemoryUsers.entries()) {
     if (String(u.id || u._id) === String(userId)) {
@@ -38,6 +50,18 @@ export function updateInMemoryUser(userId: string, updates: Record<string, any>)
     }
   }
   return null;
+}
+
+export async function ensureDevInMemoryUsersSeeded(targetEmail?: string): Promise<void> {
+  if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
+    return;
+  }
+  const cleanTarget = targetEmail ? targetEmail.trim().toLowerCase() : '';
+  const defaultAdminEmail = (process.env.DEV_DEFAULT_ADMIN_EMAIL || 'admin@medifind.bd').trim().toLowerCase();
+  if (!cleanTarget || cleanTarget === defaultAdminEmail) {
+    await ensureDefaultDevAdmin();
+  }
+  await ensureDevDirectoryUsers();
 }
 
 /**
@@ -92,29 +116,65 @@ export async function ensureDefaultDevAdmin(): Promise<void> {
         }
       );
     }
+    await ensureDevDirectoryCustomerInDb();
     return;
   }
 
-  inMemoryUsers.set(email, {
-    _id: 'dev_admin_medifind_bd',
-    id: 'dev_admin_medifind_bd',
-    name: 'MediFind Administrator',
-    email,
-    password: passwordHash,
-    passwordHash,
-    role: 'ADMIN',
-    status: 'active',
-    isSynthetic: false,
-    isDemoData: false,
-    tokenVersion: 0,
-    createdAt: now,
-    updatedAt: now,
-  });
+  if (!inMemoryUsers.has(email)) {
+    const passwordHash = await bcrypt.hash(password, 10);
+    inMemoryUsers.set(email, {
+      _id: 'dev_admin_medifind_bd',
+      id: 'dev_admin_medifind_bd',
+      name: 'MediFind Administrator',
+      email,
+      password: passwordHash,
+      passwordHash,
+      role: 'ADMIN',
+      status: 'active',
+      isSynthetic: false,
+      isDemoData: false,
+      tokenVersion: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   await ensureDevDirectoryUsers();
 }
 
 let devDirectoryUsersSeeded = false;
+
+export async function ensureDevDirectoryCustomerInDb(): Promise<void> {
+  if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
+    return;
+  }
+  if (!isConnected()) return;
+
+  const devCustomers = DEV_DIRECTORY_USERS.filter((u) => u.role === 'CUSTOMER');
+  const now = new Date();
+  await Promise.all(
+    devCustomers.map(async (seedUser) => {
+      const cleanEmail = seedUser.email.trim().toLowerCase();
+      const existing = await User.findOne({ email: cleanEmail }).lean();
+      if (existing) return;
+      const hash = await bcrypt.hash(seedUser.password, 10);
+      await User.create({
+        name: seedUser.name,
+        email: cleanEmail,
+        phone: seedUser.phone,
+        password: hash,
+        passwordHash: hash,
+        role: seedUser.role,
+        status: 'active',
+        isSynthetic: false,
+        isDemoData: true,
+        tokenVersion: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    })
+  );
+}
 
 /**
  * Populates the 15 development pharmacy owner accounts and demo customer account
@@ -154,8 +214,10 @@ export async function ensureDevDirectoryUsers(): Promise<void> {
   );
 }
 
-function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
-  if (typeof roleRaw !== 'string' || !roleRaw.trim()) return 'PHARMACY';
+function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' | 'INVALID' {
+  if (roleRaw === undefined || roleRaw === null) return 'PHARMACY';
+  if (typeof roleRaw !== 'string') return 'INVALID';
+  if (!roleRaw.trim()) return 'PHARMACY';
   const cleaned = roleRaw.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (cleaned === 'CUSTOMER' || cleaned === 'PATIENT') return 'CUSTOMER';
   if (cleaned === 'ADMIN' || cleaned === 'ADMINISTRATOR' || cleaned === 'SUPER_ADMIN' || cleaned === 'SUPERADMIN') {
@@ -183,6 +245,8 @@ export async function registerHandler(
     const fields: Record<string, string> = {};
     if (!name || typeof name !== 'string' || !name.trim()) {
       fields.name = 'Full name is required.';
+    } else if (name.trim().length < 2) {
+      fields.name = 'Full name must be at least 2 characters.';
     }
     if (!email || typeof email !== 'string' || !email.trim()) {
       fields.email = 'Email address is required.';
@@ -191,6 +255,9 @@ export async function registerHandler(
     }
     if (!password || typeof password !== 'string' || password.length < 6) {
       fields.password = 'Password must be at least 6 characters.';
+    }
+    if (phone !== undefined && phone !== null && typeof phone !== 'string') {
+      fields.phone = 'Enter a valid phone number.';
     }
 
     if (Object.keys(fields).length > 0) {
@@ -202,7 +269,19 @@ export async function registerHandler(
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
+    const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : undefined;
     const resolvedRole = resolveRole(role);
+
+    if (resolvedRole === 'INVALID') {
+      res.status(422).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid account role specified.',
+          fields: { role: 'Invalid account role specified.' },
+        },
+      });
+      return;
+    }
 
     if (resolvedRole === 'ADMIN') {
       res.status(403).json({
@@ -219,6 +298,7 @@ export async function registerHandler(
       existingUser = await User.findOne({ email: cleanEmail }).lean();
     } else {
       assertDatabaseAvailable();
+      await ensureDevInMemoryUsersSeeded(cleanEmail);
       existingUser = inMemoryUsers.get(cleanEmail);
     }
 
@@ -242,10 +322,14 @@ export async function registerHandler(
       id: userId,
       name: cleanName,
       email: cleanEmail,
-      phone: phone ? String(phone).trim() : undefined,
+      phone: cleanPhone,
       password: hashedPassword,
+      passwordHash: hashedPassword,
       role: resolvedRole,
       status: 'active' as const,
+      isSynthetic: false,
+      isDemoData: false,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     };
@@ -279,11 +363,21 @@ export async function registerHandler(
 
     const safeUser = {
       id: userId, name: cleanName, email: cleanEmail,
-      phone: userObj.phone, role: resolvedRole, status: 'active',
+      phone: cleanPhone, role: resolvedRole, status: 'active',
     };
 
     res.status(201).json({ token, user: safeUser, data: { token, user: safeUser } });
-  } catch (err) {
+  } catch (err: any) {
+    if (err && typeof err === 'object' && err.code === 11000) {
+      res.status(409).json({
+        error: {
+          code: 'DUPLICATE_EMAIL',
+          message: 'An account with this email address already exists.',
+          fields: { email: 'An account with this email address already exists.' },
+        },
+      });
+      return;
+    }
     next(err);
   }
 }
@@ -297,18 +391,22 @@ export async function loginHandler(
     assertDatabaseAvailable();
     const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       res.status(401).json({
         error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email address or password.' },
       });
       return;
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanEmail = email.trim().toLowerCase();
 
     let user: any = null;
     if (isConnected()) {
       user = await User.findOne({ email: cleanEmail });
+      if (!user && normalizeNodeEnv(process.env.NODE_ENV) === 'development' && !isFailClosedEnvironment()) {
+        await ensureDevDirectoryCustomerInDb();
+        user = await User.findOne({ email: cleanEmail });
+      }
     } else {
       assertDatabaseAvailable();
       if (normalizeNodeEnv(process.env.NODE_ENV) === 'development' && !inMemoryUsers.has(cleanEmail)) {
@@ -402,6 +500,7 @@ export async function meHandler(
       }
     } else {
       assertDatabaseAvailable();
+      await ensureDevInMemoryUsersSeeded();
       for (const u of inMemoryUsers.values()) {
         if (String(u.id || u._id) === userId) { user = u; break; }
       }
@@ -418,10 +517,17 @@ export async function meHandler(
       assertUserCanAuthenticate(user, normalizeNodeEnv(process.env.NODE_ENV));
     }
 
+    const fallbackName =
+      req.user!.role === 'CUSTOMER'
+        ? 'Customer'
+        : req.user!.role === 'ADMIN'
+        ? 'Administrator'
+        : 'Owner User';
+
     const safeUser = {
       id: userId,
-      name: user?.name || req.user?.name || 'Owner User',
-      email: user?.email || req.user?.email || 'owner@medifind.example',
+      name: user?.name || req.user?.name || fallbackName,
+      email: user?.email || req.user?.email || 'user@medifind.example',
       phone: user?.phone,
       role: req.user!.role,
       status: user?.status || 'active',
@@ -442,8 +548,15 @@ export async function meHandler(
 export const register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     assertDatabaseAvailable();
-    const { email, password, name, phone, role } = req.body;
-    if (!email || !password || !name) {
+    const { email, password, name, phone, role } = req.body || {};
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      typeof name !== 'string' ||
+      !email.trim() ||
+      !password ||
+      !name.trim()
+    ) {
       res.status(400).json({
         success: false,
         error: { code: 'VALIDATION_ERROR', message: 'Email, password, and name are required.' },
@@ -454,12 +567,14 @@ export const register = async (req: Request, res: Response, next: NextFunction):
     const result = await authService.register({ email, password, name, phone, role });
     res.status(201).json({ success: true, data: result });
   } catch (err: unknown) {
-    const error = err as { status?: number; message?: string };
+    const error = err as { status?: number; code?: string; message?: string };
     if (error.status) {
       res.status(error.status).json({
         success: false,
         error: {
-          code: error.status === 409 ? 'EMAIL_EXISTS' : error.status === 403 ? 'FORBIDDEN' : 'BAD_REQUEST',
+          code:
+            error.code ||
+            (error.status === 409 ? 'EMAIL_EXISTS' : error.status === 403 ? 'FORBIDDEN' : 'BAD_REQUEST'),
           message: error.message,
         },
       });
@@ -472,8 +587,8 @@ export const register = async (req: Request, res: Response, next: NextFunction):
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     assertDatabaseAvailable();
-    const { email, password } = req.body;
-    if (!email || !password) {
+    const { email, password } = req.body || {};
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       res.status(400).json({
         success: false,
         error: { code: 'VALIDATION_ERROR', message: 'Email and password are required.' },

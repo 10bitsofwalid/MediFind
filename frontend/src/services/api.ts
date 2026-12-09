@@ -93,10 +93,12 @@ api.interceptors.response.use(
             );
           }
 
-          const isAlreadyOnLogin = window.location.pathname === '/login';
-          const isRootMeCheck =
-            window.location.pathname === '/' && Boolean(requestUrl?.toLowerCase().includes('/me'));
-          if (!isAlreadyOnLogin && !isRootMeCheck && typeof window.location.assign === 'function') {
+          const currentPathname = window.location.pathname || '/';
+          const isExemptFromRedirect =
+            currentPathname === '/' ||
+            currentPathname === '/login' ||
+            currentPathname === '/register';
+          if (!isExemptFromRedirect && typeof window.location.assign === 'function') {
             const params = new URLSearchParams({ reason: 'session_expired' });
             if (returnTo) {
               params.set('returnTo', returnTo);

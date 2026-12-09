@@ -52,9 +52,24 @@ function normalizeUserRole(raw: unknown): Role | null {
 function normalizeAccountStatus(raw: unknown): User['status'] {
   if (typeof raw !== 'string') return 'active';
   const cleaned = raw.trim().toLowerCase();
-  if (cleaned === 'suspended' || cleaned === 'disabled') return 'suspended';
+  if (cleaned === 'suspended' || cleaned === 'disabled' || cleaned === 'blocked') return 'suspended';
   if (cleaned === 'pending') return 'pending';
   return 'active';
+}
+
+const ROLE_DISPLAY_LABELS: Record<Role, string> = {
+  CUSTOMER: 'Customer / Patient',
+  PHARMACY: 'Pharmacy Owner',
+  ADMIN: 'Administrator',
+};
+
+function assertExpectedRole(user: User, expectedRole?: Role): void {
+  if (!expectedRole || user.role === expectedRole) return;
+  throw new AuthServiceError(
+    `This account is registered as ${ROLE_DISPLAY_LABELS[user.role]}. Switch user type to ${ROLE_DISPLAY_LABELS[user.role]} or sign in with a ${ROLE_DISPLAY_LABELS[expectedRole]} account.`,
+    'ROLE_MISMATCH',
+    403
+  );
 }
 
 function normalizeServerUser(raw: unknown): User | null {
@@ -282,9 +297,14 @@ export const authService = {
       localStorage.setItem(USER_KEY, JSON.stringify(user));
       return user;
     } catch (err: unknown) {
-      if (axios.isAxiosError(err) && (err.response?.status === 404 || err.response?.status === 501)) {
-        // /me endpoint may not be deployed yet; keep existing session without fabricating profile fields
-        return this.getCurrentUser();
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        const responseData = err.response?.data as { error?: { code?: string } } | undefined;
+        const errCode = responseData?.error?.code;
+        if (status === 501 || (status === 404 && errCode !== 'USER_NOT_FOUND')) {
+          // /me endpoint may not be deployed yet; keep existing session without fabricating profile fields
+          return this.getCurrentUser();
+        }
       }
       throw mapAxiosAuthError(err, 'Unable to verify your active session.', 'me');
     }
@@ -390,6 +410,13 @@ export const authService = {
           403
         );
       }
+      if (matched.status === 'pending') {
+        throw new AuthServiceError(
+          'This account is pending activation.',
+          'ACCOUNT_PENDING',
+          403
+        );
+      }
 
       const user: User = {
         id: matched.id,
@@ -400,6 +427,7 @@ export const authService = {
         status: matched.status,
         pharmacyId: matched.pharmacyId,
       };
+      assertExpectedRole(user, credentials.expectedRole);
       const token = `local_session_${user.id}`;
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, JSON.stringify(user));
@@ -419,6 +447,14 @@ export const authService = {
           403
         );
       }
+      if (user.status === 'pending') {
+        throw new AuthServiceError(
+          'This account is pending activation.',
+          'ACCOUNT_PENDING',
+          403
+        );
+      }
+      assertExpectedRole(user, credentials.expectedRole);
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, JSON.stringify(user));
       return { user, token };

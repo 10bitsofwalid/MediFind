@@ -1,4 +1,5 @@
 // backend/src/customerRouter.ts
+import mongoose from 'mongoose';
 import express, { Application, Router, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -104,6 +105,17 @@ customerApp.use((_req: Request, res: Response) => {
 });
 
 customerApp.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof mongoose.Error.ValidationError) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: err.message || 'Validation failed.',
+      },
+    });
+    return;
+  }
+
   if (isDatabaseUnavailableError(err)) {
     resetDatabaseReadiness();
     res.status(503).json({

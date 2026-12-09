@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api } from '../../services/api';
+import { isMockApiEnabled } from '../../services/pharmacyService';
 import { useAuth } from '../../app/useAuth';
 import { useRealtime } from '../../app/useRealtime';
 import {
@@ -143,6 +144,35 @@ export const CustomerProfilePage: React.FC = () => {
   }, []);
 
   const fetchProfile = useCallback(async () => {
+    if (isMockApiEnabled()) {
+      if (user) {
+        let savedPrefs: NotificationPreferences | undefined;
+        try {
+          const rawPrefs = localStorage.getItem(`medifind_mock_customer_prefs_${user.id}`);
+          if (rawPrefs) {
+            savedPrefs = JSON.parse(rawPrefs) as NotificationPreferences;
+          }
+        } catch {
+          // ignore
+        }
+        setProfile({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          phone: user.phone,
+          role: user.role,
+          status: user.status,
+          notificationPreferences: savedPrefs,
+        });
+        setName(user.name || '');
+        setPhone(user.phone || '');
+        if (savedPrefs) {
+          setPrefs(savedPrefs);
+        }
+      }
+      return;
+    }
+
     try {
       const res = await api.get('/v1/users/me');
       const data = res.data?.data as CustomerProfileData | undefined;
@@ -194,6 +224,41 @@ export const CustomerProfilePage: React.FC = () => {
 
     setIsSaving(true);
     try {
+      if (isMockApiEnabled()) {
+        const nextPhone = phone.trim() || undefined;
+        setProfile((prev) => (prev ? { ...prev, name: trimmedName, phone: nextPhone } : prev));
+        try {
+          const rawStored = localStorage.getItem('user');
+          if (rawStored) {
+            const parsed = JSON.parse(rawStored);
+            localStorage.setItem(
+              'user',
+              JSON.stringify({ ...parsed, name: trimmedName, phone: nextPhone })
+            );
+          }
+          const rawMockUsers = localStorage.getItem('medifind_mock_users');
+          if (rawMockUsers && user) {
+            const parsedUsers = JSON.parse(rawMockUsers);
+            if (Array.isArray(parsedUsers)) {
+              localStorage.setItem(
+                'medifind_mock_users',
+                JSON.stringify(
+                  parsedUsers.map((u) =>
+                    u?.id === user.id || u?.email?.toLowerCase() === user.email.toLowerCase()
+                      ? { ...u, name: trimmedName, phone: nextPhone }
+                      : u
+                  )
+                )
+              );
+            }
+          }
+        } catch {
+          // ignore localStorage sync issue
+        }
+        setProfileMessage({ type: 'success', text: 'Profile updated successfully.' });
+        return;
+      }
+
       const res = await api.patch('/v1/users/me', {
         name: trimmedName,
         phone: phone.trim(),
@@ -245,6 +310,35 @@ export const CustomerProfilePage: React.FC = () => {
 
     setIsChangingPassword(true);
     try {
+      if (isMockApiEnabled()) {
+        const rawMockUsers = localStorage.getItem('medifind_mock_users');
+        const parsedUsers = rawMockUsers ? JSON.parse(rawMockUsers) : [];
+        const matched = Array.isArray(parsedUsers)
+          ? parsedUsers.find(
+              (u) =>
+                user &&
+                (u?.id === user.id || u?.email?.toLowerCase() === user.email.toLowerCase())
+            )
+          : null;
+        if (!matched || matched.password !== currentPassword) {
+          setPasswordMessage({ type: 'error', text: 'Current password provided is incorrect.' });
+          return;
+        }
+        localStorage.setItem(
+          'medifind_mock_users',
+          JSON.stringify(
+            parsedUsers.map((u: Record<string, unknown>) =>
+              u?.id === matched.id ? { ...u, password: newPassword } : u
+            )
+          )
+        );
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setPasswordMessage({ type: 'success', text: 'Password changed successfully.' });
+        return;
+      }
+
       await api.post('/v1/users/change-password', {
         currentPassword,
         newPassword,
@@ -1525,6 +1619,20 @@ export const CustomerProfilePage: React.FC = () => {
             type="button"
             className="btn-secondary"
             onClick={async () => {
+              if (isMockApiEnabled()) {
+                if (user) {
+                  try {
+                    localStorage.setItem(
+                      `medifind_mock_customer_prefs_${user.id}`,
+                      JSON.stringify(prefs)
+                    );
+                  } catch {
+                    // ignore storage errors
+                  }
+                }
+                setPrefsSaved(true);
+                return;
+              }
               await api.patch('/v1/users/me', { notificationPreferences: prefs }).catch(() => {});
               setPrefsSaved(true);
             }}

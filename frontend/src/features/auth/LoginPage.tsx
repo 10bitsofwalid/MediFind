@@ -23,7 +23,8 @@ function isReturnPathAllowedForRole(path: string, role: Role): boolean {
     path === '/' ||
     path.startsWith('/search') ||
     path.startsWith('/medicine') ||
-    path.startsWith('/reserve')
+    path.startsWith('/reserve') ||
+    path.startsWith('/profile')
   );
 }
 
@@ -35,6 +36,9 @@ export const LoginPage: React.FC = () => {
   const isSessionExpired = searchParams.get('reason') === 'session_expired';
   const rawReturnTo = searchParams.get('returnTo');
   const safeReturnTo = isSafeReturnPath(rawReturnTo) ? rawReturnTo : null;
+  const registerPath = safeReturnTo
+    ? `/register?returnTo=${encodeURIComponent(safeReturnTo)}`
+    : '/register';
 
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -116,7 +120,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '480px', margin: '48px auto', padding: '0 16px 64px' }}>
+    <div style={{ maxWidth: '480px', margin: '0 auto', padding: '48px 16px 64px' }}>
       <div className="card pharmacy-auth-card">
         {/* Brand Icon & Heading */}
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
@@ -149,8 +153,8 @@ export const LoginPage: React.FC = () => {
           >
             <Info size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>
-              <strong>Mock Mode Active:</strong> Enter any valid administrator email and password to open the local
-              Administrator workspace while the backend API is offline.
+              <strong>Local Mock Mode:</strong> Sign in with <code>admin@medifind.bd</code> /{' '}
+              <code>123-456</code> to open the local Administrator workspace while the backend API is offline.
             </span>
           </div>
         )}
@@ -174,11 +178,41 @@ export const LoginPage: React.FC = () => {
           >
             <Info size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>
-              <strong>Local Mock Mode:</strong> Create a synthetic Pharmacy Owner account via{' '}
-              <Link to="/register" style={{ color: 'var(--color-action-primary)', fontWeight: 700 }}>
+              <strong>Local Mock Mode:</strong> Sign in with <code>greencross@medifind.bd</code> /{' '}
+              <code>GreenCross#2026</code> or{' '}
+              <Link to={registerPath} style={{ color: 'var(--color-action-primary)', fontWeight: 700 }}>
                 Create an Account
               </Link>{' '}
-              to preview onboarding, verification, profile, and inventory locally while the team API is offline.
+              to manage onboarding, verification, profile, and inventory locally while the team API is offline.
+            </span>
+          </div>
+        )}
+
+        {isMockApiEnabled() && selectedUserType === 'CUSTOMER' && (
+          <div
+            role="note"
+            style={{
+              padding: '12px 14px',
+              backgroundColor: 'var(--color-action-subtle)',
+              border: '1px solid rgba(23, 107, 135, 0.25)',
+              borderRadius: 'var(--radius-md)',
+              color: 'var(--color-action-primary)',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              marginBottom: '20px',
+              lineHeight: 1.45,
+            }}
+          >
+            <Info size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>
+              <strong>Local Mock Mode:</strong> Sign in with <code>customer@medifind.bd</code> /{' '}
+              <code>Customer#2026</code> or{' '}
+              <Link to={registerPath} style={{ color: 'var(--color-action-primary)', fontWeight: 700 }}>
+                Create an Account
+              </Link>{' '}
+              to test customer reservations, saved medicines, and alerts locally.
             </span>
           </div>
         )}
@@ -260,7 +294,13 @@ export const LoginPage: React.FC = () => {
                     setEmail(e.target.value);
                     if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  placeholder="name@pharmacy.com"
+                  placeholder={
+                    selectedUserType === 'PHARMACY'
+                      ? 'name@pharmacy.com'
+                      : selectedUserType === 'ADMIN'
+                      ? 'admin@medifind.bd'
+                      : 'you@example.com'
+                  }
                   disabled={isLoading}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
@@ -362,7 +402,7 @@ export const LoginPage: React.FC = () => {
         {selectedUserType !== 'ADMIN' && (
           <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
             Don&apos;t have an account yet?{' '}
-            <Link to="/register" style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to={registerPath} style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
               Create an Account
             </Link>
           </div>

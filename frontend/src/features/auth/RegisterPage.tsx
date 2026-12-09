@@ -1,8 +1,9 @@
 // src/features/auth/RegisterPage.tsx
 import React, { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/useAuth';
 import { AuthServiceError } from '../../services/authService';
+import { isSafeReturnPath } from '../../services/api';
 import type { Role } from '../../types/pharmacy';
 import {
   Building2,
@@ -17,9 +18,28 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 
+function isReturnPathAllowedForRole(path: string, role: Role): boolean {
+  if (role === 'PHARMACY') return path.startsWith('/pharmacy');
+  if (role === 'ADMIN') return path.startsWith('/admin');
+  return (
+    path === '/' ||
+    path.startsWith('/search') ||
+    path.startsWith('/medicine') ||
+    path.startsWith('/reserve') ||
+    path.startsWith('/profile')
+  );
+}
+
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { register, selectedUserType, openWelcomeModal } = useAuth();
+
+  const rawReturnTo = searchParams.get('returnTo');
+  const safeReturnTo = isSafeReturnPath(rawReturnTo) ? rawReturnTo : null;
+  const loginPath = safeReturnTo
+    ? `/login?returnTo=${encodeURIComponent(safeReturnTo)}`
+    : '/login';
 
   const fixedRole: 'PHARMACY' | 'CUSTOMER' | null =
     selectedUserType === 'PHARMACY' || selectedUserType === 'CUSTOMER' ? selectedUserType : null;
@@ -129,6 +149,8 @@ export const RegisterPage: React.FC = () => {
 
     if (!name.trim()) {
       nextFieldErrors.name = 'Full name is required.';
+    } else if (name.trim().length < 2) {
+      nextFieldErrors.name = 'Full name must be at least 2 characters.';
     }
     if (!email.trim()) {
       nextFieldErrors.email = 'Email address is required.';
@@ -166,7 +188,9 @@ export const RegisterPage: React.FC = () => {
         role: effectiveRole,
       });
 
-      if (createdUser.role === 'PHARMACY') {
+      if (safeReturnTo && isReturnPathAllowedForRole(safeReturnTo, createdUser.role)) {
+        navigate(safeReturnTo, { replace: true });
+      } else if (createdUser.role === 'PHARMACY') {
         navigate('/pharmacy/register');
       } else {
         navigate('/');
@@ -488,7 +512,7 @@ export const RegisterPage: React.FC = () => {
 
         <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
           Already have an account?{' '}
-          <Link to="/login" style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
+          <Link to={loginPath} style={{ color: 'var(--color-action-primary)', fontWeight: 600, textDecoration: 'none' }}>
             Sign In
           </Link>
         </div>
