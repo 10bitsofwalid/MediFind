@@ -362,7 +362,7 @@ export const reservationService = {
    * Fetch reservations from backend when authenticated, merged with any local session holds
    */
   async getMyReservations(userId?: string): Promise<ReservationRecord[]> {
-    if (hasAuthToken()) {
+    if (!isMockApiEnabled() && hasAuthToken()) {
       try {
         const res = await api.get('/v1/reservations/me');
         const list = Array.isArray(res.data?.data) ? res.data.data : [];
@@ -478,7 +478,7 @@ export const reservationService = {
     reason?: string,
     userId?: string
   ): Promise<ReservationRecord> {
-    if (hasAuthToken() && !reservationId.startsWith('resv_local_')) {
+    if (!isMockApiEnabled() && hasAuthToken() && !reservationId.startsWith('resv_local_')) {
       try {
         const res = await api.patch(`/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
           reason,

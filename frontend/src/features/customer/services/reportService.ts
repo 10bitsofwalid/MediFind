@@ -156,7 +156,7 @@ export const reportService = {
   },
 
   async getMyReports(): Promise<AvailabilityReportRecord[]> {
-    if (hasAuthToken()) {
+    if (!isMockApiEnabled() && hasAuthToken()) {
       try {
         const res = await api.get('/v1/reports/me');
         if (Array.isArray(res.data?.data)) {

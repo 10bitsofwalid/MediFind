@@ -72,6 +72,15 @@ const { customerAccountService } = await import(
 const { reviewService } = await import(
   '../src/features/customer/services/reviewService.ts'
 );
+const { alertService } = await import(
+  '../src/features/customer/services/alertService.ts'
+);
+const { reportService } = await import(
+  '../src/features/customer/services/reportService.ts'
+);
+const { reservationService } = await import(
+  '../src/features/customer/services/reservationService.ts'
+);
 
 beforeEach(() => {
   localStorageShim.clear();
@@ -238,6 +247,36 @@ test('Mock mode customer account and review services stay local without hitting 
     await reviewService.createReview({ pharmacyId: 'pharma-1', rating: 5, comment: 'Great' });
     const reviews = await reviewService.getPharmacyReviews('pharma-1');
     assert.equal(reviews.totalCount, 1);
+
+    await alertService.subscribeAlert({
+      medicineId: 'med_1',
+      medicineName: 'Napa',
+      area: 'Dhanmondi',
+      emailOrPhone: 'c@b.com',
+    });
+    const alerts = await alertService.getMyAlerts();
+    assert.equal(alerts.length, 1);
+
+    await reportService.submitReport({
+      pharmacyId: 'pharma-1',
+      pharmacyName: 'Green Cross Pharmacy',
+      medicineId: 'med_1',
+      medicineName: 'Napa',
+      issueType: 'out_of_stock',
+    });
+    const reports = await reportService.getMyReports();
+    assert.equal(reports.length, 1);
+
+    const createdRes = await reservationService.createReservation({
+      pharmacyId: 'pharma-1',
+      pharmacyName: 'Green Cross Pharmacy',
+      medicineId: 'med_1',
+      medicineName: 'Napa',
+      quantity: 1,
+    });
+    const myRes = await reservationService.getMyReservations('customer_demo_1');
+    assert.equal(myRes.length, 1);
+    await reservationService.cancelReservation(createdRes.id, 'Changed mind', 'customer_demo_1');
 
     assert.equal(httpCalls, 0);
     assert.equal(localStorageShim.getItem('token'), 'local_session_customer_demo_1');

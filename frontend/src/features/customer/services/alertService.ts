@@ -133,7 +133,7 @@ export const alertService = {
   },
 
   async getMyAlerts(): Promise<StockAlertSubscription[]> {
-    if (hasAuthToken()) {
+    if (!isMockApiEnabled() && hasAuthToken()) {
       try {
         const res = await api.get('/v1/subscriptions/me');
         const list = Array.isArray(res.data?.data) ? res.data.data : [];
