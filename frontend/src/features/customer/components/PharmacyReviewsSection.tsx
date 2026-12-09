@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Star, MessageSquare, Trash2 } from 'lucide-react';
 import { useAuth } from '../../../app/useAuth';
+import { useRealtime } from '../../../app/useRealtime';
 import { reviewService, type PharmacyReviewsSummary } from '../services/reviewService';
 
 interface PharmacyReviewsSectionProps {
@@ -14,6 +15,7 @@ export const PharmacyReviewsSection: React.FC<PharmacyReviewsSectionProps> = ({
   pharmacyName,
 }) => {
   const { user } = useAuth();
+  const { subscribe, subscribeReconnect } = useRealtime();
   const [summary, setSummary] = useState<PharmacyReviewsSummary>({
     averageRating: 0,
     totalCount: 0,
@@ -36,6 +38,27 @@ export const PharmacyReviewsSection: React.FC<PharmacyReviewsSectionProps> = ({
       active = false;
     };
   }, [pharmacyId]);
+
+  useEffect(() => {
+    const refreshReviews = () => {
+      reviewService
+        .getPharmacyReviews(pharmacyId)
+        .then((data) => setSummary(data))
+        .catch(() => undefined);
+    };
+
+    const unsub = subscribe('review.updated', (env) => {
+      const targetPharmacy = typeof env.data?.pharmacyId === 'string' ? env.data.pharmacyId : '';
+      if (!targetPharmacy || targetPharmacy === pharmacyId) {
+        refreshReviews();
+      }
+    });
+    const unsubReconnect = subscribeReconnect(refreshReviews);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [pharmacyId, subscribe, subscribeReconnect]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

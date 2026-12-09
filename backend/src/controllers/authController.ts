@@ -52,6 +52,16 @@ export function updateInMemoryUser(userId: string, updates: Record<string, any>)
   return null;
 }
 
+export function getInMemoryUsersCount(): number {
+  let count = 0;
+  for (const u of inMemoryUsers.values()) {
+    if (u.status !== 'disabled') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export async function ensureDevInMemoryUsersSeeded(targetEmail?: string): Promise<void> {
   if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
     return;

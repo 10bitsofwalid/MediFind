@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { adminService, DEFAULT_THRESHOLDS, validateThresholds } from '../../services/adminService';
 import type { AdminThresholds } from '../../types/admin';
 import { AdminLayout } from './components/AdminLayout';
+import { useRealtime } from '../../app/useRealtime';
 import { AlertCircle, CheckCircle2, SlidersHorizontal } from 'lucide-react';
 
 export const ThresholdsPage: React.FC = () => {
@@ -11,6 +12,7 @@ export const ThresholdsPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect } = useRealtime();
 
   useEffect(() => {
     let mounted = true;
@@ -32,6 +34,22 @@ export const ThresholdsPage: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const refreshThresholdsSilently = () => {
+      if (isSaving) return;
+      adminService
+        .getThresholds()
+        .then((data) => setForm(data))
+        .catch(() => undefined);
+    };
+    const unsub = subscribe('settings.updated', refreshThresholdsSilently);
+    const unsubReconnect = subscribeReconnect(refreshThresholdsSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [isSaving, subscribe, subscribeReconnect]);
 
   const handleNumberChange = (field: keyof Pick<AdminThresholds, 'staleStockHours' | 'reportThreshold' | 'alertRadiusKm' | 'reservationHoldHours'>, raw: string) => {
     const parsed = Number(raw);

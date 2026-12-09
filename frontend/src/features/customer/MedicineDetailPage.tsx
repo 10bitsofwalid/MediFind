@@ -5,6 +5,7 @@ import { medicineService, type MedicineCatalogueDetails } from '../../services/m
 import { RegisteredPharmaciesSection } from './components/RegisteredPharmaciesSection';
 import { MedicineInfoModal } from './components/MedicineInfoModal';
 import { DisclaimerBanner } from '../../components/DisclaimerBanner';
+import { useRealtime } from '../../app/useRealtime';
 import { resolveAreaCoordinates } from './utils/geoUtils';
 import { sanitizePhoneNumber } from './utils/routingUtils';
 import {
@@ -47,6 +48,7 @@ export const MedicineDetailPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(requestedMedicine));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
 
   const setActiveSection = (section: 'medicines' | 'pharmacies') => {
     const next = new URLSearchParams(searchParams);
@@ -274,6 +276,61 @@ export const MedicineDetailPage: React.FC = () => {
       clearTimeout(timer);
     };
   }, [requestedMedicine]);
+
+  useEffect(() => {
+    const refreshCatalogueSilently = () => {
+      void medicineService
+        .listAllMedicines()
+        .then((list) => setCatalogueMedicines(list))
+        .catch(() => undefined);
+
+      const trimmedQuery = medicineSearchQuery.trim();
+      if (trimmedQuery) {
+        void medicineService
+          .listAllMedicines(trimmedQuery)
+          .then((matches) => setSearchResultsMeds(matches))
+          .catch(() => undefined);
+      }
+
+      const activeTarget = requestedMedicine || medicine?.id;
+      if (isDetailModalOpen && activeTarget) {
+        void medicineService
+          .getMedicineById(activeTarget)
+          .then((med) => {
+            if (med) setMedicine(med);
+          })
+          .catch(() => undefined);
+      }
+    };
+
+    const unsub = subscribe(
+      ['medicine.updated', 'inventory.updated', 'pharmacy.status_changed', 'pharmacy.updated'],
+      refreshCatalogueSilently
+    );
+    const unsubReconnect = subscribeReconnect(refreshCatalogueSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [
+    subscribe,
+    subscribeReconnect,
+    medicineSearchQuery,
+    requestedMedicine,
+    isDetailModalOpen,
+    medicine?.id,
+  ]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void medicineService
+        .listAllMedicines()
+        .then((list) => setCatalogueMedicines(list))
+        .catch(() => undefined);
+    }, 20000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive]);
 
   useEffect(() => {
     if (isDetailModalOpen && medicine?.name) {

@@ -2,21 +2,34 @@
 import crypto from 'crypto';
 import type { Response } from 'express';
 
-export type RealtimeRole = 'CUSTOMER' | 'PHARMACY' | 'ADMIN';
+export type RealtimeRole = 'CUSTOMER' | 'PHARMACY' | 'ADMIN' | 'GUEST';
 
 export type RealtimeTopic =
   | 'applications'
   | 'reservations'
   | 'inventory'
   | 'reports'
-  | 'pharmacy';
+  | 'pharmacy'
+  | 'catalogue'
+  | 'settings'
+  | 'audit'
+  | 'privacy'
+  | 'alerts'
+  | 'account';
 
 export type RealtimeResourceType =
   | 'pharmacy_application'
   | 'reservation'
   | 'inventory'
   | 'stock_report'
-  | 'pharmacy';
+  | 'pharmacy'
+  | 'medicine'
+  | 'setting'
+  | 'audit_log'
+  | 'privacy_request'
+  | 'alert_subscription'
+  | 'review'
+  | 'account';
 
 export type RealtimeEventName =
   | 'pharmacy_application.submitted'
@@ -29,7 +42,18 @@ export type RealtimeEventName =
   | 'pharmacy.status_changed'
   | 'pharmacy.updated'
   | 'stock_report.created'
-  | 'stock_report.updated';
+  | 'stock_report.updated'
+  | 'medicine.updated'
+  | 'settings.updated'
+  | 'audit.created'
+  | 'privacy_request.created'
+  | 'privacy_request.updated'
+  | 'restock_alert.triggered'
+  | 'restock_alert.updated'
+  | 'review.updated'
+  | 'saved_medicine.updated'
+  | 'search_history.updated'
+  | 'user_profile.updated';
 
 export interface RealtimeEventEnvelope<
   T extends Record<string, unknown> = Record<string, unknown>
@@ -88,12 +112,38 @@ export const ALL_REALTIME_TOPICS: ReadonlySet<RealtimeTopic> = new Set([
   'inventory',
   'reports',
   'pharmacy',
+  'catalogue',
+  'settings',
+  'audit',
+  'privacy',
+  'alerts',
+  'account',
+]);
+
+export const PUBLIC_GUEST_TOPICS: ReadonlySet<RealtimeTopic> = new Set([
+  'inventory',
+  'pharmacy',
+  'catalogue',
+  'settings',
 ]);
 
 export const DEFAULT_TOPICS_BY_ROLE: Record<RealtimeRole, RealtimeTopic[]> = {
-  ADMIN: ['applications', 'reservations', 'inventory', 'reports', 'pharmacy'],
-  PHARMACY: ['applications', 'reservations', 'inventory', 'reports', 'pharmacy'],
-  CUSTOMER: ['reservations', 'inventory', 'reports', 'pharmacy'],
+  ADMIN: [
+    'applications',
+    'reservations',
+    'inventory',
+    'reports',
+    'pharmacy',
+    'catalogue',
+    'settings',
+    'audit',
+    'privacy',
+    'alerts',
+    'account',
+  ],
+  PHARMACY: ['applications', 'reservations', 'inventory', 'reports', 'pharmacy', 'catalogue', 'settings'],
+  CUSTOMER: ['reservations', 'inventory', 'reports', 'pharmacy', 'catalogue', 'settings', 'privacy', 'alerts', 'account'],
+  GUEST: ['inventory', 'pharmacy', 'catalogue', 'settings'],
 };
 
 const EVENT_TO_TOPIC: Record<RealtimeEventName, RealtimeTopic> = {
@@ -108,6 +158,17 @@ const EVENT_TO_TOPIC: Record<RealtimeEventName, RealtimeTopic> = {
   'pharmacy.updated': 'pharmacy',
   'stock_report.created': 'reports',
   'stock_report.updated': 'reports',
+  'medicine.updated': 'catalogue',
+  'settings.updated': 'settings',
+  'audit.created': 'audit',
+  'privacy_request.created': 'privacy',
+  'privacy_request.updated': 'privacy',
+  'restock_alert.triggered': 'alerts',
+  'restock_alert.updated': 'alerts',
+  'review.updated': 'pharmacy',
+  'saved_medicine.updated': 'account',
+  'search_history.updated': 'account',
+  'user_profile.updated': 'account',
 };
 
 const SENSITIVE_DATA_KEYS = new Set([
@@ -119,6 +180,7 @@ const SENSITIVE_DATA_KEYS = new Set([
   'authorization',
   'email',
   'reporterEmail',
+  'requesterEmail',
   'phone',
   'customerPhone',
   'pickupCode',
@@ -196,6 +258,9 @@ export function canClientReceiveEvent(
     if (client.pharmacyId && targetPharmacyIds.includes(client.pharmacyId)) {
       return true;
     }
+    if (target.roles?.includes('PHARMACY')) {
+      return true;
+    }
     return false;
   }
 
@@ -207,6 +272,16 @@ export function canClientReceiveEvent(
       return true;
     }
     return false;
+  }
+
+  if (client.role === 'GUEST') {
+    if (client.scopedPharmacyId) {
+      return false;
+    }
+    return (
+      target.publicVerifiedCustomerSignal === true &&
+      PUBLIC_GUEST_TOPICS.has(envelope.topic)
+    );
   }
 
   return false;

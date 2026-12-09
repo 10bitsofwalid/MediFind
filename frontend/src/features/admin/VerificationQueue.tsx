@@ -108,6 +108,8 @@ export const VerificationQueue: React.FC = () => {
         'pharmacy_application.updated',
         'pharmacy_application.withdrawn',
         'pharmacy_application.status_changed',
+        'pharmacy.status_changed',
+        'pharmacy.updated',
       ],
       () => {
         void refreshApplicationsSilently();

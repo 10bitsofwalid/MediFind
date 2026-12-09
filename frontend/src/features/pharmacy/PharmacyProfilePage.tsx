@@ -26,6 +26,7 @@ import { OpeningHoursBuilder } from '../../components/OpeningHoursBuilder';
 import { MapView } from '../../components/MapView';
 import { PharmacyWorkspaceHeader } from './PharmacyWorkspaceHeader';
 import { PharmacyReviewsSection } from '../customer/components/PharmacyReviewsSection';
+import { useRealtime } from '../../app/useRealtime';
 import { DEFAULT_LATITUDE, DEFAULT_LONGITUDE } from '../../config/constants';
 import {
   Building2,
@@ -101,6 +102,7 @@ export const PharmacyProfilePage: React.FC = () => {
   const errorSummaryRef = useRef<HTMLDivElement | null>(null);
   const keepEditingBtnRef = useRef<HTMLButtonElement | null>(null);
   const isSavingRef = useRef<boolean>(false);
+  const { subscribe, subscribeReconnect } = useRealtime();
 
   // Populate form fields from server profile
   const populateFields = useCallback((profile: Pharmacy) => {
@@ -181,6 +183,30 @@ export const PharmacyProfilePage: React.FC = () => {
       isMounted = false;
     };
   }, [populateFields]);
+
+  useEffect(() => {
+    const refreshProfileSilently = () => {
+      getPharmacyProfile()
+        .then((data) => {
+          if (!data) return;
+          setServerProfile(data);
+          if (!isEditing) {
+            populateFields(data);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const unsub = subscribe(
+      ['pharmacy_application.status_changed', 'pharmacy.status_changed', 'pharmacy.updated'],
+      refreshProfileSilently
+    );
+    const unsubReconnect = subscribeReconnect(refreshProfileSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [isEditing, populateFields, subscribe, subscribeReconnect]);
 
   // Cleanup timers on unmount
   useEffect(() => {

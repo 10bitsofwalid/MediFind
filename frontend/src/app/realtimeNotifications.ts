@@ -295,6 +295,101 @@ export function buildNotificationFromEnvelope(
       return null;
     }
 
+    case 'restock_alert.triggered': {
+      if (role !== 'CUSTOMER') return null;
+      return {
+        id: envelope.id,
+        event: envelope.event,
+        category: 'inventory',
+        title: 'Medicine Restocked Nearby',
+        message: `${medicineName} was reported available at ${pharmacyName}.`,
+        timestamp: envelope.timestamp,
+        read: false,
+        linkTo: `/search?q=${encodeURIComponent(medicineName)}`,
+        tone: 'success',
+      };
+    }
+
+    case 'privacy_request.created': {
+      if (role !== 'ADMIN') return null;
+      const reqType =
+        typeof data.requestType === 'string'
+          ? data.requestType.replace(/_/g, ' ')
+          : 'privacy';
+      const requesterName =
+        typeof data.requesterName === 'string' && data.requesterName.trim()
+          ? data.requesterName.trim()
+          : 'A user';
+      return {
+        id: envelope.id,
+        event: envelope.event,
+        category: 'system',
+        title: 'New Privacy Request',
+        message: `${requesterName} submitted a ${reqType} request for review.`,
+        timestamp: envelope.timestamp,
+        read: false,
+        linkTo: '/admin/privacy-requests',
+        tone: 'info',
+      };
+    }
+
+    case 'privacy_request.updated': {
+      if (role !== 'CUSTOMER') return null;
+      const status = typeof data.status === 'string' ? data.status.replace(/_/g, ' ') : 'updated';
+      const reqType =
+        typeof data.requestType === 'string'
+          ? data.requestType.replace(/_/g, ' ')
+          : 'privacy';
+      return {
+        id: envelope.id,
+        event: envelope.event,
+        category: 'system',
+        title: 'Privacy Request Updated',
+        message: `Your ${reqType} request status was updated to ${status}.`,
+        timestamp: envelope.timestamp,
+        read: false,
+        linkTo: '/profile',
+        tone: 'info',
+      };
+    }
+
+    case 'review.updated': {
+      if (role === 'PHARMACY' && data.action === 'created') {
+        const rating = typeof data.rating === 'number' ? data.rating : null;
+        return {
+          id: envelope.id,
+          event: envelope.event,
+          category: 'pharmacy',
+          title: 'New Customer Review',
+          message: rating
+            ? `A customer posted a ${rating}/5 review on your pharmacy profile.`
+            : 'A customer posted a new review on your pharmacy profile.',
+          timestamp: envelope.timestamp,
+          read: false,
+          linkTo: '/pharmacy/profile',
+          tone: 'info',
+        };
+      }
+      return null;
+    }
+
+    case 'settings.updated': {
+      if (role === 'PHARMACY') {
+        return {
+          id: envelope.id,
+          event: envelope.event,
+          category: 'system',
+          title: 'Platform Thresholds Updated',
+          message: 'Freshness and reservation hold thresholds were updated by an administrator.',
+          timestamp: envelope.timestamp,
+          read: false,
+          linkTo: '/pharmacy/dashboard',
+          tone: 'info',
+        };
+      }
+      return null;
+    }
+
     default:
       return null;
   }

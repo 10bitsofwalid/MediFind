@@ -2,6 +2,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { searchHistoryService } from '../services/searchHistoryService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 export const getSearchHistory = async (
   req: AuthRequest,
@@ -31,6 +32,19 @@ export const recordSearchHistory = async (
       area,
       medicineId,
     });
+    publishRealtimeEvent({
+      event: 'search_history.updated',
+      resourceId: entry.id,
+      resourceType: 'account',
+      data: {
+        entryId: entry.id,
+        action: 'recorded',
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [String(customerId)],
+      },
+    });
     res.status(201).json({ success: true, data: entry });
   } catch (err: any) {
     if (err?.status) {
@@ -54,6 +68,18 @@ export const deleteSearchHistoryEntry = async (
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
     await searchHistoryService.deleteEntry(customerId, id);
+    publishRealtimeEvent({
+      event: 'search_history.updated',
+      resourceId: String(id),
+      resourceType: 'account',
+      data: {
+        entryId: String(id),
+        action: 'deleted',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
+    });
     res.status(200).json({ success: true, message: 'Search history item deleted.' });
   } catch (err) {
     next(err);
@@ -68,6 +94,17 @@ export const clearSearchHistory = async (
   try {
     const customerId = req.user?.userId;
     await searchHistoryService.clearHistory(customerId);
+    publishRealtimeEvent({
+      event: 'search_history.updated',
+      resourceId: String(customerId),
+      resourceType: 'account',
+      data: {
+        action: 'cleared',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
+    });
     res.status(200).json({ success: true, message: 'Search history cleared.' });
   } catch (err) {
     next(err);

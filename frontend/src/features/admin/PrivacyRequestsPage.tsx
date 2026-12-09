@@ -1,8 +1,9 @@
 // src/features/admin/PrivacyRequestsPage.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { adminService } from '../../services/adminService';
 import type { PrivacyRequestItem, PrivacyRequestStatus } from '../../types/admin';
 import { AdminLayout } from './components/AdminLayout';
+import { useRealtime } from '../../app/useRealtime';
 import { AlertCircle, CheckCircle2, Eye, RefreshCw, ShieldAlert, X } from 'lucide-react';
 
 const TYPE_LABELS: Record<PrivacyRequestItem['requestType'], string> = {
@@ -20,6 +21,16 @@ export const PrivacyRequestsPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshRequestsSilently = useCallback(async () => {
+    try {
+      const data = await adminService.getPrivacyRequests();
+      setRequests(data);
+    } catch {
+      // Preserve current list on background refresh failure
+    }
+  }, []);
 
   const loadRequests = async () => {
     setIsLoading(true);
@@ -54,6 +65,27 @@ export const PrivacyRequestsPage: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribe(['privacy_request.created', 'privacy_request.updated'], () => {
+      void refreshRequestsSilently();
+    });
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshRequestsSilently();
+    });
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshRequestsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshRequestsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshRequestsSilently]);
 
   const openRequest = (req: PrivacyRequestItem) => {
     setSelected(req);

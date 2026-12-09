@@ -6,7 +6,13 @@ import type {
   RealtimeEventName,
 } from '../services/realtimeClient';
 
-export type NotificationCategory = 'application' | 'reservation' | 'inventory' | 'report';
+export type NotificationCategory =
+  | 'application'
+  | 'reservation'
+  | 'inventory'
+  | 'report'
+  | 'pharmacy'
+  | 'system';
 
 export interface RealtimeNotificationItem {
   id: string;

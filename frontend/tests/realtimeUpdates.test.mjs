@@ -295,4 +295,83 @@ test('buildNotificationFromEnvelope: enforces role scoping and avoids medical ad
   assert.ok(custConfirmNotif);
   assert.match(custConfirmNotif.message, /subject to counter verification/i);
   assert.doesNotMatch(custConfirmNotif.message, /guarantee/i);
+
+  // Restock alert notification for Customer
+  const restockNotif = buildNotificationFromEnvelope(
+    {
+      id: 'evt_restock_1',
+      event: 'restock_alert.triggered',
+      topic: 'alerts',
+      resourceId: 'med_1',
+      resourceType: 'alert_subscription',
+      timestamp: new Date().toISOString(),
+      data: {
+        medicineId: 'med_1',
+        medicineName: 'Paracetamol 500 mg',
+        pharmacyName: 'Green Cross Pharmacy',
+      },
+    },
+    'CUSTOMER'
+  );
+  assert.ok(restockNotif);
+  assert.equal(restockNotif.tone, 'success');
+  assert.match(restockNotif.message, /Green Cross Pharmacy/);
+
+  // New customer review notification for Pharmacy Owner
+  const reviewNotif = buildNotificationFromEnvelope(
+    {
+      id: 'evt_rev_1',
+      event: 'review.updated',
+      topic: 'pharmacy',
+      resourceId: 'rev_1',
+      resourceType: 'review',
+      timestamp: new Date().toISOString(),
+      data: {
+        pharmacyId: 'pharm_1',
+        rating: 5,
+        action: 'created',
+      },
+    },
+    'PHARMACY'
+  );
+  assert.ok(reviewNotif);
+  assert.equal(reviewNotif.linkTo, '/pharmacy/profile');
+});
+
+test('RealtimeStreamClient: supports unauthenticated public guest stream without dispatching session expired', async () => {
+  const received = [];
+  const states = [];
+  const requestedUrls = [];
+
+  const client = new RealtimeStreamClient({
+    getToken: () => null,
+    publicStream: true,
+    fetchImpl: async (url) => {
+      requestedUrls.push(String(url));
+      return createMockSseResponse([
+        'event: connected\ndata: {"connectionId":"pub_1","replayTruncated":false}\n\n',
+        `id: evt_pub_1\nevent: medicine.updated\ndata: ${JSON.stringify({
+          id: 'evt_pub_1',
+          event: 'medicine.updated',
+          topic: 'catalogue',
+          resourceId: 'med_1',
+          resourceType: 'medicine',
+          timestamp: new Date().toISOString(),
+          data: { medicineId: 'med_1', medicineName: 'Napa 500 mg', active: true },
+        })}\n\n`,
+      ]);
+    },
+    onStateChange: (s) => states.push(s),
+    onEvent: (e) => received.push(e),
+  });
+
+  client.start();
+  await new Promise((r) => setTimeout(r, 60));
+  client.stop();
+
+  assert.equal(requestedUrls[0], '/api/realtime/public-stream');
+  assert.equal(received.length, 1);
+  assert.equal(received[0].event, 'medicine.updated');
+  assert.equal(states.includes('connected'), true);
+  assert.equal(dispatchedEvents.some((e) => e.type === SESSION_EXPIRED_EVENT), false);
 });

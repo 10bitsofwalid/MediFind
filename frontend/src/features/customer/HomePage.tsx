@@ -9,6 +9,7 @@ import { isMockApiEnabled } from '../../services/pharmacyService';
 import { MapPin, Store, Search, ShieldCheck, Navigation, Compass, Pill, Sparkles, Clock, Trash2 } from 'lucide-react';
 import { customerAccountService, type SearchHistoryItem } from './services/customerAccountService';
 import { useAuth } from '../../app/useAuth';
+import { useRealtime } from '../../app/useRealtime';
 import { CUSTOMER_COPY, getSavedLocale, saveLocale, type SupportedLocale } from './utils/i18n';
 import type { NearbyPharmacyResult } from './types';
 
@@ -100,6 +101,7 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const mockMode = isMockApiEnabled();
   const { user } = useAuth();
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
   const [activeCallNumber, setActiveCallNumber] = useState<string | null>(null);
   const [previewResults, setPreviewResults] = useState<NearbyPharmacyResult[]>(
     mockMode ? DEMO_PREVIEW_RESULTS : []
@@ -151,6 +153,51 @@ export const HomePage: React.FC = () => {
       active = false;
     };
   }, [user?.role]);
+
+  useEffect(() => {
+    if (mockMode) return;
+    const refreshHomeSilently = () => {
+      medicineService
+        .searchNearbyPharmacies({ query: 'Paracetamol', area: 'Dhanmondi, Dhaka', radiusKm: 15 })
+        .then(({ results }) => {
+          setPreviewResults(results.slice(0, 3));
+        })
+        .catch(() => undefined);
+      if (user?.role === 'CUSTOMER') {
+        customerAccountService
+          .getSearchHistory(6)
+          .then((items) => setRecentSearches(items))
+          .catch(() => undefined);
+      }
+    };
+
+    const unsub = subscribe(
+      [
+        'inventory.updated',
+        'pharmacy.status_changed',
+        'pharmacy.updated',
+        'medicine.updated',
+        'search_history.updated',
+      ],
+      refreshHomeSilently
+    );
+    const unsubReconnect = subscribeReconnect(refreshHomeSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [mockMode, user?.role, subscribe, subscribeReconnect]);
+
+  useEffect(() => {
+    if (!isFallbackActive || mockMode) return;
+    const pollId = window.setInterval(() => {
+      medicineService
+        .searchNearbyPharmacies({ query: 'Paracetamol', area: 'Dhanmondi, Dhaka', radiusKm: 15 })
+        .then(({ results }) => setPreviewResults(results.slice(0, 3)))
+        .catch(() => undefined);
+    }, 20000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, mockMode]);
 
   const handleSearch = ({ query, area, useLocation }: { query: string; area: string; useLocation: boolean }) => {
     const trimmedQ = query.trim();

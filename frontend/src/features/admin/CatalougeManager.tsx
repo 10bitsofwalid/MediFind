@@ -1,10 +1,11 @@
 // src/features/admin/CatalougeManager.tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminService } from '../../services/adminService';
 import type { Medicine } from '../../types/medicine';
 import { AdminLayout } from './components/AdminLayout';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { MedicineFormModal, type MedicineFormValues } from './components/MedicineFormModal';
+import { useRealtime } from '../../app/useRealtime';
 import { Search, Plus, CheckCircle2, AlertCircle, Pill } from 'lucide-react';
 
 type ActiveFilter = 'all' | 'active' | 'inactive';
@@ -25,6 +26,16 @@ export const CatalougeManager: React.FC = () => {
   }>({ isOpen: false, mode: 'create', medicine: null });
 
   const [toggleTarget, setToggleTarget] = useState<Medicine | null>(null);
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshMedicinesSilently = useCallback(async () => {
+    try {
+      const list = await adminService.getCatalogueMedicines();
+      setMedicines(list);
+    } catch {
+      // Keep current list on background refresh failure
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -46,6 +57,27 @@ export const CatalougeManager: React.FC = () => {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribe('medicine.updated', () => {
+      void refreshMedicinesSilently();
+    });
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshMedicinesSilently();
+    });
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshMedicinesSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshMedicinesSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshMedicinesSilently]);
 
   const filteredMedicines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

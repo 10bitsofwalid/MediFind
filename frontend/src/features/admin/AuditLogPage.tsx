@@ -1,8 +1,9 @@
 // src/features/admin/AuditLogPage.tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminService } from '../../services/adminService';
 import type { AuditActionType, AuditLogEntry } from '../../types/admin';
 import { AdminLayout } from './components/AdminLayout';
+import { useRealtime } from '../../app/useRealtime';
 import { RefreshCw, ShieldCheck, AlertCircle } from 'lucide-react';
 
 const ACTION_OPTIONS: { value: 'ALL' | AuditActionType; label: string }[] = [
@@ -31,6 +32,16 @@ export const AuditLogPage: React.FC = () => {
   const [actionFilter, setActionFilter] = useState<'ALL' | AuditActionType>('ALL');
   const [targetFilter, setTargetFilter] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<string>('');
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
+
+  const refreshLogsSilently = useCallback(async () => {
+    try {
+      const data = await adminService.getAuditLogs();
+      setLogs(data);
+    } catch {
+      // Preserve current audit logs if background refresh fails
+    }
+  }, []);
 
   const loadLogs = async () => {
     setIsLoading(true);
@@ -65,6 +76,40 @@ export const AuditLogPage: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribe(
+      [
+        'audit.created',
+        'pharmacy_application.submitted',
+        'pharmacy_application.status_changed',
+        'stock_report.created',
+        'stock_report.updated',
+        'medicine.updated',
+        'settings.updated',
+        'privacy_request.created',
+        'privacy_request.updated',
+      ],
+      () => {
+        void refreshLogsSilently();
+      }
+    );
+    const unsubReconnect = subscribeReconnect(() => {
+      void refreshLogsSilently();
+    });
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [subscribe, subscribeReconnect, refreshLogsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshLogsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshLogsSilently]);
 
   const filteredLogs = useMemo(() => {
     const actorQ = actorFilter.trim().toLowerCase();

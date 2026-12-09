@@ -112,6 +112,13 @@ export const AdminDashboard: React.FC = () => {
         'stock_report.updated',
         'inventory.updated',
         'pharmacy.status_changed',
+        'pharmacy.updated',
+        'medicine.updated',
+        'settings.updated',
+        'audit.created',
+        'privacy_request.created',
+        'privacy_request.updated',
+        'search_history.updated',
       ],
       () => {
         void refreshOverviewSilently();

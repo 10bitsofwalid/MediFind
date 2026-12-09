@@ -66,11 +66,7 @@ export const RealtimeProvider: React.FC<{ children: ReactNode }> = ({ children }
     [activeOwnerId, toastState]
   );
 
-  const connectionState: RealtimeConnectionState = !activeOwnerId
-    ? 'idle'
-    : mockMode
-    ? 'fallback'
-    : streamState;
+  const connectionState: RealtimeConnectionState = mockMode ? 'fallback' : streamState;
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);
@@ -151,9 +147,11 @@ export const RealtimeProvider: React.FC<{ children: ReactNode }> = ({ children }
         }
       }
 
-      const notification = buildNotificationFromEnvelope(envelope, userRoleRef.current);
-      if (notification) {
-        pushNotification(notification);
+      if (activeOwnerIdRef.current) {
+        const notification = buildNotificationFromEnvelope(envelope, userRoleRef.current);
+        if (notification) {
+          pushNotification(notification);
+        }
       }
     },
     [pushNotification]
@@ -161,15 +159,17 @@ export const RealtimeProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   useEffect(() => {
     const timersMap = toastTimersRef.current;
-    if (!activeOwnerId || !token || mockMode) {
+    if (mockMode) {
       timersMap.forEach((t) => clearTimeout(t));
       timersMap.clear();
       return;
     }
 
+    const usePublicStream = !activeOwnerId || !token;
     const client = new RealtimeStreamClient({
       getToken: () =>
         typeof localStorage !== 'undefined' ? localStorage.getItem('token') : token,
+      publicStream: usePublicStream,
       baseUrl: import.meta.env?.VITE_API_BASE_URL,
       onStateChange: (next) => setStreamState(next),
       onEvent: (envelope) => dispatchEnvelope(envelope),

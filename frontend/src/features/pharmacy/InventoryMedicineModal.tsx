@@ -9,6 +9,7 @@ import type {
 } from '../../types/medicine';
 import { stockService, StockServiceError } from '../../services/stockService';
 import { isMockApiEnabled } from '../../services/pharmacyService';
+import { useRealtime } from '../../app/useRealtime';
 import { isDuplicateInventoryMedicine, validateOptionalQuantityInput } from './inventoryUtils';
 import {
   X,
@@ -151,6 +152,7 @@ export const InventoryMedicineModal: React.FC<InventoryMedicineModalProps> = ({
   const isSavingRef = useRef<boolean>(false);
   const catalogueReqSeqRef = useRef<number>(0);
   const catalogueAbortRef = useRef<AbortController | null>(null);
+  const { subscribe } = useRealtime();
 
   const clearModalFieldError = (field: string) => {
     if (!fieldErrors[field]) return;
@@ -234,6 +236,16 @@ export const InventoryMedicineModal: React.FC<InventoryMedicineModalProps> = ({
       catalogueAbortRef.current?.abort();
     };
   }, [mode, catalogueQuery, catalogueFormFilter, catalogueRefreshNonce, loadCatalogue]);
+
+  useEffect(() => {
+    if (mode !== 'add') return;
+    const unsub = subscribe('medicine.updated', () => {
+      setCatalogueRefreshNonce((n) => n + 1);
+    });
+    return () => {
+      unsub();
+    };
+  }, [mode, subscribe]);
 
   const handleSelectCatalogueMedicine = (med: Medicine) => {
     setSelectedCatalogueMed(med);

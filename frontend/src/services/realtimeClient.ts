@@ -20,7 +20,18 @@ export type RealtimeEventName =
   | 'pharmacy.status_changed'
   | 'pharmacy.updated'
   | 'stock_report.created'
-  | 'stock_report.updated';
+  | 'stock_report.updated'
+  | 'medicine.updated'
+  | 'settings.updated'
+  | 'audit.created'
+  | 'privacy_request.created'
+  | 'privacy_request.updated'
+  | 'restock_alert.triggered'
+  | 'restock_alert.updated'
+  | 'review.updated'
+  | 'saved_medicine.updated'
+  | 'search_history.updated'
+  | 'user_profile.updated';
 
 export interface RealtimeEventEnvelope<
   T extends Record<string, unknown> = Record<string, unknown>
@@ -149,6 +160,7 @@ export function computeReconnectDelayMs(attempt: number, jitterFactor = Math.ran
 
 export interface RealtimeClientOptions {
   getToken: () => string | null;
+  publicStream?: boolean;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   onStateChange?: (state: RealtimeConnectionState) => void;
@@ -160,6 +172,7 @@ export interface RealtimeClientOptions {
 
 export class RealtimeStreamClient {
   private readonly getToken: () => string | null;
+  private readonly publicStream: boolean;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly onStateChange?: (state: RealtimeConnectionState) => void;
@@ -180,6 +193,7 @@ export class RealtimeStreamClient {
 
   constructor(options: RealtimeClientOptions) {
     this.getToken = options.getToken;
+    this.publicStream = Boolean(options.publicStream);
     this.baseUrl = normalizeApiBaseUrl(options.baseUrl);
     this.fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
     this.onStateChange = options.onStateChange;
@@ -306,7 +320,7 @@ export class RealtimeStreamClient {
     if (this.stopped) return;
 
     const token = this.getToken();
-    if (!token) {
+    if (!this.publicStream && !token) {
       this.setState('unauthorized');
       this.stopped = true;
       return;
@@ -324,13 +338,17 @@ export class RealtimeStreamClient {
 
     const headers: Record<string, string> = {
       Accept: 'text/event-stream',
-      Authorization: `Bearer ${token}`,
     };
+    if (!this.publicStream && token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     if (this.lastEventId) {
       headers['Last-Event-ID'] = this.lastEventId;
     }
 
-    const streamUrl = `${this.baseUrl}/realtime/stream`;
+    const streamUrl = this.publicStream
+      ? `${this.baseUrl}/realtime/public-stream`
+      : `${this.baseUrl}/realtime/stream`;
 
     try {
       const response = await this.fetchImpl(streamUrl, {
@@ -345,6 +363,10 @@ export class RealtimeStreamClient {
       }
 
       if (response.status === 401) {
+        if (this.publicStream) {
+          this.scheduleReconnect();
+          return;
+        }
         this.setState('unauthorized');
         this.stopped = true;
         if (typeof localStorage !== 'undefined') {
@@ -359,6 +381,10 @@ export class RealtimeStreamClient {
       }
 
       if (response.status === 403) {
+        if (this.publicStream) {
+          this.scheduleReconnect();
+          return;
+        }
         this.setState('unauthorized');
         this.stopped = true;
         this.onUnauthorized?.();

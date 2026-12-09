@@ -408,14 +408,31 @@ export const CustomerProfilePage: React.FC = () => {
     };
     window.addEventListener('medifind:reservation_created', handleChange);
     window.addEventListener('medifind:reservation_updated', handleChange);
-    const unsubReports = subscribe('stock_report.updated', () => {
+    const unsubReports = subscribe(
+      [
+        'stock_report.created',
+        'stock_report.updated',
+        'restock_alert.triggered',
+        'restock_alert.updated',
+        'privacy_request.updated',
+        'saved_medicine.updated',
+        'search_history.updated',
+      ],
+      () => {
+        if (isCustomerSignedIn) {
+          void loadAccountHub();
+        }
+      }
+    );
+    const unsubProfile = subscribe('user_profile.updated', () => {
       if (isCustomerSignedIn) {
-        void loadAccountHub();
+        void fetchProfile();
       }
     });
     const unsubReconnect = subscribeReconnect(() => {
       void loadReservations();
       if (isCustomerSignedIn) {
+        void fetchProfile();
         void loadAccountHub();
       }
     });
@@ -424,17 +441,19 @@ export const CustomerProfilePage: React.FC = () => {
       window.removeEventListener('medifind:reservation_created', handleChange);
       window.removeEventListener('medifind:reservation_updated', handleChange);
       unsubReports();
+      unsubProfile();
       unsubReconnect();
     };
-  }, [loadReservations, loadAccountHub, isCustomerSignedIn, subscribe, subscribeReconnect]);
+  }, [loadReservations, loadAccountHub, fetchProfile, isCustomerSignedIn, subscribe, subscribeReconnect]);
 
   useEffect(() => {
     if (!isFallbackActive || !isCustomerSignedIn) return;
     const pollId = window.setInterval(() => {
       void loadReservations();
+      void loadAccountHub();
     }, 15000);
     return () => window.clearInterval(pollId);
-  }, [isFallbackActive, isCustomerSignedIn, loadReservations]);
+  }, [isFallbackActive, isCustomerSignedIn, loadReservations, loadAccountHub]);
 
   const counts = useMemo(() => {
     let pending = 0;

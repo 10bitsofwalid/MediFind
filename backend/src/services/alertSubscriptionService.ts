@@ -4,6 +4,7 @@ import { Medicine } from '../models/Medicine';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { execQuery } from '../utils/queryHelpers';
 import { findMedicineById } from './stockService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 export interface CreateSubscriptionDTO {
   customerId: string;
@@ -165,11 +166,13 @@ export class AlertSubscriptionService {
 
   async triggerRestockNotifications(
     medicineId: string,
-    pharmacyInfo?: { pharmacyId?: string; pharmacyName?: string }
+    pharmacyInfo?: { pharmacyId?: string; pharmacyName?: string; pharmacyArea?: string }
   ): Promise<number> {
     const now = new Date();
     if (useInMemoryFallback()) {
       let count = 0;
+      const notifiedCustomerIds = new Set<string>();
+      let notifiedMedicineName = 'Medicine';
       for (const sub of inMemorySubscriptions.values()) {
         if (String(sub.medicineId) === String(medicineId) && sub.active === true && !sub.notifiedAt) {
           sub.notifiedAt = now;
@@ -177,8 +180,28 @@ export class AlertSubscriptionService {
           if (pharmacyInfo?.pharmacyId) sub.notifiedPharmacyId = pharmacyInfo.pharmacyId;
           if (pharmacyInfo?.pharmacyName) sub.notifiedPharmacyName = pharmacyInfo.pharmacyName;
           sub.updatedAt = now;
+          if (sub.customerId) notifiedCustomerIds.add(String(sub.customerId));
+          if (sub.medicineName) notifiedMedicineName = sub.medicineName;
           count += 1;
         }
+      }
+      if (notifiedCustomerIds.size > 0) {
+        publishRealtimeEvent({
+          event: 'restock_alert.triggered',
+          resourceId: String(medicineId),
+          resourceType: 'alert_subscription',
+          data: {
+            medicineId: String(medicineId),
+            medicineName: notifiedMedicineName,
+            pharmacyId: pharmacyInfo?.pharmacyId,
+            pharmacyName: pharmacyInfo?.pharmacyName,
+            pharmacyArea: pharmacyInfo?.pharmacyArea,
+            notifiedAt: now.toISOString(),
+          },
+          target: {
+            userIds: Array.from(notifiedCustomerIds),
+          },
+        });
       }
       return count;
     }
@@ -186,6 +209,12 @@ export class AlertSubscriptionService {
     if (!isDatabaseConnected() || !mongoose.Types.ObjectId.isValid(medicineId)) {
       return 0;
     }
+    const matching = await AlertSubscription.find(
+      { medicineId, active: true, notifiedAt: { $exists: false } }
+    )
+      .select('customerId medicineName')
+      .lean()
+      .catch(() => []);
     const updateSet: Record<string, unknown> = { notifiedAt: now };
     if (pharmacyInfo?.pharmacyId) updateSet.notifiedPharmacyId = pharmacyInfo.pharmacyId;
     if (pharmacyInfo?.pharmacyName) updateSet.notifiedPharmacyName = pharmacyInfo.pharmacyName;
@@ -193,7 +222,31 @@ export class AlertSubscriptionService {
       { medicineId, active: true, notifiedAt: { $exists: false } },
       { $set: updateSet }
     );
-    return res.modifiedCount || 0;
+    const modifiedCount = res.modifiedCount || 0;
+    if (modifiedCount > 0 && matching.length > 0) {
+      const customerIds = Array.from(
+        new Set(matching.map((m: any) => String(m.customerId)).filter(Boolean))
+      );
+      if (customerIds.length > 0) {
+        publishRealtimeEvent({
+          event: 'restock_alert.triggered',
+          resourceId: String(medicineId),
+          resourceType: 'alert_subscription',
+          data: {
+            medicineId: String(medicineId),
+            medicineName: (matching[0] as any)?.medicineName || 'Medicine',
+            pharmacyId: pharmacyInfo?.pharmacyId,
+            pharmacyName: pharmacyInfo?.pharmacyName,
+            pharmacyArea: pharmacyInfo?.pharmacyArea,
+            notifiedAt: now.toISOString(),
+          },
+          target: {
+            userIds: customerIds,
+          },
+        });
+      }
+    }
+    return modifiedCount;
   }
 
   /**
@@ -213,6 +266,7 @@ export class AlertSubscriptionService {
       return this.triggerRestockNotifications(params.medicineId, {
         pharmacyId: params.pharmacyId,
         pharmacyName: params.pharmacyName,
+        pharmacyArea: params.pharmacyArea,
       });
     }
 
@@ -222,20 +276,47 @@ export class AlertSubscriptionService {
     try {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
       const medOid = new mongoose.Types.ObjectId(params.medicineId);
-      const updateSet: Record<string, unknown> = { notifiedAt: new Date() };
+      const query = {
+        medicineId: medOid,
+        active: true,
+        $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }, { notifiedAt: { $lte: oneHourAgo } }],
+      };
+      const matching = await AlertSubscription.find(query)
+        .select('customerId medicineName')
+        .lean()
+        .catch(() => []);
+      const now = new Date();
+      const updateSet: Record<string, unknown> = { notifiedAt: now };
       if (params.pharmacyId) updateSet.notifiedPharmacyId = params.pharmacyId;
       if (params.pharmacyName) updateSet.notifiedPharmacyName = params.pharmacyName;
-      const res = await AlertSubscription.updateMany(
-        {
-          medicineId: medOid,
-          active: true,
-          $or: [{ notifiedAt: null }, { notifiedAt: { $exists: false } }, { notifiedAt: { $lte: oneHourAgo } }],
-        },
-        {
-          $set: updateSet,
+      const res = await AlertSubscription.updateMany(query, {
+        $set: updateSet,
+      });
+      const modifiedCount = res.modifiedCount || 0;
+      if (modifiedCount > 0 && matching.length > 0) {
+        const customerIds = Array.from(
+          new Set(matching.map((m: any) => String(m.customerId)).filter(Boolean))
+        );
+        if (customerIds.length > 0) {
+          publishRealtimeEvent({
+            event: 'restock_alert.triggered',
+            resourceId: String(params.medicineId),
+            resourceType: 'alert_subscription',
+            data: {
+              medicineId: String(params.medicineId),
+              medicineName: (matching[0] as any)?.medicineName || 'Medicine',
+              pharmacyId: params.pharmacyId,
+              pharmacyName: params.pharmacyName,
+              pharmacyArea: params.pharmacyArea,
+              notifiedAt: now.toISOString(),
+            },
+            target: {
+              userIds: customerIds,
+            },
+          });
         }
-      );
-      return res.modifiedCount || 0;
+      }
+      return modifiedCount;
     } catch {
       return 0;
     }

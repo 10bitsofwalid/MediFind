@@ -312,9 +312,12 @@ export const PharmacyDashboard: React.FC = () => {
       refreshOwnerReportsSilently();
       setInventoryRefreshNonce((n) => n + 1);
     });
-    const unsubInventory = subscribe('inventory.updated', () => {
-      setInventoryRefreshNonce((n) => n + 1);
-    });
+    const unsubInventory = subscribe(
+      ['inventory.updated', 'reservation.created', 'reservation.updated', 'settings.updated'],
+      () => {
+        setInventoryRefreshNonce((n) => n + 1);
+      }
+    );
     const unsubReconnect = subscribeReconnect(() => {
       void fetchStatus(false);
       refreshOwnerReportsSilently();

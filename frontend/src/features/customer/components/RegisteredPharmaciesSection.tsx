@@ -9,6 +9,7 @@ import {
 import { AvailabilityStatus } from '../../../components/AvailabilityStatus';
 import { FreshnessBadge } from '../../../components/FreshnessBadge';
 import { PharmacyReviewsSection } from './PharmacyReviewsSection';
+import { useRealtime } from '../../../app/useRealtime';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { resolveAreaCoordinates } from '../utils/geoUtils';
 import { sanitizePhoneNumber } from '../utils/routingUtils';
@@ -71,6 +72,7 @@ export const RegisteredPharmaciesSection: React.FC<RegisteredPharmaciesSectionPr
   const [showProfileMap, setShowProfileMap] = useState(false);
   const mapSectionRef = useRef<HTMLDivElement>(null);
   const geo = useGeolocation();
+  const { subscribe, subscribeReconnect } = useRealtime();
 
   useEffect(() => {
     let active = true;
@@ -130,6 +132,31 @@ export const RegisteredPharmaciesSection: React.FC<RegisteredPharmaciesSectionPr
       clearTimeout(timer);
     };
   }, [selectedPharmacyId]);
+
+  useEffect(() => {
+    const refreshRegisteredSilently = () => {
+      void medicineService
+        .listRegisteredPharmacies()
+        .then((list) => setPharmacies(list))
+        .catch(() => undefined);
+      if (selectedPharmacyId) {
+        void medicineService
+          .getRegisteredPharmacyProfile(selectedPharmacyId)
+          .then((detail) => setProfileDetail(detail))
+          .catch(() => undefined);
+      }
+    };
+
+    const unsub = subscribe(
+      ['pharmacy.status_changed', 'pharmacy.updated', 'inventory.updated', 'review.updated'],
+      refreshRegisteredSilently
+    );
+    const unsubReconnect = subscribeReconnect(refreshRegisteredSilently);
+    return () => {
+      unsub();
+      unsubReconnect();
+    };
+  }, [selectedPharmacyId, subscribe, subscribeReconnect]);
 
   const filteredPharmacies = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();

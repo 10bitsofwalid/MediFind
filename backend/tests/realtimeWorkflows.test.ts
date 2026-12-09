@@ -45,16 +45,19 @@ interface SseTestClient {
 
 function openSseStream(
   baseUrl: string,
-  token: string,
-  options?: { query?: string; lastEventId?: string }
+  token: string | null,
+  options?: { path?: string; query?: string; lastEventId?: string }
 ): Promise<SseTestClient> {
   return new Promise((resolve, reject) => {
     const queryStr = options?.query ? `?${options.query}` : '';
-    const url = new URL(`${baseUrl}/api/realtime/stream${queryStr}`);
+    const streamPath = options?.path || '/api/realtime/stream';
+    const url = new URL(`${baseUrl}${streamPath}${queryStr}`);
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
       Accept: 'text/event-stream',
     };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     if (options?.lastEventId) {
       headers['Last-Event-ID'] = options.lastEventId;
     }
@@ -226,8 +229,8 @@ describe('MediFind Real-Time SSE Updates, Authorization & Reliability', () => {
   });
 
   const trackClient = async (
-    token: string,
-    options?: { query?: string; lastEventId?: string }
+    token: string | null,
+    options?: { path?: string; query?: string; lastEventId?: string }
   ): Promise<SseTestClient> => {
     const client = await openSseStream(baseUrl, token, options);
     openClients.push(client);
@@ -628,5 +631,112 @@ describe('MediFind Real-Time SSE Updates, Authorization & Reliability', () => {
         }
       )
     ).toBe(false);
+  });
+
+  it('supports public guest stream for verified non-PII signals while blocking private topics and PII events', async () => {
+    // Public stream rejects private topics or scoped user/pharmacy queries
+    const privTopic = await request(app).get('/api/realtime/public-stream?topics=reservations');
+    expect(privTopic.status).toBe(403);
+
+    const scopedUser = await request(app).get('/api/realtime/public-stream?userId=cust_rt_a');
+    expect(scopedUser.status).toBe(403);
+
+    const guestStream = await trackClient(null, { path: '/api/realtime/public-stream' });
+
+    // Private event must NOT reach guest stream
+    publishRealtimeEvent({
+      event: 'reservation.created',
+      resourceId: 'res_priv_1',
+      resourceType: 'reservation',
+      data: { reservationId: 'res_priv_1', pharmacyId: 'p1', medicineName: 'Napa' },
+      target: { roles: ['ADMIN'], userIds: ['cust_rt_a'], pharmacyIds: ['p1'] },
+    });
+
+    // Public non-PII verified signal MUST reach guest stream
+    const pubEvt = publishRealtimeEvent({
+      event: 'medicine.updated',
+      resourceId: 'med_pub_1',
+      resourceType: 'medicine',
+      data: { medicineId: 'med_pub_1', medicineName: 'Napa 500 mg', active: true },
+      target: { roles: ['ADMIN', 'PHARMACY'], publicVerifiedCustomerSignal: true },
+    });
+
+    const receivedPub = await guestStream.waitForEvent((e) => e.id === pubEvt.id);
+    expect(receivedPub.data.data.medicineName).toBe('Napa 500 mg');
+    await new Promise((r) => setTimeout(r, 80));
+    expect(guestStream.events.filter((e) => e.event === 'reservation.created')).toHaveLength(0);
+  });
+
+  it('publishes realtime events across catalogue, thresholds, audit logs, privacy requests, and reviews', async () => {
+    const pharmacyId = 'pharm_rt_full_1';
+    await seedPharmacy({
+      _id: pharmacyId,
+      ownerId: 'owner_rt_a',
+      name: 'Full Realtime Pharmacy',
+      status: 'verified',
+    });
+
+    const adminStream = await trackClient(adminToken);
+    const ownerStream = await trackClient(ownerAToken);
+    const customerStream = await trackClient(customerAToken);
+    const guestStream = await trackClient(null, { path: '/api/realtime/public-stream' });
+
+    // 1. Admin creates a medicine -> Admin, Owner, Customer, Guest get medicine.updated; Admin gets audit.created
+    const medRes = await request(app)
+      .post('/api/admin/medicines')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Ace Plus',
+        genericName: 'Paracetamol + Caffeine',
+        form: 'Tablet',
+        strength: '500 mg',
+        active: true,
+      });
+    expect(medRes.status).toBe(201);
+
+    await adminStream.waitForEvent((e) => e.event === 'medicine.updated');
+    await adminStream.waitForEvent((e) => e.event === 'audit.created');
+    await ownerStream.waitForEvent((e) => e.event === 'medicine.updated');
+    await customerStream.waitForEvent((e) => e.event === 'medicine.updated');
+    await guestStream.waitForEvent((e) => e.event === 'medicine.updated');
+
+    // 2. Admin updates thresholds -> Admin, Owner, Customer, Guest get settings.updated
+    const threshRes = await request(app)
+      .patch('/api/admin/settings/quality-thresholds')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ staleThresholdHours: 18, unverifiedReportThreshold: 4, alertRadiusKm: 10, reservationHoldHours: 3 });
+    expect(threshRes.status).toBe(200);
+
+    await ownerStream.waitForEvent((e) => e.event === 'settings.updated');
+    await customerStream.waitForEvent((e) => e.event === 'settings.updated');
+
+    // 3. Customer submits privacy request -> Admin gets privacy_request.created; Admin reviews -> Customer gets privacy_request.updated
+    const privCreateRes = await request(app)
+      .post('/api/v1/users/me/privacy-requests')
+      .set('Authorization', `Bearer ${customerAToken}`)
+      .send({ requestType: 'data_export', notes: 'Need copy' });
+    expect(privCreateRes.status).toBe(201);
+    const privId = privCreateRes.body.data.id;
+
+    const adminPrivEvt = await adminStream.waitForEvent((e) => e.event === 'privacy_request.created');
+    expect(adminPrivEvt.data.data.requesterEmail).toBeUndefined();
+
+    // Owner and guest must NOT see audit.created or privacy_request.created
+    await new Promise((r) => setTimeout(r, 80));
+    expect(ownerStream.events.filter((e) => e.event === 'audit.created')).toHaveLength(0);
+    expect(ownerStream.events.filter((e) => e.event === 'privacy_request.created')).toHaveLength(0);
+    expect(guestStream.events.filter((e) => e.event === 'audit.created')).toHaveLength(0);
+    expect(guestStream.events.filter((e) => e.event === 'privacy_request.created')).toHaveLength(0);
+
+    // 4. Customer posts a review -> Owner, Customer, Guest get review.updated
+    const revRes = await request(app)
+      .post('/api/v1/reviews')
+      .set('Authorization', `Bearer ${customerAToken}`)
+      .send({ pharmacyId, rating: 5, comment: 'Fast pickup service' });
+    expect(revRes.status).toBe(201);
+
+    await ownerStream.waitForEvent((e) => e.event === 'review.updated');
+    await guestStream.waitForEvent((e) => e.event === 'review.updated');
+    expect(privId).toBeTruthy();
   });
 });

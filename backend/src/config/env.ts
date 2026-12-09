@@ -1,8 +1,16 @@
 // backend/src/config/env.ts
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import dotenv from 'dotenv';
 
 dotenv.config({ quiet: true } as any);
+if (process.env.NODE_ENV !== 'test' && !process.env.JEST_WORKER_ID) {
+  const backendEnvPath = path.resolve(__dirname, '../../.env');
+  if (fs.existsSync(backendEnvPath)) {
+    dotenv.config({ path: backendEnvPath, quiet: true } as any);
+  }
+}
 
 export const DEV_DEFAULT_MONGO_URI = 'mongodb://127.0.0.1:27017/medifind';
 

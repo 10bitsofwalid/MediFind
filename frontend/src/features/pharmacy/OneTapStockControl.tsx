@@ -212,6 +212,8 @@ export const OneTapStockControl: React.FC<OneTapStockControlProps> = ({
         'reservation.updated',
         'stock_report.created',
         'stock_report.updated',
+        'medicine.updated',
+        'settings.updated',
       ],
       () => {
         void refreshInventorySilently();

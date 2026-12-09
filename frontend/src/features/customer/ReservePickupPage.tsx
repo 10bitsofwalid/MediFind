@@ -264,12 +264,15 @@ export const ReservePickupPage: React.FC = () => {
         .catch(() => undefined);
     };
 
-    const unsub = subscribe(['inventory.updated', 'pharmacy.status_changed'], (env) => {
-      const eventPharmId = typeof env.data?.pharmacyId === 'string' ? env.data.pharmacyId : '';
-      if (!eventPharmId || eventPharmId === pharmacy.pharmacyId) {
-        refreshPharmacyStockSilently();
+    const unsub = subscribe(
+      ['inventory.updated', 'pharmacy.status_changed', 'pharmacy.updated', 'reservation.updated'],
+      (env) => {
+        const eventPharmId = typeof env.data?.pharmacyId === 'string' ? env.data.pharmacyId : '';
+        if (!eventPharmId || eventPharmId === pharmacy.pharmacyId) {
+          refreshPharmacyStockSilently();
+        }
       }
-    });
+    );
     const unsubReconnect = subscribeReconnect(refreshPharmacyStockSilently);
     return () => {
       unsub();

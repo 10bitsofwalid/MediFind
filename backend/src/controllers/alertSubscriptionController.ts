@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { alertSubscriptionService } from '../services/alertSubscriptionService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 export const createSubscription = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -25,6 +26,20 @@ export const createSubscription = async (req: AuthRequest, res: Response, next: 
       contactMethod,
       contactValue,
       searchArea,
+    });
+
+    publishRealtimeEvent({
+      event: 'restock_alert.updated',
+      resourceId: String(sub._id || sub.id),
+      resourceType: 'alert_subscription',
+      data: {
+        subscriptionId: String(sub._id || sub.id),
+        medicineId: String(medicineId),
+        action: 'created',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
     });
 
     res.status(201).json({ success: true, data: sub });
@@ -65,6 +80,18 @@ export const cancelSubscription = async (req: AuthRequest, res: Response, next: 
 
     const subscriptionId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const sub = await alertSubscriptionService.cancelSubscription(customerId, subscriptionId);
+    publishRealtimeEvent({
+      event: 'restock_alert.updated',
+      resourceId: String(sub._id || sub.id || subscriptionId),
+      resourceType: 'alert_subscription',
+      data: {
+        subscriptionId: String(sub._id || sub.id || subscriptionId),
+        action: 'cancelled',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
+    });
     res.status(200).json({ success: true, message: 'Alert subscription cancelled.', data: sub });
   } catch (err: any) {
     if (err.status) {

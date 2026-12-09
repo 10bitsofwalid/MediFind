@@ -2,6 +2,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { savedMedicineService } from '../services/savedMedicineService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 export const getSavedMedicines = async (
   req: AuthRequest,
@@ -32,6 +33,19 @@ export const saveMedicine = async (
       strength,
       form,
     });
+    publishRealtimeEvent({
+      event: 'saved_medicine.updated',
+      resourceId: saved.id,
+      resourceType: 'account',
+      data: {
+        medicineId: saved.medicineId,
+        medicineName: saved.medicineName,
+        action: 'saved',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
+    });
     res.status(201).json({ success: true, data: saved });
   } catch (err: any) {
     if (err?.status) {
@@ -58,6 +72,18 @@ export const removeSavedMedicine = async (
     const rawId = req.params.medicineId;
     const medicineId = Array.isArray(rawId) ? rawId[0] : rawId;
     await savedMedicineService.removeSavedMedicine(customerId, medicineId);
+    publishRealtimeEvent({
+      event: 'saved_medicine.updated',
+      resourceId: String(medicineId),
+      resourceType: 'account',
+      data: {
+        medicineId: String(medicineId),
+        action: 'removed',
+      },
+      target: {
+        userIds: [String(customerId)],
+      },
+    });
     res.status(200).json({ success: true, message: 'Removed from saved medicines.' });
   } catch (err: any) {
     if (err?.status) {

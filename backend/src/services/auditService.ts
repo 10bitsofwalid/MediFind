@@ -4,6 +4,7 @@ import { AuditLog, type AuditActionType } from '../models/AuditLog';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { isFailClosedEnvironment } from '../config/env';
 import { escapeRegex } from '../utils/queryHelpers';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 export interface RecordAuditInput {
   actor?: string;
@@ -104,7 +105,24 @@ export async function recordAuditEvent(input: RecordAuditInput): Promise<AuditLo
       metadata: input.metadata,
       timestamp,
     });
-    return formatAuditDoc(doc);
+    const view = formatAuditDoc(doc);
+    publishRealtimeEvent({
+      event: 'audit.created',
+      resourceId: view.id,
+      resourceType: 'audit_log',
+      data: {
+        auditId: view.id,
+        action: view.action,
+        actionLabel: view.actionLabel,
+        target: view.target,
+        targetType: view.targetType,
+        timestamp: view.timestamp,
+      },
+      target: {
+        roles: ['ADMIN'],
+      },
+    });
+    return view;
   }
 
   if (isFailClosedEnvironment()) {
@@ -126,6 +144,22 @@ export async function recordAuditEvent(input: RecordAuditInput): Promise<AuditLo
     outcome,
   };
   inMemoryAuditLogs.unshift(entry);
+  publishRealtimeEvent({
+    event: 'audit.created',
+    resourceId: entry.id,
+    resourceType: 'audit_log',
+    data: {
+      auditId: entry.id,
+      action: entry.action,
+      actionLabel: entry.actionLabel,
+      target: entry.target,
+      targetType: entry.targetType,
+      timestamp: entry.timestamp,
+    },
+    target: {
+      roles: ['ADMIN'],
+    },
+  });
   return entry;
 }
 

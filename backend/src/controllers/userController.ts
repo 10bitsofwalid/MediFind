@@ -17,6 +17,7 @@ import {
   createPrivacyRequest,
   listMyPrivacyRequests,
 } from '../services/privacyRequestService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
 
 function useInMemoryUserFallback(): boolean {
   return (
@@ -148,6 +149,20 @@ export const updateProfile = async (req: AuthRequest, res: Response, next: NextF
       return;
     }
 
+    publishRealtimeEvent({
+      event: 'user_profile.updated',
+      resourceId: String(userId),
+      resourceType: 'account',
+      data: {
+        userId: String(userId),
+        name: updatedUser.name,
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        userIds: [String(userId)],
+      },
+    });
+
     res.status(200).json({
       success: true,
       data: {
@@ -277,6 +292,23 @@ export const submitMyPrivacyRequest = async (
       requesterEmail: user?.email || req.user?.email || 'user@medifind.example',
       requestType: req.body?.requestType,
       notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+    });
+
+    publishRealtimeEvent({
+      event: 'privacy_request.created',
+      resourceId: created.id,
+      resourceType: 'privacy_request',
+      data: {
+        requestId: created.id,
+        requestType: created.requestType,
+        status: created.status,
+        requesterName: created.requesterName,
+        submittedAt: created.submittedAt,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: [String(userId)],
+      },
     });
 
     res.status(201).json({ success: true, data: created });

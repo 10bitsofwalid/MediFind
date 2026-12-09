@@ -110,7 +110,7 @@ export const SearchResults: React.FC = () => {
   // GPS hook
   const geo = useGeolocation();
   const { user } = useAuth();
-  const { subscribe, subscribeReconnect } = useRealtime();
+  const { subscribe, subscribeReconnect, isFallbackActive } = useRealtime();
   const fetchSeqRef = useRef<number>(0);
 
   const fetchResults = useCallback(
@@ -223,7 +223,7 @@ export const SearchResults: React.FC = () => {
 
   useEffect(() => {
     const unsubEvents = subscribe(
-      ['inventory.updated', 'pharmacy.status_changed', 'pharmacy.updated'],
+      ['inventory.updated', 'pharmacy.status_changed', 'pharmacy.updated', 'medicine.updated', 'settings.updated'],
       () => {
         void refreshSearchResultsSilently();
       }
@@ -236,6 +236,14 @@ export const SearchResults: React.FC = () => {
       unsubReconnect();
     };
   }, [subscribe, subscribeReconnect, refreshSearchResultsSilently]);
+
+  useEffect(() => {
+    if (!isFallbackActive) return;
+    const pollId = window.setInterval(() => {
+      void refreshSearchResultsSilently();
+    }, 15000);
+    return () => window.clearInterval(pollId);
+  }, [isFallbackActive, refreshSearchResultsSilently]);
 
   // Client-side filtering & sorting
   const filteredAndSortedResults = useMemo(() => {

@@ -2,6 +2,26 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { reviewService } from '../services/reviewService';
+import { publishRealtimeEvent } from '../realtime/realtimeService';
+import { Pharmacy } from '../models/Pharmacy';
+import { isDatabaseConnected } from '../config/database';
+import { getAllInMemoryPharmacies } from '../services/pharmacyService';
+
+async function resolveOwnerIdForPharmacy(pharmacyId: string): Promise<string | null> {
+  if (!pharmacyId) return null;
+  if (isDatabaseConnected()) {
+    try {
+      const ph = await Pharmacy.findById(pharmacyId).select('ownerId').lean();
+      if (ph && (ph as any).ownerId) return String((ph as any).ownerId);
+    } catch {
+      // ignore lookup errors
+    }
+  }
+  const mem = getAllInMemoryPharmacies().find(
+    (p: any) => String(p._id || p.id) === String(pharmacyId)
+  );
+  return mem?.ownerId ? String(mem.ownerId) : null;
+}
 
 export const getPharmacyReviews = async (
   req: Request,
@@ -32,6 +52,24 @@ export const createPharmacyReview = async (
       rating,
       comment,
     });
+    const ownerId = await resolveOwnerIdForPharmacy(String(review.pharmacyId));
+    publishRealtimeEvent({
+      event: 'review.updated',
+      resourceId: review.id,
+      resourceType: 'review',
+      data: {
+        reviewId: review.id,
+        pharmacyId: review.pharmacyId,
+        rating: review.rating,
+        action: 'created',
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: ownerId ? [ownerId] : [],
+        pharmacyIds: [String(review.pharmacyId)],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
     res.status(201).json({ success: true, data: review });
   } catch (err: any) {
     if (err?.status) {
@@ -54,7 +92,24 @@ export const deletePharmacyReview = async (
     const customerId = req.user?.userId;
     const rawId = req.params.id;
     const id = Array.isArray(rawId) ? rawId[0] : rawId;
-    await reviewService.deleteReview(customerId, String(id));
+    const deletedPharmacyId = await reviewService.deleteReview(customerId, String(id));
+    const ownerId = deletedPharmacyId ? await resolveOwnerIdForPharmacy(deletedPharmacyId) : null;
+    publishRealtimeEvent({
+      event: 'review.updated',
+      resourceId: String(id),
+      resourceType: 'review',
+      data: {
+        reviewId: String(id),
+        ...(deletedPharmacyId ? { pharmacyId: deletedPharmacyId } : {}),
+        action: 'deleted',
+      },
+      target: {
+        roles: ['ADMIN'],
+        ...(ownerId ? { userIds: [ownerId] } : {}),
+        ...(deletedPharmacyId ? { pharmacyIds: [deletedPharmacyId] } : {}),
+        publicVerifiedCustomerSignal: true,
+      },
+    });
     res.status(200).json({ success: true, message: 'Review deleted.' });
   } catch (err: any) {
     if (err?.status) {

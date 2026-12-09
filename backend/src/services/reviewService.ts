@@ -119,14 +119,14 @@ export class ReviewService {
     };
   }
 
-  async deleteReview(customerId: string, reviewId: string): Promise<void> {
+  async deleteReview(customerId: string, reviewId: string): Promise<string | null> {
     assertDatabaseAvailable();
     if (useInMemoryFallback()) {
       for (const [pharmaId, list] of inMemoryReviews.entries()) {
         const filtered = list.filter((r) => !(r.id === reviewId && r.customerId === customerId));
         if (filtered.length !== list.length) {
           inMemoryReviews.set(pharmaId, filtered);
-          return;
+          return pharmaId;
         }
       }
       const err = new Error('Review not found or access denied.');
@@ -140,6 +140,7 @@ export class ReviewService {
       (err as any).status = 404;
       throw err;
     }
+    return deleted.pharmacyId ? String(deleted.pharmacyId) : null;
   }
 }
 

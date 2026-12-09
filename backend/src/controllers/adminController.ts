@@ -39,6 +39,8 @@ import {
 import { wrapEnvelope, formatApplicationResponse } from '../utils/responseEnvelope';
 import type { VerificationStatus } from '../types/pharmacy';
 import { publishRealtimeEvent } from '../realtime/realtimeService';
+import { getInMemoryUsersCount } from './authController';
+import { getAllInMemoryReservations } from '../services/reservationService';
 
 function getActorInfo(req: Request): { actor: string; actorId: string | null; actorRole: string } {
   const actorId = req.user?.userId ? String(req.user.userId) : null;
@@ -249,6 +251,23 @@ export async function updateQualityThresholdsHandler(
       outcome: `Stale: ${updated.staleThresholdHours}h, Reports: ${updated.unverifiedReportThreshold}, Radius: ${updated.alertRadiusKm}km, Hold: ${updated.reservationHoldHours}h`,
     });
 
+    publishRealtimeEvent({
+      event: 'settings.updated',
+      resourceId: 'quality_thresholds',
+      resourceType: 'setting',
+      data: {
+        staleThresholdHours: updated.staleThresholdHours,
+        unverifiedReportThreshold: updated.unverifiedReportThreshold,
+        alertRadiusKm: updated.alertRadiusKm,
+        reservationHoldHours: updated.reservationHoldHours,
+        updatedAt: updated.updatedAt,
+      },
+      target: {
+        roles: ['ADMIN', 'PHARMACY'],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+
     res.status(200).json(wrapEnvelope(updated));
   } catch (err) {
     next(err);
@@ -437,6 +456,22 @@ export async function createAdminMedicineHandler(
       outcome: created.active ? 'Active in curated catalogue' : 'Created as inactive',
     });
 
+    publishRealtimeEvent({
+      event: 'medicine.updated',
+      resourceId: created.id,
+      resourceType: 'medicine',
+      data: {
+        medicineId: created.id,
+        medicineName: created.name,
+        active: created.active,
+        changeType: 'created',
+      },
+      target: {
+        roles: ['ADMIN', 'PHARMACY'],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+
     res.status(201).json(wrapEnvelope(created));
   } catch (err) {
     next(err);
@@ -470,6 +505,22 @@ export async function updateAdminMedicineHandler(
       outcome: 'Catalogue metadata updated',
     });
 
+    publishRealtimeEvent({
+      event: 'medicine.updated',
+      resourceId: updated.id,
+      resourceType: 'medicine',
+      data: {
+        medicineId: updated.id,
+        medicineName: updated.name,
+        active: updated.active,
+        changeType: 'updated',
+      },
+      target: {
+        roles: ['ADMIN', 'PHARMACY'],
+        publicVerifiedCustomerSignal: true,
+      },
+    });
+
     res.status(200).json(wrapEnvelope(updated));
   } catch (err) {
     next(err);
@@ -499,6 +550,22 @@ export function toggleAdminMedicineActiveHandler(
         targetId: updated.id,
         targetType: 'medicine',
         outcome: active ? 'Included in customer search' : 'Excluded from customer search',
+      });
+
+      publishRealtimeEvent({
+        event: 'medicine.updated',
+        resourceId: updated.id,
+        resourceType: 'medicine',
+        data: {
+          medicineId: updated.id,
+          medicineName: updated.name,
+          active: updated.active,
+          changeType: active ? 'activated' : 'deactivated',
+        },
+        target: {
+          roles: ['ADMIN', 'PHARMACY'],
+          publicVerifiedCustomerSignal: true,
+        },
       });
 
       res.status(200).json(wrapEnvelope(updated));
@@ -589,6 +656,22 @@ export async function resolveAdminReportHandler(
         roles: ['ADMIN'],
         pharmacyIds: [String(updated.pharmacyId)],
         userIds: updated.customerId ? [String(updated.customerId)] : [],
+      },
+    });
+    publishRealtimeEvent({
+      event: 'inventory.updated',
+      resourceId: `${String(updated.pharmacyId)}:${String(updated.medicineId)}`,
+      resourceType: 'inventory',
+      data: {
+        pharmacyId: updated.pharmacyId,
+        medicineId: updated.medicineId,
+        medicineName: updated.medicineName,
+        updatedAt: new Date().toISOString(),
+      },
+      target: {
+        roles: ['ADMIN'],
+        pharmacyIds: [String(updated.pharmacyId)],
+        publicVerifiedCustomerSignal: true,
       },
     });
 
@@ -687,17 +770,24 @@ export async function getAdminOverviewHandler(
       (p) => p.status === 'verified' || p.verificationStatus === 'Verified'
     ).length;
     const pendingPharmacies = apps.filter((a) => a.status === 'pending').length;
+    const memReservations = getAllInMemoryReservations();
+    const activeReservationsList = memReservations.filter(
+      (r: any) => r.status === 'active' && new Date(r.expiresAt).getTime() > now.getTime()
+    );
+    const expiringReservationsSoon = activeReservationsList.filter(
+      (r: any) => new Date(r.expiresAt).getTime() <= soonThreshold.getTime()
+    ).length;
 
     res.status(200).json(
       wrapEnvelope({
-        usersTotal: 0,
+        usersTotal: getInMemoryUsersCount(),
         usersWeeklyDelta: null,
         verifiedPharmacies: Math.max(verifiedFromApps, verifiedFromStore),
         pendingPharmacies,
         searchesToday: null,
         peakSearchTime: null,
-        activeReservations: 0,
-        expiringReservationsSoon: null,
+        activeReservations: activeReservationsList.length,
+        expiringReservationsSoon,
         isDemoMetrics: false,
       })
     );
@@ -717,7 +807,19 @@ export async function listAdminReservationsHandler(
 ): Promise<void> {
   try {
     if (!isDatabaseConnected()) {
-      res.status(200).json(wrapEnvelope([]));
+      const memRows = getAllInMemoryReservations()
+        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 500)
+        .map((r: any) => ({
+          reservationId: String(r._id || r.id),
+          pharmacyName: r.pharmacyName || r.pharmacyId?.name || 'Pharmacy',
+          medicineName: r.medicineName || r.medicineId?.brandName || r.medicineId?.name || 'Medicine',
+          quantity: r.quantity || 1,
+          status: r.status,
+          createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : '',
+          expiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : '',
+        }));
+      res.status(200).json(wrapEnvelope(memRows));
       return;
     }
     const docs = await Reservation.find({})
@@ -789,6 +891,23 @@ export async function reviewAdminPrivacyRequestHandler(
       targetType: 'privacy_request',
       reason: updated.reviewNotes,
       outcome: `Status set to ${updated.status}`,
+    });
+
+    publishRealtimeEvent({
+      event: 'privacy_request.updated',
+      resourceId: updated.id,
+      resourceType: 'privacy_request',
+      data: {
+        requestId: updated.id,
+        requestType: updated.requestType,
+        status: updated.status,
+        requesterName: updated.requesterName,
+        reviewedAt: updated.reviewedAt,
+      },
+      target: {
+        roles: ['ADMIN'],
+        userIds: updated.requesterId ? [String(updated.requesterId)] : [],
+      },
     });
 
     res.status(200).json(wrapEnvelope(updated));
