@@ -42,12 +42,13 @@ import type {
   StockHistoryResponse,
   OwnerSummary,
 } from '../types/stock';
-import { isFailClosedEnvironment } from '../config/env';
+import { isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { escapeRegex } from '../utils/queryHelpers';
 import { alertSubscriptionService } from './alertSubscriptionService';
 import { getStaleThresholdHours } from './systemSettingService';
 import { publishRealtimeEvent } from '../realtime/realtimeService';
+import { DEV_DIRECTORY_STOCKS } from '../fixtures/directorySeedFixtures';
 
 // In-memory stores for development fallback and unit tests when MongoDB is offline
 const inMemoryStocks = new Map<string, any>();
@@ -116,8 +117,13 @@ function ensureSyntheticFixtures(): void {
     }
   }
 
+  const stockItemsToLoad =
+    normalizeNodeEnv(process.env.NODE_ENV) === 'development'
+      ? [...syntheticStockItems, ...syntheticAdditionalStockItems, ...DEV_DIRECTORY_STOCKS]
+      : [...syntheticStockItems, ...syntheticAdditionalStockItems];
+
   // 2. Stock items
-  for (const item of [...syntheticStockItems, ...syntheticAdditionalStockItems]) {
+  for (const item of stockItemsToLoad) {
     const stockId = String(item.stockId);
     if (!inMemoryStocks.has(stockId)) {
       inMemoryStocks.set(stockId, {

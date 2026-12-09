@@ -11,6 +11,7 @@ import type {
   VerificationStatus,
 } from '../types/pharmacy';
 import { PHARMACY_STATUS_UPDATED_EVENT } from './stockReminderService';
+import { ensureMockDataSeeded } from './mockSeedData';
 
 const DEFAULT_MOCK_STORAGE_KEY = 'medifind_mock_pharmacy_application';
 
@@ -38,6 +39,7 @@ function getMockStorageKey(): string {
  * with fallback to the legacy global key for seamless data continuity.
  */
 function getStoredMockApplication(): string | null {
+  ensureMockDataSeeded();
   const userKey = getMockStorageKey();
   const userData = localStorage.getItem(userKey);
   if (userData) return userData;

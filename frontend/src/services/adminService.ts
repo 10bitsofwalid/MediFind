@@ -16,6 +16,7 @@ import type {
   TrustQualitySignal,
 } from '../types/admin';
 import { isMockApiEnabled } from './pharmacyService';
+import { ensureMockDataSeeded } from './mockSeedData';
 import { PHARMACY_STATUS_UPDATED_EVENT } from './stockReminderService';
 import { reportService } from '../features/customer/services/reportService';
 import { reservationService } from '../features/customer/services/reservationService';
@@ -164,6 +165,7 @@ export function getStoredCatalogue(): Medicine[] {
 export const adminService = {
   async getPharmacyApplications(): Promise<AdminPharmacyApplicationItem[]> {
     if (isMockApiEnabled()) {
+      ensureMockDataSeeded();
       await new Promise((resolve) => setTimeout(resolve, 200));
       const results: AdminPharmacyApplicationItem[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -465,6 +467,9 @@ export const adminService = {
 
     let usersTotal = 0;
     try {
+      if (isMockApiEnabled()) {
+        ensureMockDataSeeded();
+      }
       const rawUsers = localStorage.getItem('medifind_mock_users');
       if (rawUsers) {
         const parsed = JSON.parse(rawUsers);

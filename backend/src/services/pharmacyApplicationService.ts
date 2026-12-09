@@ -18,9 +18,24 @@ import {
 import { formatApplicationResponse } from '../utils/responseEnvelope';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { publishRealtimeEvent } from '../realtime/realtimeService';
+import { isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
+import { DEV_DIRECTORY_APPLICATIONS } from '../fixtures/directorySeedFixtures';
 
 // In-memory store for development fallback when MongoDB is not connected
 const inMemoryApplications = new Map<string, IPharmacyApplication>();
+
+function ensureDevDirectoryApplications(): void {
+  if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
+    return;
+  }
+  for (const app of DEV_DIRECTORY_APPLICATIONS) {
+    if (!inMemoryApplications.has(app._id)) {
+      inMemoryApplications.set(app._id, JSON.parse(JSON.stringify(app)) as IPharmacyApplication);
+    }
+  }
+}
+
+ensureDevDirectoryApplications();
 
 /**
  * Checks if MongoDB is currently connected.

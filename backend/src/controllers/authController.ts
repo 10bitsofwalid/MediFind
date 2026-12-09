@@ -12,6 +12,7 @@ import { getJwtSecret, isFailClosedEnvironment, normalizeNodeEnv } from '../conf
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { AuthorizationError } from '../auth/ownership';
 import { assertUserCanAuthenticate, isDemoAccount } from '../utils/accountSecurity';
+import { DEV_DIRECTORY_USERS } from '../fixtures/directorySeedFixtures';
 
 const inMemoryUsers = new Map<string, any>();
 
@@ -109,6 +110,48 @@ export async function ensureDefaultDevAdmin(): Promise<void> {
     createdAt: now,
     updatedAt: now,
   });
+
+  await ensureDevDirectoryUsers();
+}
+
+let devDirectoryUsersSeeded = false;
+
+/**
+ * Populates the 15 development pharmacy owner accounts and demo customer account
+ * in the local development in-memory store (strictly disabled in test/staging/production).
+ */
+export async function ensureDevDirectoryUsers(): Promise<void> {
+  if (normalizeNodeEnv(process.env.NODE_ENV) !== 'development' || isFailClosedEnvironment()) {
+    return;
+  }
+  if (devDirectoryUsersSeeded) return;
+  devDirectoryUsersSeeded = true;
+
+  const now = new Date();
+  await Promise.all(
+    DEV_DIRECTORY_USERS.map(async (seedUser) => {
+      const cleanEmail = seedUser.email.trim().toLowerCase();
+      if (inMemoryUsers.has(cleanEmail)) return;
+      const hash = await bcrypt.hash(seedUser.password, 10);
+      inMemoryUsers.set(cleanEmail, {
+        _id: seedUser.id,
+        id: seedUser.id,
+        name: seedUser.name,
+        email: cleanEmail,
+        phone: seedUser.phone,
+        password: hash,
+        passwordHash: hash,
+        role: seedUser.role,
+        status: 'active',
+        pharmacyId: seedUser.pharmacyId,
+        isSynthetic: false,
+        isDemoData: true,
+        tokenVersion: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    })
+  );
 }
 
 function resolveRole(roleRaw: unknown): 'CUSTOMER' | 'PHARMACY' | 'ADMIN' {
@@ -268,12 +311,12 @@ export async function loginHandler(
       user = await User.findOne({ email: cleanEmail });
     } else {
       assertDatabaseAvailable();
-      if (
-        normalizeNodeEnv(process.env.NODE_ENV) === 'development' &&
-        !inMemoryUsers.has(cleanEmail) &&
-        cleanEmail === (process.env.DEV_DEFAULT_ADMIN_EMAIL || 'admin@medifind.bd').trim().toLowerCase()
-      ) {
-        await ensureDefaultDevAdmin();
+      if (normalizeNodeEnv(process.env.NODE_ENV) === 'development' && !inMemoryUsers.has(cleanEmail)) {
+        if (cleanEmail === (process.env.DEV_DEFAULT_ADMIN_EMAIL || 'admin@medifind.bd').trim().toLowerCase()) {
+          await ensureDefaultDevAdmin();
+        } else {
+          await ensureDevDirectoryUsers();
+        }
       }
       user = inMemoryUsers.get(cleanEmail);
     }

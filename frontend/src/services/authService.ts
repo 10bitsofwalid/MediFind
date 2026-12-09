@@ -4,6 +4,7 @@ import axios from 'axios';
 import type { Role } from '../types/pharmacy';
 import type { User, LoginCredentials, RegisterPayload } from '../types/auth';
 import { isMockApiEnabled } from './pharmacyService';
+import { ensureMockDataSeeded } from './mockSeedData';
 
 const TOKEN_KEY = 'token';
 const USER_KEY = 'user';
@@ -230,6 +231,7 @@ function mapAxiosAuthError(
 }
 
 function getStoredMockUsers(): StoredMockUser[] {
+  ensureMockDataSeeded();
   try {
     const raw = localStorage.getItem(MOCK_USERS_KEY);
     if (!raw) return [];

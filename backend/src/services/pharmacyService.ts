@@ -28,9 +28,10 @@ import type {
   Pharmacy as PharmacyType,
   WeeklyHours,
 } from '../types/pharmacy';
-import { isFailClosedEnvironment } from '../config/env';
+import { isFailClosedEnvironment, normalizeNodeEnv } from '../config/env';
 import { assertDatabaseAvailable, isDatabaseConnected } from '../config/database';
 import { publishRealtimeEvent } from '../realtime/realtimeService';
+import { DEV_DIRECTORY_PHARMACIES } from '../fixtures/directorySeedFixtures';
 
 // In-memory store for development fallback and unit tests when MongoDB is offline
 const inMemoryPharmacies = new Map<string, any>();
@@ -73,6 +74,17 @@ function ensureSyntheticFixtures(): void {
     inMemoryPharmacies.set(suspendedId, {
       ...JSON.parse(JSON.stringify(syntheticSuspendedPharmacy)),
     });
+  }
+
+  if (normalizeNodeEnv(process.env.NODE_ENV) === 'development') {
+    for (const devPharmacy of DEV_DIRECTORY_PHARMACIES) {
+      const devId = String(devPharmacy._id || devPharmacy.id);
+      if (!inMemoryPharmacies.has(devId)) {
+        inMemoryPharmacies.set(devId, {
+          ...JSON.parse(JSON.stringify(devPharmacy)),
+        });
+      }
+    }
   }
 }
 

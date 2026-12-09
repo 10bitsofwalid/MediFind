@@ -14,6 +14,7 @@ import type {
   UpdateInventoryMedicinePayload,
 } from '../types/medicine';
 import { isMockApiEnabled } from './pharmacyService';
+import { ensureMockDataSeeded } from './mockSeedData';
 import { getStoredCatalogue } from './adminService';
 import {
   isReportStale,
@@ -557,6 +558,7 @@ export const stockService = {
     query?: StockInventoryQuery
   ): Promise<StockInventoryRecord[]> {
     if (isMockApiEnabled()) {
+      ensureMockDataSeeded();
       await new Promise((resolve) => setTimeout(resolve, 200));
       assertMockPharmacyAccess(pharmacyId, false);
       const raw = localStorage.getItem(`${MOCK_STOCK_STORAGE_KEY}_${pharmacyId}`);

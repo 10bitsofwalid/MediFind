@@ -6,6 +6,7 @@ import type { StockStatus, Pharmacy, WeeklyHours } from '../types/pharmacy';
 import type { StockInventoryRecord } from '../types/medicine';
 import { calculateDistanceKm, resolveAreaCoordinates } from '../features/customer/utils/geoUtils';
 import { isMockApiEnabled } from './pharmacyService';
+import { ensureMockDataSeeded } from './mockSeedData';
 import { getStoredCatalogue } from './adminService';
 
 export interface MedicineCatalogueDetails extends MedicineSuggestion {
@@ -587,35 +588,16 @@ function getMockCombinedCatalogue(): MedicineCatalogueDetails[] {
 }
 
 function getMockAllPharmacies(): PublicPharmacyProfile[] {
-  const list: PublicPharmacyProfile[] = BASELINE_PHARMACIES.map((p) => {
-    const isVerified = p.status === 'verified';
-    return {
-      id: p.id || p._id,
-      name: p.name,
-      phone: p.phone,
-      address: p.address,
-      formattedAddress: p.formattedAddress || p.address,
-      area: p.area || 'Dhanmondi',
-      city: p.city || 'Dhaka',
-      latitude: p.latitude || p.location?.coordinates[1] || 23.7461,
-      longitude: p.longitude || p.location?.coordinates[0] || 90.3742,
-      openingHours: p.openingHours,
-      isOpen: true,
-      openingHoursText: p.openingHours || 'Open until 10:00 PM',
-      status: isVerified ? 'verified' : 'pending',
-      isVerified,
-      licenseNo: isVerified ? p.licenseNo : undefined,
-      issuingAuthority: isVerified ? 'DGDA (Directorate General of Drug Administration)' : undefined,
-      licenseType: isVerified ? 'Retail Drug Licence' : undefined,
-      isDemoData: true,
-    };
-  });
+  ensureMockDataSeeded();
+  const list: PublicPharmacyProfile[] = [];
+  const seenIds = new Set<string>();
 
   for (const parsedApp of readAllMockPharmacyApplications()) {
+    const id = parsedApp.pharmacyId || parsedApp.applicationId || 'pharma-local-registered';
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
     const isVerified = parsedApp.status === 'verified';
     if (parsedApp.status !== 'verified' && parsedApp.status !== 'pending') continue;
-    const id = parsedApp.pharmacyId || parsedApp.applicationId || 'pharma-local-registered';
-    if (list.some((item) => item.id === id)) continue;
     list.push({
       id,
       name: parsedApp.data.name,
@@ -636,6 +618,33 @@ function getMockAllPharmacies(): PublicPharmacyProfile[] {
       licenseNo: isVerified ? parsedApp.data.licenseNo : undefined,
       issuingAuthority: isVerified ? parsedApp.data.issuingAuthority || 'DGDA' : undefined,
       licenseType: isVerified ? parsedApp.data.licenseType : undefined,
+      isDemoData: true,
+    });
+  }
+
+  for (const p of BASELINE_PHARMACIES) {
+    const id = p.id || p._id;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    const isVerified = p.status === 'verified';
+    list.push({
+      id,
+      name: p.name,
+      phone: p.phone,
+      address: p.address,
+      formattedAddress: p.formattedAddress || p.address,
+      area: p.area || 'Dhanmondi',
+      city: p.city || 'Dhaka',
+      latitude: p.latitude || p.location?.coordinates[1] || 23.7461,
+      longitude: p.longitude || p.location?.coordinates[0] || 90.3742,
+      openingHours: p.openingHours,
+      isOpen: true,
+      openingHoursText: p.openingHours || 'Open until 10:00 PM',
+      status: isVerified ? 'verified' : 'pending',
+      isVerified,
+      licenseNo: isVerified ? p.licenseNo : undefined,
+      issuingAuthority: isVerified ? 'DGDA (Directorate General of Drug Administration)' : undefined,
+      licenseType: isVerified ? 'Retail Drug Licence' : undefined,
       isDemoData: true,
     });
   }
@@ -755,18 +764,19 @@ export const medicineService = {
     }
 
     // Development mock adapter path
+    ensureMockDataSeeded();
     const medicine = await this.getMedicineById(queryTrimmed);
     const mockCatalogue = getMockCombinedCatalogue();
 
-    // Retrieve registered pharmacies (including all user-scoped onboarding applications)
-    const allPharmacies: Pharmacy[] = [...BASELINE_PHARMACIES];
-    const seenPharmaIds = new Set(allPharmacies.map((p) => p.id || p._id));
+    // Retrieve registered pharmacies (seeded + user-scoped onboarding applications take precedence over baseline)
+    const allPharmacies: Pharmacy[] = [];
+    const seenPharmaIds = new Set<string>();
 
     for (const parsedApp of readAllMockPharmacyApplications()) {
       const id = parsedApp.pharmacyId || parsedApp.applicationId || 'pharma-local-registered';
       if (seenPharmaIds.has(id)) continue;
-      if (parsedApp.status === 'suspended' || parsedApp.status === 'rejected') continue;
       seenPharmaIds.add(id);
+      if (parsedApp.status === 'suspended' || parsedApp.status === 'rejected') continue;
       allPharmacies.push({
         _id: id,
         id,
@@ -785,6 +795,13 @@ export const medicineService = {
         status: parsedApp.status || 'pending',
         licenseNo: parsedApp.data.licenseNo || '',
       });
+    }
+
+    for (const basePharma of BASELINE_PHARMACIES) {
+      const id = basePharma.id || basePharma._id;
+      if (seenPharmaIds.has(id)) continue;
+      seenPharmaIds.add(id);
+      allPharmacies.push(basePharma);
     }
 
     const queryLower = queryTrimmed.toLowerCase();

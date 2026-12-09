@@ -8,7 +8,13 @@ import { PharmacyStockReminderManager } from '../components/PharmacyStockReminde
 import { RealtimeToastRegion } from '../components/RealtimeNotificationBar';
 import { AppRoutes } from './routes';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ensureMockDataSeeded } from '../services/mockSeedData';
+import { isMockApiEnabled } from '../services/pharmacyService';
 import '../index.css';
+
+if (isMockApiEnabled()) {
+  ensureMockDataSeeded();
+}
 
 export function App() {
   return (
